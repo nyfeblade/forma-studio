@@ -269,10 +269,10 @@ async function snapshot(id, contrast = false) {
     process.platform === 'win32'
       ? ['msedge.exe', 'chrome.exe', 'chromium.exe']
       : [
-          'chromium',
-          'chromium-browser',
           'google-chrome',
           'google-chrome-stable',
+          'chromium',
+          'chromium-browser',
           'microsoft-edge',
           'microsoft-edge-stable',
         ]
@@ -288,12 +288,13 @@ async function snapshot(id, contrast = false) {
     ...['Microsoft Edge', 'Google Chrome', 'Chromium'].map(
       (name) => '/Applications/' + name + '.app/Contents/MacOS/' + name,
     ),
+    // Prefer the system Chrome installation over a confined Chromium launcher.
+    '/usr/bin/google-chrome',
     ...(process.env.PATH || '')
       .split(path.delimiter)
       .filter(path.isAbsolute)
       .flatMap((dir) => names.map((f) => path.join(dir, f))),
     '/usr/bin/chromium',
-    '/usr/bin/google-chrome',
     '/snap/bin/chromium',
   ].find((f) => f && fs.existsSync(f))
   if (!browser) throw Error('Set FORMA_BROWSER to a Chromium executable')
