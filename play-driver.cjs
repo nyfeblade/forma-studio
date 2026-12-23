@@ -6,6 +6,13 @@ const str = { type: 'string' },
   bool = { type: 'boolean' },
   int = { type: 'integer' }
 const conditions = {
+  width: int,
+  height: int,
+  overflow: bool,
+  x: int,
+  y: int,
+  w: int,
+  h: int,
   frame: str,
   overlay: bool,
   error: str,
@@ -18,6 +25,7 @@ const conditions = {
   invalid: bool,
 }
 const actions = [
+  'resize',
   'click',
   'fill',
   'type',
@@ -32,6 +40,8 @@ const actions = [
   'restart',
 ]
 const stepProps = {
+  width: { ...int, minimum: 280, maximum: 2560 },
+  height: { ...int, minimum: 280, maximum: 1800 },
   action: { ...str, enum: actions },
   target: { ...str, description: 'Layer ID in the active frame or overlay.' },
   instance: { ...str, description: 'Instance ID for repeated layers.' },
@@ -52,12 +62,11 @@ const props = {
   ...stepProps,
   action: {
     ...str,
-    enum: ['start', 'state', 'run', 'screenshot', 'stop', ...actions],
+    enum: ['start', 'state', 'audit', 'run', 'screenshot', 'stop', ...actions],
   },
   frame: { ...str, description: 'Starting frame ID. Required on start.' },
   revision: int,
-  width: { ...int, minimum: 280, maximum: 2560 },
-  height: { ...int, minimum: 280, maximum: 1800 },
+
   manualTime: {
     ...bool,
     description: 'On start, freeze native timers until advance.',
@@ -80,7 +89,7 @@ const props = {
   },
 }
 const tool = [
-  'Interact with native prototypes in a private browser. Start with frame ID, optionally revision, width, height, manualTime and steps. Inspect state for layer IDs. Perform one action per call or run steps. Assert or wait with expect. Failures stop the batch and include the observed state. Use synthetic inputs. Play does not edit artwork. After a fix start on the latest revision. See guide topic schema.',
+  'Interact with native prototypes in a private browser. Start with frame ID, optionally revision, width, height, manualTime and steps. Use resize with width and height to reflow the same session. Assert width, height, overflow or target x/y/w/h. Inspect state for layer IDs and keyboard order. Use audit to check active artwork with axe-core. Perform one action per call or run steps. Assert or wait with expect. Failures stop the batch and include the observed state. Use synthetic inputs. Play does not edit artwork. After a fix start on the latest revision. See guide topic schema.',
   props,
   ['action'],
 ]
@@ -115,6 +124,13 @@ function validate(input, schema) {
 function validateStep(s) {
   validate(s, stepProps)
   check(s.action, 'Each Play step needs an action.')
+  if (s.action === 'resize')
+    check(s.width || s.height, 'Supply width or height for resize.')
+  else
+    check(
+      s.width == null && s.height == null,
+      'Use dimensions on resize or start.',
+    )
   if (['click', 'fill', 'type', 'select', 'check'].includes(s.action))
     check(s.target, 'Supply target layer ID.')
   if (['fill', 'type', 'select'].includes(s.action))
@@ -159,12 +175,27 @@ function validateStep(s) {
     check(keys.length, 'Supply a condition.')
     if (
       keys.some((k) =>
-        ['inView', 'visible', 'text', 'value', 'checked', 'invalid'].includes(
-          k,
-        ),
+        [
+          'x',
+          'y',
+          'w',
+          'h',
+          'inView',
+          'visible',
+          'text',
+          'value',
+          'checked',
+          'invalid',
+        ].includes(k),
       )
     )
       check(s.target, 'Supply target for a layer condition.')
+  }
+}
+function outside({ width, height }) {
+  return {
+    width: Math.ceil((width + 26) / 0.96),
+    height: Math.ceil((height + 90) / 0.94),
   }
 }
 let session, idle
@@ -186,6 +217,14 @@ async function start(design, a, boardId) {
     height:
       a.height ?? Math.min(1200, Math.max(640, Math.ceil(frame.h * 1.1 + 120))),
   }
+  const screen =
+    a.width || a.height
+      ? {
+          width: a.width ?? Math.min(2560, Math.ceil(frame.w)),
+          height: a.height ?? Math.min(1800, Math.ceil(frame.h)),
+        }
+      : undefined
+  if (screen) Object.assign(viewport, screen)
   // Never run imported code, including on subsequent frames or in instances.
   const safe = E.exportDesign(design)
   safe.nodes = safe.nodes.map((n) =>
@@ -224,7 +263,7 @@ async function start(design, a, boardId) {
       })
   try {
     const context = await browser.newContext({
-      viewport,
+      viewport: screen ? outside(viewport) : viewport,
       offline: true,
       serviceWorkers: 'block',
       acceptDownloads: false,
@@ -233,6 +272,7 @@ async function start(design, a, boardId) {
     const origin = 'https://play.forma.invalid/'
     const scripts = [
       'tokens.js',
+      'layout.js',
       'engine.js',
       'icons.js',
       'play.js',
@@ -274,6 +314,7 @@ async function start(design, a, boardId) {
     await page.goto(origin, { timeout: 10000 })
     await page.evaluate((data) => launchPlay(data), {
       design: safe,
+      screen,
       frame: frame.id,
       manual: !!a.manualTime,
     })
@@ -305,8 +346,9 @@ async function observe(page, s = {}) {
 }
 function mismatch(state, expect) {
   for (const [key, wanted] of Object.entries(expect)) {
-    const actual =
-      key === 'visible'
+    const actual = ['x', 'y', 'w', 'h'].includes(key)
+      ? (state.target?.layout || state.target?.bounds)?.[key]
+      : key === 'visible'
         ? !!state.target
         : ['text', 'value', 'checked', 'inView', 'invalid'].includes(key)
           ? state.target?.[key]
@@ -321,7 +363,16 @@ function mismatch(state, expect) {
 }
 async function perform(page, s) {
   const { action, target, instance } = s
-  if (action === 'back' || action === 'restart') {
+  if (action === 'audit') return
+  if (action === 'resize') {
+    const next = {
+      width: s.width ?? session.viewport.width,
+      height: s.height ?? session.viewport.height,
+    }
+    await page.setViewportSize(outside(next))
+    await page.evaluate((size) => readPlay.resize(size), next)
+    Object.assign(session.viewport, next)
+  } else if (action === 'back' || action === 'restart') {
     const button = page.locator(
       action === 'back' ? '#playBack' : '#playRestart',
     )
@@ -440,18 +491,32 @@ async function playback(a, { read, boardId }) {
   const batch = ['start', 'run'].includes(action)
   if (action !== 'start')
     check(
-      [width, height, manualTime, frame].every((x) => x == null),
-      'Set frame, viewport and clock only on start.',
+      [
+        ...(action === 'resize' ? [] : [width, height]),
+        manualTime,
+        frame,
+      ].every((x) => x == null),
+      'Set frame and clock on start. Use resize to change viewport.',
     )
   if (batch)
     check(!Object.keys(rest).length, 'Put each interaction inside steps.')
   else check(!steps, 'Use start or run with steps.')
-  const commands = batch ? steps || [] : [{ action, ...rest }]
+  const commands = batch
+    ? steps || []
+    : [
+        {
+          action,
+          ...rest,
+          ...(width ? { width } : {}),
+          ...(height ? { height } : {}),
+        },
+      ]
   check(
     commands.length <= 60 && (action === 'start' || commands.length),
     'Supply 1 to 60 steps.',
   )
-  if (!['state', 'screenshot'].includes(action)) commands.forEach(validateStep)
+  if (!['state', 'audit', 'screenshot'].includes(action))
+    commands.forEach(validateStep)
   check(
     commands.reduce(
       (sum, s) => sum + (s.action === 'wait' ? (s.ms ?? 2500) : 0),
@@ -542,6 +607,36 @@ async function playback(a, { read, boardId }) {
         'The center of this target is covered by ' +
         state.target.centerCoveredBy +
         '. Check layer order and hit areas.'
+    }
+    if (action === 'audit') {
+      if (!(await page.evaluate(() => !!window.axe)))
+        await page.evaluate(
+          require('node:fs').readFileSync(
+            require.resolve('axe-core/axe.min.js'),
+            'utf8',
+          ),
+        )
+      state.accessibility = await page.evaluate(async () => {
+        const svg = readPlay().current.svg
+        const result = await axe.run(svg, {
+          runOnly: {
+            type: 'tag',
+            values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+          },
+        })
+        const summarize = (items) =>
+          items.map((v) => ({
+            id: v.id,
+            impact: v.impact,
+            help: v.help,
+            targets: v.nodes.slice(0, 24).map((n) => n.target),
+          }))
+        return {
+          violations: summarize(result.violations),
+          manual: summarize(result.incomplete),
+          passed: result.passes.map((p) => p.id),
+        }
+      })
     }
     const result = {
       ok: !failure,

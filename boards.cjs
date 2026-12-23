@@ -183,8 +183,8 @@ function directory(dir, onAccessChange = () => {}, options = {}) {
     } else if (a.action === 'createBoard') {
       if (!project || permission(user, project) !== 'editor')
         forbidden('Project editor access required.')
-      if (a.template && !['signup', 'blank'].includes(a.template))
-        throw Error('Choose signup or blank.')
+      if (a.template && !['signup', 'blank', 'responsive'].includes(a.template))
+        throw Error('Choose signup, responsive or blank.')
       target = newItem(project.boards, a.name)
       const folder = path.join(boardRoot, target.id)
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -196,7 +196,11 @@ function directory(dir, onAccessChange = () => {}, options = {}) {
             brief: '',
             tokens: {},
             nodes: [{ type: 'page', id: 'main', name: 'Page 1' }],
-            ...(a.template === 'signup' ? require('./signup.json') : {}),
+            ...(a.template === 'responsive'
+              ? require('./responsive.json')
+              : a.template === 'signup'
+                ? require('./signup.json')
+                : {}),
             name: target.name,
           },
           null,

@@ -15,3 +15,11 @@ For desktop work, use one local studio per workspace, with one stdio connection 
 - Use `references` to find existing material before capturing a URL. Share reference IDs. Two captures may run concurrently. Search for the saved URL before retrying after a timeout.
 - Use the latest observed revision for `apply`. Batches are atomic. Non-overlapping changes can merge. If the response says merged, re-inspect relevant frames before relying on assumptions about them. On conflict, inspect again and rebuild only the affected operations. Do not blindly substitute a newer revision. Avoid general undo to repair another session's edits.
 - Use `snapshot` and `review` to check the combined result. Report affected IDs, saved reference IDs, verified revision and remaining dependencies. Call `collaborate` with `{"action":"release","frame":"discover","task":""}` when finished or blocked. Releasing without a frame frees all your reservations.
+
+## Compare alternatives
+
+- Read accepted decisions with `proposals` action guidance. Filter by frame or query. A record is evidence for its own context. Check exceptions and counterexamples before reuse.
+- Use action create for each alternative with revision, goal, owner, frames, criteria, reason, references and ops. Store reference IDs only. Re-inspect after each draft since it advances the board revision. Avoid unrelated changes in a proposal.
+- Use inspect with the proposal ID to review changed fields, tokens and affected instances. Use preview for each affected frame and shared use at phone and desktop sizes. Ask for a decision if approval is outside your assigned scope. On authorized acceptance send accept with the latest revision and evidence. Review any newly affected uses before acknowledging confirmImpact.
+- Record counterexamples with action counterexample and evidence. A maintainer can retire guidance with a reason. Revert targets the accepted changes. Resolve a conflict by rereading the board and proposing a smaller change.
+- To indicate a precise location, use `collaborate` action cursor with page, x, y and selection IDs. Let it expire after pointing something out. A pointer does not claim the frame.

@@ -294,3 +294,177 @@ test('document replacement cannot bypass a page lock and inverse restores origin
   const removed = E.apply(base, [{ op: 'remove', id: 'detail' }])
   assert.deepEqual(inverse(removed, removed, base), base)
 })
+test('open token trees retain aliases, composite effects and motion through CSS, canvas and portable JSON', () => {
+  const tree = structuredClone(require('../examples/forest.tokens.json'))
+  const distance = (value) => ({ value, unit: 'px' })
+  Object.assign(tree, {
+    wash: {
+      $type: 'gradient',
+      $value: [
+        { color: '{primitive.brand}', position: 0 },
+        { color: '{color.text}', position: 1 },
+      ],
+    },
+    elevation: {
+      $type: 'shadow',
+      $value: {
+        offsetX: distance(1),
+        offsetY: distance(2),
+        blur: distance(6),
+        spread: distance(0),
+        color: '{color.text}',
+      },
+    },
+    focusBorder: {
+      $type: 'border',
+      $value: { width: distance(2), style: 'solid', color: '{color.action}' },
+    },
+    fade: {
+      $type: 'transition',
+      $value: {
+        duration: '{motion.fast}',
+        delay: { unit: 'ms', value: 0 },
+        timingFunction: '{motion.ease}',
+      },
+    },
+  })
+  const ops = L.request(base, {
+    action: 'install',
+    namespace: 'brand',
+    tokens: tree,
+  }).ops
+  const d = E.apply(base, ops)
+  assert.deepEqual(
+    L.request(d, { action: 'export', format: 'tokens', namespace: 'brand' })
+      .data,
+    tree,
+  )
+  const css = T.css(d.libraries.brand)
+  for (const expected of [
+    'linear-gradient',
+    '1px 2px 6px 0px',
+    '2px solid',
+    'cubic-bezier',
+  ])
+    assert.ok(css.includes(expected))
+  const result = E.apply(d, [
+    set('discover', {
+      bindings: { gradient: 'brand.wash', shadow: 'brand.elevation' },
+    }),
+  ])
+  assert.match(E.svg(result, 'discover'), /feDropShadow/)
+  assert.match(E.svg(result, 'discover'), /linearGradient/)
+  const open = E.validate(JSON.parse(JSON.stringify(E.exportDesign(result))))
+  assert.equal(E.svg(result, 'discover'), E.svg(open, 'discover'))
+})
+test('every named state exports both browser markup and canvas SVG using the requested tokens', () => {
+  let count = 0
+  for (const theme of Object.keys(kit.themes))
+    for (const component of kit.nodes.filter((n) => n.guide))
+      for (const state of component.guide.states) {
+        const item = L.request(base, {
+          action: 'preview',
+          component: component.id,
+          state,
+          theme,
+        })
+        assert.match(item.svg, /<svg/)
+        assert.match(item.html, /class="sample"/)
+        assert.match(item.css, /--ui-color-action/)
+        count++
+      }
+  assert.ok(count >= 42)
+})
+test(
+  'two brands, long translations, RTL, keyboard focus, zoom and reduced motion in the invitation flow',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 65000 },
+  async () => {
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      const colors = new Set()
+      for (const locale of ['de', 'ar']) {
+        const bundle = structuredClone(kit)
+        if (locale === 'ar')
+          bundle.themes.light = require('../examples/forest.tokens.json')
+        const { data } = L.request(base, {
+          action: 'export',
+          format: 'html',
+          locale,
+          bundle,
+        })
+        const p = await browser.newPage({
+          viewport: { width: 320, height: 860 },
+          reducedMotion: 'reduce',
+          offline: true,
+        })
+        p.setDefaultTimeout(4000)
+        await p.setContent(data)
+        await p.evaluate(() => document.fonts.ready.then(() => true))
+        colors.add(
+          await p
+            .locator('#review')
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+        )
+        assert.equal(await p.getAttribute('html', 'lang'), locale)
+        assert.equal(
+          await p.getAttribute('html', 'dir'),
+          locale === 'ar' ? 'rtl' : 'ltr',
+        )
+        assert.equal(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+          320,
+        )
+        await p.click('#review')
+        assert.equal(
+          await p.locator('input:focus[aria-invalid=true]').count(),
+          1,
+        )
+        await p.fill('input', 'sample@example.com')
+        await p.click('#add')
+        await p.locator('input').nth(1).fill('more@example.com')
+        await p.locator('.entry select').nth(1).selectOption('Editor')
+        await p.click('#review')
+        assert.equal(await p.locator('dialog #cancel:focus').count(), 1)
+        await p.keyboard.press('Escape')
+        await p.setViewportSize({ width: 1280, height: 920 })
+        await p.evaluate(() => (document.body.style.zoom = '2'))
+        assert.equal(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+          1280,
+        )
+        await p.keyboard.press('Enter')
+        await p.click('#send')
+        await p.waitForSelector('#review:enabled')
+        assert.equal(
+          await p.locator('.entry select').nth(1).inputValue(),
+          'Editor',
+        )
+        assert.equal(await p.locator('[data-sent]').count(), 1)
+        await p.click('#review')
+        assert.equal(await p.locator('dialog li').count(), 1)
+        await p.click('#send')
+        await p.waitForSelector('#add:enabled')
+        assert.equal(await p.locator('[data-sent]').count(), 2)
+        await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
+        const issues = await p.evaluate(async () =>
+          (
+            await axe.run(document, {
+              runOnly: {
+                type: 'tag',
+                values: ['wcag2a', 'wcag2aa', 'wcag21aa'],
+              },
+            })
+          ).violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+        )
+        assert.deepEqual(issues, [])
+        await p.close()
+      }
+      assert.equal(colors.size, 2)
+    } finally {
+      await browser.close()
+    }
+  },
+)

@@ -1,0 +1,254 @@
+[
+  {
+    "theme": "light",
+    "component": "button",
+    "state": "default",
+    "percent": 5.62
+  },
+  {
+    "theme": "light",
+    "component": "button",
+    "state": "hover",
+    "percent": 6.88
+  },
+  {
+    "theme": "light",
+    "component": "button",
+    "state": "focus",
+    "percent": 5.95
+  },
+  {
+    "theme": "light",
+    "component": "button",
+    "state": "busy",
+    "percent": 2.81
+  },
+  {
+    "theme": "light",
+    "component": "button",
+    "state": "disabled",
+    "percent": 4.84
+  },
+  {
+    "theme": "light",
+    "component": "field",
+    "state": "default",
+    "percent": 11.71
+  },
+  {
+    "theme": "light",
+    "component": "field",
+    "state": "focus",
+    "percent": 9.41
+  },
+  {
+    "theme": "light",
+    "component": "field",
+    "state": "invalid",
+    "percent": 9.29
+  },
+  {
+    "theme": "light",
+    "component": "field",
+    "state": "disabled",
+    "percent": 11.11
+  },
+  {
+    "theme": "light",
+    "component": "select",
+    "state": "default",
+    "percent": 7.81
+  },
+  {
+    "theme": "light",
+    "component": "select",
+    "state": "focus",
+    "percent": 5.52
+  },
+  {
+    "theme": "light",
+    "component": "select",
+    "state": "invalid",
+    "percent": 7.57
+  },
+  {
+    "theme": "light",
+    "component": "select",
+    "state": "disabled",
+    "percent": 7.56
+  },
+  {
+    "theme": "light",
+    "component": "dialog",
+    "state": "closed",
+    "percent": 0
+  },
+  {
+    "theme": "light",
+    "component": "dialog",
+    "state": "open",
+    "percent": 10.36
+  },
+  {
+    "theme": "light",
+    "component": "dialog",
+    "state": "confirmed",
+    "percent": 0
+  },
+  {
+    "theme": "light",
+    "component": "dialog",
+    "state": "dismissed",
+    "percent": 0
+  },
+  {
+    "theme": "light",
+    "component": "status",
+    "state": "idle",
+    "percent": 0
+  },
+  {
+    "theme": "light",
+    "component": "status",
+    "state": "sending",
+    "percent": 5.48
+  },
+  {
+    "theme": "light",
+    "component": "status",
+    "state": "success",
+    "percent": 3.89
+  },
+  {
+    "theme": "light",
+    "component": "status",
+    "state": "partial failure",
+    "percent": 6.99
+  },
+  {
+    "theme": "dark",
+    "component": "button",
+    "state": "default",
+    "percent": 5.62
+  },
+  {
+    "theme": "dark",
+    "component": "button",
+    "state": "hover",
+    "percent": 5.51
+  },
+  {
+    "theme": "dark",
+    "component": "button",
+    "state": "focus",
+    "percent": 5.95
+  },
+  {
+    "theme": "dark",
+    "component": "button",
+    "state": "busy",
+    "percent": 2.74
+  },
+  {
+    "theme": "dark",
+    "component": "button",
+    "state": "disabled",
+    "percent": 4.76
+  },
+  {
+    "theme": "dark",
+    "component": "field",
+    "state": "default",
+    "percent": 11.66
+  },
+  {
+    "theme": "dark",
+    "component": "field",
+    "state": "focus",
+    "percent": 9.36
+  },
+  {
+    "theme": "dark",
+    "component": "field",
+    "state": "invalid",
+    "percent": 9.25
+  },
+  {
+    "theme": "dark",
+    "component": "field",
+    "state": "disabled",
+    "percent": 11.06
+  },
+  {
+    "theme": "dark",
+    "component": "select",
+    "state": "default",
+    "percent": 7.76
+  },
+  {
+    "theme": "dark",
+    "component": "select",
+    "state": "focus",
+    "percent": 5.48
+  },
+  {
+    "theme": "dark",
+    "component": "select",
+    "state": "invalid",
+    "percent": 7.59
+  },
+  {
+    "theme": "dark",
+    "component": "select",
+    "state": "disabled",
+    "percent": 7.52
+  },
+  {
+    "theme": "dark",
+    "component": "dialog",
+    "state": "closed",
+    "percent": 0
+  },
+  {
+    "theme": "dark",
+    "component": "dialog",
+    "state": "open",
+    "percent": 10.34
+  },
+  {
+    "theme": "dark",
+    "component": "dialog",
+    "state": "confirmed",
+    "percent": 0
+  },
+  {
+    "theme": "dark",
+    "component": "dialog",
+    "state": "dismissed",
+    "percent": 0
+  },
+  {
+    "theme": "dark",
+    "component": "status",
+    "state": "idle",
+    "percent": 0
+  },
+  {
+    "theme": "dark",
+    "component": "status",
+    "state": "sending",
+    "percent": 5.44
+  },
+  {
+    "theme": "dark",
+    "component": "status",
+    "state": "success",
+    "percent": 3.77
+  },
+  {
+    "theme": "dark",
+    "component": "status",
+    "state": "partial failure",
+    "percent": 6.99
+  }
+]

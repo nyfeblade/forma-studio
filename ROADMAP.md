@@ -1,24 +1,30 @@
 # From design canvas to open design system
 
-## An open-source design editor
+## Release status for 1.8
 
-The goal is an editable, self-hostable workspace where people and agents can complete the same design tasks. Keep MIT licensing, local operation, portable projects and recoverable updates as release requirements.
+Forma ships the following workflows in the MIT-licensed local application and self-hosted server. This tracker distinguishes implemented capabilities from evaluations that still require participants. See [the evaluation guide](docs/evaluation.md) for the remaining checks.
 
-**Available in 1.7.** Local and hosted boards, permissioned team workspaces and native forms are in the editor. Agents can now run [Play through MCP](README.md#test-a-prototype-through-mcp), inspect actual screen state and screenshots and replay a failing flow after an edit. The [signup test](examples/signup.play.json) is an executable example.
+| Editor capability | Available now | Reproduction |
+| --- | --- | --- |
+| Responsive layout | Row, column and grid, wrapping, hug and fill, min/max, grow, alignment, absolute positioning, pins and breakpoints | [Travel board](responsive.json) and [live Play resize test](examples/responsive.play.json) |
+| Interactive components | State-driven variants, nested swaps, shared text slots, reflowing masters and portable dependencies | [Variant and package tests](test/layout.test.cjs) |
+| Paths and typography | Draggable Bézier anchors and handles, four Boolean operations, mixed ranges, signed tracking and real variable Inter weights | [Editor tests](test/studio.test.cjs) and [font tests](test/system.test.cjs) |
+| Collaboration | Live cursors and selections, independent agent sessions, reservations, role checks, per-author history, alternative drafts and targeted revert | [Team workflow](.agents/skills/forma-team/SKILL.md) |
+| Handoff | Editable Forma JSON and library packages, a documented token subset, static SVG, HTML and PNG, keyboard order and axe checks | [Interchange guarantees and limits](docs/evaluation.md#interchange) |
 
-**Remaining editor work.** Track these capabilities separately from design library coverage.
+## Design-system milestones
 
-- Responsive layout and constraints. Test nested stacks, wrap, min/max, hug and fill across widths with long labels.
-- Interactive components and variants. Preserve instance overrides through state changes, nested swaps and master updates.
-- Vector and text editing. Cover editable Bézier handles, Boolean paths, mixed text runs and font fidelity across platforms.
-- Live collaboration. Add presence and multi-cursor editing alongside current revisions, locks, permissions and per-author undo.
-- Interchange and handoff. Validate round trips for open formats and document which layer properties survive. Include keyboard and accessibility checks in the prototype handoff.
+| Milestone | Implementation | Verification boundary |
+| --- | --- | --- |
+| Portable tokens | Aliases, light and dark, typography, motion, focus, border, gradient, shadow and CSS | [Token fixtures and round-trip tests](test/system.test.cjs) cover supported types |
+| Components with behavior | Button, Text field, Select, Dialog and Status message in the Essentials library and [invitation flow](invite.html) | Automated checks cover keyboard, retries, long German copy, Arabic RTL, zoom, reduced motion and a [second brand](examples/forest.tokens.json). Screen reader checks remain open |
+| Shared previews | Library preview and offline `npm run compare` | [42 state and theme comparisons](https://nyfeblade.github.io/forma-studio/component-comparison.html) and [measured differences](docs/component-comparison.json). Review visual intent separately |
+| Reviewable proposals | Goal, owner, base, affected frames, criteria, rationale, references, impact, previews, accept and revert | [Two-client acceptance test](test/studio.test.cjs) verifies preservation of competing drafts and later work |
+| Decision history | Searchable accepted evidence with context, exceptions, counterexamples and retirement | [Proposal tool](schema.md#proposals-and-decisions) keeps evidence on its board and out of design exports |
 
-## Design system foundation in 1.3
+## Remaining evaluation
 
-Forma ships editable token libraries, a versioned local catalog, five Essentials components, light and dark themes, CSS export and a working invitation example. Two projects can install independent copies. Start with the [library guide](.agents/skills/forma-library/SKILL.md) and [supported token types](schema.md#tokens-and-components). The browser tests exercise keyboard confirmation, error recovery and retry at phone and desktop widths.
-
-The following milestones describe the broader goals. Open work includes wider token interchange, component state coverage, localization, screen reader verification, visual comparison and team review.
+Run screen reader sessions on supported platforms. Have native speakers review translations and focus order. Compare real projects on each operating system for font fallback and visual fidelity. Run the blinded study below with multiple agent clients. No automated result establishes accessibility conformance, usability improvements or full feature equivalence with another editor.
 
 ## Start with a task someone can finish
 
@@ -26,7 +32,7 @@ Make the first reference implementation a **team invitation flow**. Someone ente
 
 The task puts important design decisions in view. Which information survives on a phone? How does keyboard focus return to an invalid row? Can the user see who received an invitation? What happens to already-entered information when the service fails?
 
-## Milestones
+## Milestone acceptance criteria
 
 1. **Portable design tokens.** Define a versioned JSON format compatible with the Design Tokens Community Group format. Preserve aliases from primitives to semantic roles and component values. Support color, typography, spacing, radius, focus rings and motion. Start with CSS custom properties and a framework-independent example. Test importing, editing and re-exporting both light and dark themes. An unresolved alias should point to the offending token.
 2. **Components with behavior.** Start with Button, Text field, Select, Dialog and Status message. Each entry needs an editable canvas component, working HTML, keyboard behavior, supported states, content guidance and examples of misuse. Give agents a way to discover when to use each component and which alternatives exist. A component is ready when its examples work with long labels, narrow layouts, zoom, keyboard navigation, reduced motion and assistive technology.

@@ -151,3 +151,45 @@ test('unsupported or corrupt projects are never replaced with the example', (t) 
     assert.equal(fs.readFileSync(paths.project, 'utf8'), bad)
   }
 })
+
+test('1.7 upgrade keeps frame links, reference notes, locked pages and alternative drafts byte for byte', (t) => {
+  const { paths, data } = fixture(t)
+  const E = require('../engine.js'),
+    P = require('../proposals.cjs')
+  const source = structuredClone(data)
+  source.nodes.push({
+    type: 'page',
+    name: 'Archive',
+    locked: true,
+    id: 'locked',
+  })
+  const old = storage(paths, '1.7.0')
+  const bytes = Buffer.from(JSON.stringify(source, null, 2))
+  const opened = old.open(bytes)
+  const checkpoint = old.checkpoint(opened)
+  const current = storage(paths, '1.8.0')
+  const restored = current.open()
+  assert.deepEqual(restored, source)
+  assert.deepEqual(fs.readFileSync(paths.project), bytes)
+  const draft = P.request(
+    restored,
+    {
+      action: 'create',
+      revision: source.revision,
+      goal: 'Review a title',
+      frames: ['discover'],
+      criteria: ['Fits'],
+      references: ['ref_one'],
+      reason: 'Retain navigation',
+      ops: [{ op: 'set', id: 'intro', props: { text: 'Shorter heading' } }],
+    },
+    'Editor',
+  )
+  const next = { ...draft.next, revision: draft.revision }
+  current.save(restored, next, false)
+  const reloaded = storage(paths, '1.8.0').open()
+  assert.deepEqual(reloaded, next)
+  assert.equal(reloaded.proposals[0].references[0], 'ref_one')
+  assert.deepEqual(current.recover(checkpoint), bytes)
+  assert.equal(E.exportDesign(reloaded).proposals, undefined)
+})

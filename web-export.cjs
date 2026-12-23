@@ -1,6 +1,6 @@
 const E = require('./engine')
-function frameHTML(doc, id, assets) {
-  const { map, d } = E.layout(doc)
+function frameHTML(doc, id, assets, viewport = {}) {
+  const { map, d } = E.layout(doc, { ...viewport, frame: id })
   const frame = map.get(id)
   if (!frame || frame.type === 'page') throw Error('Choose a frame.')
   const e = E.escape
@@ -9,7 +9,7 @@ function frameHTML(doc, id, assets) {
     const c = String(v || '').startsWith('$') ? d.tokens?.[v.slice(1)] : v
     return /^#[\da-f]{3,8}$/i.test(c) ? c : 'transparent'
   }
-  function draw(n, top = false, overrides = {}) {
+  function draw(n, top = false, overrides = {}, tree = d, swaps = {}) {
     if (n.hidden) return ''
     if (n.type === 'html')
       throw Error(
@@ -50,7 +50,7 @@ function frameHTML(doc, id, assets) {
               : 'Inter,Arial,sans-serif',
         'font-weight': n.weight || 400,
         'font-size': size + 'px',
-        'line-height': (n.lineHeight || size * 1.25) + 'px',
+        'line-height': E.textStep(n) + 'px',
         'letter-spacing': (n.letterSpacing || 0) + 'px',
         'text-align': ['left', 'right', 'center'].includes(n.align)
           ? n.align
@@ -58,16 +58,40 @@ function frameHTML(doc, id, assets) {
         color: color(n.fill),
         'white-space': 'pre',
       })
-      content = e(E.lines({ ...n, text: overrides[n.id] ?? n.text }).join('\n'))
+      content = E.rich({ ...n, text: overrides[n.id] ?? n.text })
+        .map((parts) =>
+          parts
+            .map(({ text, style: s }) =>
+              s.to
+                ? '<span style="' +
+                  e(
+                    (s.weight ? 'font-weight:' + s.weight + ';' : '') +
+                      (s.size ? 'font-size:' + s.size + 'px;' : '') +
+                      (s.letterSpacing != null
+                        ? 'letter-spacing:' + s.letterSpacing + 'px;'
+                        : '') +
+                      (s.italic ? 'font-style:italic;' : '') +
+                      (s.underline ? 'text-decoration:underline;' : '') +
+                      (s.fill ? 'color:' + color(s.fill) : ''),
+                  ) +
+                  '">' +
+                  e(text) +
+                  '</span>'
+                : e(text),
+            )
+            .join(''),
+        )
+        .join('\n')
     } else if (n.type === 'instance') {
-      const ref = map.get(n.ref)
+      const branch = E.expand(d, map, n, { overrides, swaps }),
+        ref = branch.master
       content =
         '<div style="transform-origin:0 0;transform:scale(' +
         n.w / ref.w +
         ',' +
         n.h / ref.h +
         ')">' +
-        draw(ref, true, n.overrides || {}) +
+        draw(ref, true, branch.overrides, branch.tree, branch.swaps) +
         '</div>'
     } else if (n.type === 'image') {
       const src = n.asset ? d.assets[n.asset] : n.src
@@ -112,8 +136,8 @@ function frameHTML(doc, id, assets) {
       css['background-clip'] = 'text'
       css.color = 'transparent'
     }
-    content += E.children(d, n.id)
-      .map((c) => draw(c, false, overrides))
+    content += E.children(tree, n.id)
+      .map((c) => draw(c, false, overrides, tree, swaps))
       .join('')
     const tag = top && n === frame ? 'main' : 'div'
     return (

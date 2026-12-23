@@ -22,3 +22,4 @@ MCP.json
 *.pem
 .forma-boards/
 /_site/
+/_comparison/

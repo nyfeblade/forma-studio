@@ -1,7 +1,7 @@
 @font-face {
   font-family: Inter;
   font-weight: 100 900;
-  src: url(inter.woff2) format("woff2");
+  src: url(inter.woff2) format('woff2');
 }
 * {
   box-sizing: border-box;
@@ -619,4 +619,64 @@ a {
 }
 #fullBackup {
   padding-left: 0;
+}
+.sizing {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sizing select {
+  width: 100%;
+  min-width: 0;
+  text-transform: capitalize;
+}
+#properties label.flag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+#properties .flag input {
+  width: auto;
+}
+#properties details summary {
+  font-size: 11px;
+  cursor: pointer;
+  padding: 5px 0;
+}
+#playSize {
+  color: white;
+  background: #383a40;
+  border: 1px solid #50535a;
+  height: 28px;
+  width: 86px;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+#peers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#peers i,
+#peers b {
+  position: absolute;
+}
+#peers b {
+  transform: translate(11px, 15px);
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: white;
+}
+#peers svg {
+  position: absolute;
+  left: -11px;
+  top: -15px;
+}
+[data-combine] {
+  text-transform: capitalize;
 }

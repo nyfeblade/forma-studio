@@ -1,10 +1,16 @@
 // Play sessions only hold values in memory. A frame change reuses the resolved
 // layout, without writing a revision or applying an edit to the design.
-function play(start = target(), clock = window) {
+function play(start = target(), clock = window, screen) {
   if (!start) return notify('Add a frame to play.')
   const snapshot = doc,
-    prepared = layout,
-    { map, d } = prepared
+    initial = layout,
+    { d } = layout
+  const resolve = (id, overlay) => ({
+    ...(!screen || overlay
+      ? initial
+      : E.layout(snapshot, { frame: id, ...screen })),
+    state: { get: (key) => (secrets.has(key) ? undefined : values.get(key)) },
+  })
   const values = new Map(),
     history = []
   const secrets = new Set(
@@ -35,6 +41,43 @@ function play(start = target(), clock = window) {
   controls.innerHTML =
     btn('Undo2', 'Back', 'id="playBack"') +
     btn('RotateCw', 'Restart', 'id="playRestart"')
+  if ($('#workspace') || ($('[data-responsive]') && start.id === 'journal')) {
+    const sizes = document.createElement('select')
+    sizes.id = 'playSize'
+    sizes.setAttribute('aria-label', 'Preview size')
+    sizes.innerHTML =
+      '<option value="">Design</option><option value="390,844">Phone</option><option value="768,1024">Tablet</option><option value="1440,900">Desktop</option><option value="custom">Custom</option>'
+    if (screen)
+      sizes.value =
+        [...sizes.options].find(
+          (o) => o.value === screen.width + ',' + screen.height,
+        )?.value || 'custom'
+    sizes.onchange = () => {
+      if (!sizes.value) return resize()
+      let pair = sizes.value
+      if (pair === 'custom') {
+        pair = prompt(
+          'Width × height in pixels',
+          (screen?.width || current.frame.w) +
+            ' × ' +
+            (screen?.height || current.frame.h),
+        )
+        if (!pair) {
+          sizes.value = screen ? 'custom' : ''
+          return
+        }
+      }
+      const [w, h] = pair.split(/[,x×]/).map(Number)
+      if (![w, h].every((v) => Number.isInteger(v) && v > 0 && v <= 4096)) {
+        sizes.value = screen ? 'custom' : ''
+        return (typeof notify === 'function' ? notify : alert)(
+          'Use 1 to 4096 pixels per side.',
+        )
+      }
+      resize({ width: w, height: h })
+    }
+    controls.append(sizes)
+  }
   title.before(controls)
   const feedback = document.createElement('div')
   feedback.id = 'playFeedback'
@@ -47,6 +90,7 @@ function play(start = target(), clock = window) {
     window.removeEventListener('resize', size)
     dlg.removeEventListener('cancel', cancel)
     controls.remove()
+    viewport.style.removeProperty('max-height')
     dlg.style.removeProperty('--playWidth')
     feedback.remove()
     values.clear()
@@ -79,6 +123,10 @@ function play(start = target(), clock = window) {
       )
       if (!view.overlay)
         dlg.style.setProperty('--playWidth', Math.ceil(frame.w * z) + 24 + 'px')
+      if (!view.overlay)
+        viewport.style.maxHeight = screen?.height
+          ? 'min(calc(94dvh - 84px), ' + screen.height * z + 'px)'
+          : ''
       svg.style.width = frame.w * z + 'px'
       svg.style.height = frame.h * z + 'px'
     }
@@ -128,13 +176,15 @@ function play(start = target(), clock = window) {
     }
   }
   function show(id, action = {}, restore) {
-    const frame = map.get(id)
-    if (!frame) return
     const overlay = action.playAction === 'overlay' && !!current
+    const prepared = resolve(id, overlay)
+    const frame = prepared.map.get(id)
+    if (!frame) return
     const holder = document.createElement('div')
     holder.innerHTML = E.svg(snapshot, id, canvasAssets, true, prepared)
     const svg = holder.firstElementChild
     const view = {
+      prepared,
       frame,
       svg,
       overlay: !!overlay,
@@ -255,7 +305,7 @@ function play(start = target(), clock = window) {
       layer.stateKey ||
       (slot.closest('[data-id]')?.dataset.id === layer.id
         ? layer.id
-        : slot.dataset.playKey)
+        : slot.closest('[data-id]')?.dataset.id + '/' + layer.id)
     if (kind === 'password') secrets.add(key)
     const field = document.createElement(
       ['textarea', 'select'].includes(kind) ? kind : 'input',
@@ -306,6 +356,8 @@ function play(start = target(), clock = window) {
       feedback.textContent = ''
       field.removeAttribute('aria-invalid')
       refreshValues(view, field)
+      if (!secrets.has(key) && d.nodes.some((n) => n.variantKey === key))
+        redraw(view)
     }
   }
   function validate(view) {
@@ -344,6 +396,10 @@ function play(start = target(), clock = window) {
       )
       refreshValues(view)
     }
+    if (layer.setKey && d.nodes.some((n) => n.variantKey === layer.setKey)) {
+      redraw(view)
+      if (background) redraw(background)
+    }
     if (layer.playAction === 'back') return back()
     if (layer.playAction === 'close') return background && back()
     const dest = matches(layer.branch) ? layer.link : layer.elseLink
@@ -352,7 +408,7 @@ function play(start = target(), clock = window) {
   function wire(view) {
     const { svg, actions } = view
     for (const group of svg.querySelectorAll('[data-play-id]')) {
-      const layer = map.get(group.dataset.playId)
+      const layer = view.prepared.map.get(group.dataset.playId)
       if (layer.visibleWhen)
         view.conditions.push({ group, rule: layer.visibleWhen })
       if (layer.inputType) {
@@ -395,8 +451,76 @@ function play(start = target(), clock = window) {
       }
     }
   }
+  // Keep the view object, history and clock alive through a reflow.
+  function redraw(view) {
+    const id = view.frame.id
+    const previous = remember(view)
+    const marker = (element) =>
+      element?.closest('[data-play-id]')?.dataset.playId +
+      '@' +
+      element?.closest('[data-id]')?.dataset.id
+    const focused = document.activeElement,
+      focusId = marker(focused),
+      restoreId = marker(view.restoreFocus)
+    const range =
+      focused.selectionStart != null
+        ? [focused.selectionStart, focused.selectionEnd]
+        : null
+    const errors = new Set(
+      view.fields
+        .filter(({ field }) => field.hasAttribute('aria-invalid'))
+        .map((f) => f.key),
+    )
+    const prepared = resolve(id, view.overlay)
+    const holder = document.createElement('div')
+    holder.innerHTML = E.svg(snapshot, id, canvasAssets, true, prepared)
+    const svg = holder.firstElementChild
+    view.svg.replaceWith(svg)
+    if (view === background) svg.setAttribute('inert', '')
+    Object.assign(view, {
+      svg,
+      prepared,
+      frame: prepared.map.get(id),
+      fields: [],
+      conditions: [],
+      outputs: [],
+      actions: new Map(),
+    })
+    wire(view)
+    refreshValues(view)
+    size()
+    viewport.scrollTo(previous.left, previous.top)
+    svg.querySelectorAll('[data-scroll]').forEach((el, i) => {
+      if (previous.regions[i]) el.scrollTo(...previous.regions[i])
+    })
+    for (const { field, key } of view.fields)
+      if (errors.has(key)) field.setAttribute('aria-invalid', 'true')
+    for (const el of [
+      ...view.fields.map((v) => v.field),
+      ...view.actions.keys(),
+    ]) {
+      if (marker(el) === restoreId) view.restoreFocus = el
+      if (marker(el) === focusId && view === current) {
+        el.focus({ preventScroll: true })
+        if (range && el.setSelectionRange && el.selectionStart != null)
+          el.setSelectionRange(...range)
+      }
+    }
+  }
+  function resize(next) {
+    screen = next
+    redraw(background || current)
+    if (background) size()
+  }
   show(start.id)
-  return () => ({ current, background, canGoBack: !backButton.disabled })
+  const read = () => ({
+    current,
+    background,
+    screen,
+    canGoBack: !backButton.disabled,
+  })
+  read.resize = resize
+  return read
 }
 
 function prototypePanel(n) {

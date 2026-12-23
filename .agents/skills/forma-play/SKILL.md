@@ -13,6 +13,12 @@ Call `play` with `{"action":"start","frame":"signup","manualTime":true,"screensh
 
 Try an empty submission, an invalid value, a correction and a valid path. Check whether answers survive Back and reset on Restart. Try keyboard submission and every meaningful branch. In manual time, call `advance` with ms to step through native timers. With real time, wait for the expected frame instead of sleeping for an assumed duration. The browser runs offline. Layers marked blockedHTML require separate trusted HTML testing.
 
+## Test the same session at different sizes
+
+Measure first with `layout`, for example `{"frame":"journal","sizes":[{"width":390},{"width":768},{"width":1440}]}`. Check each overflow issue against intentional scrolling and clipping. With a Play session running, fill a field, use `{"action":"resize","width":390,"height":844,"expect":{"overflow":false}}`, verify the value and focus, then expand again. Resize also works in steps. Compare layout coordinates with screenshot bounds. Check manual timers keep their remaining delay.
+
+Inspect `state.keyboard`, then use Tab and Shift+Tab to verify actual movement, error recovery and focus return. Call `{"action":"audit"}` for axe rule IDs and cases needing manual review. Report browser observations separately from user or screen reader evidence. Try `examples/responsive.play.json` on a board created from the responsive template.
+
 ## Reproduce and repair
 
 Send a sequence as `steps` on start or use `run` on the active session. For example, on the signup starter use

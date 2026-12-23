@@ -34,7 +34,9 @@ node studio.cjs config
 | `inspect` | Retrieve the current revision, brief, tokens and layers |
 | `checkpoint` | Keep a complete version of the current project before a major change |
 | `apply` | Commit a batch of edits against a known revision |
+| `layout` | Measure one frame at up to 12 screen sizes and locate overflow |
 | `review` | Locate likely layout, interaction and readability issues |
+| `proposals` | Compare alternative drafts, approve or revert one, and find past decisions |
 | `snapshot` | Render a frame to PNG for visual critique |
 | `play` | Interact with a native prototype, test flows, inspect state and capture screenshots |
 | `contrast` | Estimate contrast behind text from a rendered frame |
@@ -94,7 +96,25 @@ Continue with individual actions or a `run` batch. Use `state` to find controls 
 
 For repeatable checks, keep a start request in source control. With Forma running and the signup board selected via `FORMA_BOARD_ID`, run `node studio.cjs play examples/signup.play.json result.png`. This [17-step test](examples/signup.play.json) covers invalid submissions, keyboard input, both branches and retained answers. The CLI prints JSON and exits nonzero on failure. Omit the PNG path for a text-only result. See [the action reference](schema.md#play-through-mcp).
 
+## Design once and test across sizes
+
+In **Boards**, choose **New board → Responsive travel guide**. Open Play and switch between phone, tablet, desktop and custom sizes. Type a sample address before switching. The cards change from one column to three while the value stays in the same field. Try the [live demo](https://nyfeblade.github.io/forma-studio/) or run `node studio.cjs play examples/responsive.play.json` with that board selected. This example exercises resizing and field entry. It does not send mail.
+
+In the editor, select siblings and press **Shift+A** to make a stack. Choose row, column or grid under **Auto layout**. Use **Resizing** for fixed, hug and fill, min/max sizes, alignment, pins and breakpoints. An agent can call `layout` with the following request.
+
+```json
+{"frame":"journal","sizes":[{"width":390,"height":844},{"width":768,"height":1024},{"width":1440,"height":900}],"ids":["story0","story1","address"]}
+```
+
+Call `play` with `{"action":"resize","width":390,"height":844,"expect":{"overflow":false}}` inside a session to test live state. Use `{"action":"audit"}` to inspect keyboard order and axe findings. Press Tab and verify focus, errors and recovery with representative users. Geometry checks estimate text width. Inspect actual renders at each size.
+
+## Review another agent's proposal
+
+From **Review → Proposals & decisions**, create or compare drafts, inspect affected uses, accept a change, record a counterexample, retire guidance or revert the accepted edits. Each revision preserves the other drafts. Conflicting edits require reconciliation. Evidence, references and private review records stay in the project and saved versions. Design-only JSON, HTML, SVG, PNG and portable libraries omit review records. Use the [MCP proposal workflow](schema.md#proposals-and-decisions) when multiple clients work on alternatives.
+
 ## Work with agents
+
+Editors on the same board see each other's pointers and selections. Agents can publish a short-lived pointer with `collaborate`. A pointer expires after eight seconds and is separate from a frame reservation.
 
 For a desktop workspace, start **one** `node studio.cjs serve` for the entire workspace before connecting agents. Give every agent its own stdio connection to the same port and project path. Keep that process running so any one agent can leave. The **Agents** button shows tasks, active reservations, captures and recent changes. Frame labels show the current owner. The CLI can also run `node studio.cjs team`.
 
@@ -127,6 +147,10 @@ Each [skill](.agents/skills) ships as a SKILL.md file and an MCP prompt with an 
 Run `node studio.cjs skills` to list them and `node studio.cjs guide team` to read one. To copy them into another existing checkout, run `node studio.cjs install-skills "/path/to/project"`. Existing skill folders are preserved. This copies files under `.agents/skills`. Connect the MCP server separately.
 
 ## Share a design system between projects
+
+Inspect all five Essentials controls in the [visual comparison report](https://nyfeblade.github.io/forma-studio/component-comparison.html). Run `npm run compare` to generate `_comparison/index.html` and `results.json` offline. Each row compares rendered pixels from the same theme and text in canvas SVG and a native HTML example. Differences include font metrics, focus rings and browser control styling. The report records disagreement without assuming that either side is the correct design.
+
+The invitation example includes English, German and Arabic layouts, a language selector and two themes. Use the [second brand](examples/forest.tokens.json) for a token swap. See the [evaluation guide](docs/evaluation.md) for the reproduction steps and outstanding human checks.
 
 Open **Libraries** and install **essentials** in a new namespace such as `ui`. Each project gets an editable copy of 29 typed tokens, light and dark themes and five masters. Insert an instance, change its label, switch themes and export the kit. The **HTML demo** is a self-contained invitation form with validation, keyboard confirmation and simulated partial delivery. It sends no messages.
 
@@ -231,6 +255,7 @@ Set `FORMA_PROJECT` to an absolute JSON file path outside the checkout to choose
 
 ### Text, images and web handoff
 
+- Double-click an anchor in **Edit points & handles** to switch between smooth and corner. Drag either handle. Multi-select sibling shapes to union, subtract, intersect or exclude. Original shapes stay hidden and editable. For text, select characters in the Typography field and use **Style selection**. See [ranges and component variants](schema.md#components-vector-paths-and-text) for additional styles and slot matching.
 - Use negative letter spacing in pixels for tighter headlines. Bundled Inter supports real weights from 100 to 900 in the canvas, SVG, PNG and HTML. The font covers Latin. Other scripts or custom font families may fall back to installed fonts.
 - Use the inspector for linear or radial gradients, shadow, layer blur and background blur. In SVG, background blur samples preceding siblings within the same container. Check complex layering in both formats.
 - Reused image data is stored once as a shared project asset. Each placement has independent zoom and horizontal and vertical focal positions. The default is centered. Full backups retain unused assets. Design JSON includes only used assets.
@@ -249,6 +274,7 @@ Give the agent this task instruction.
 | `node studio.cjs boards [request.json]` | List boards or submit a directory action |
 | `node studio.cjs inspect` | Current nodes, brief, tokens and revision |
 | `node studio.cjs apply edits.json` | Apply a batch with revision checking |
+| `npm run compare` | Compare every named Essentials state in light and dark themes |
 | `node studio.cjs review` | Layout findings, links and critique questions |
 | `node studio.cjs play flow.json [result.png]` | Replay one native prototype test on the selected board |
 | `node studio.cjs snapshot discover cover.png 2` | Render the example cover at double resolution |
@@ -282,6 +308,6 @@ Run `npm run benchmark` with a supported Chromium browser. It creates a temporar
 
 Read the [contributing guide](CONTRIBUTING.md) and [design system roadmap](ROADMAP.md). Run `npm ci --ignore-scripts` and `npm test` for the core tests. Set `FORMA_RENDER_TESTS=1` to include browser rendering. The CI workflow runs both on Windows, macOS and Linux. Tests use temporary projects and local ports.
 
-The editor source is in `app.js`, `engine.js` and `pixel.js`. The CLI, loopback HTTP service and stdio adapter are in `studio.cjs`. The [design playbook](coach.md) and [document schema](schema.md) are available to agents through the guide tool. To rebuild the standalone Lab from [its sources](lab/), run `npm ci --ignore-scripts` and `npm run build:lab`.
+The shared layout engine is in `layout.js` and `engine.js`. Editor controls are in `app.js`, `systems.js` and `vector.js`. Draft operations live in `proposals.cjs`. The CLI, loopback HTTP service and stdio adapter are in `studio.cjs`. The [design playbook](coach.md) and [document schema](schema.md) are available to agents through the guide tool. To rebuild the standalone Lab from [its sources](lab/), run `npm ci --ignore-scripts` and `npm run build:lab`.
 
-Original code is available under the [MIT license](LICENSE). Bundled [Inter](Inter-LICENSE) and [Lucide](Lucide-LICENSE) assets retain their respective licenses. Lab.html includes the unmodified [axe-core 4.14.1](https://github.com/dequelabs/axe-core/tree/v4.14.1) library under MPL 2.0. The two alpine photographs are AI-generated illustrations. The mountain poster was generated procedurally.
+Original code is available under the [MIT license](LICENSE). Vector geometry uses [Paper.js](Paper-LICENSE). Bundled [Inter](Inter-LICENSE) and [Lucide](Lucide-LICENSE) assets retain their respective licenses. Lab.html includes the unmodified [axe-core 4.14.1](https://github.com/dequelabs/axe-core/tree/v4.14.1) library under MPL 2.0. The two alpine photographs are AI-generated illustrations. The mountain poster was generated procedurally.

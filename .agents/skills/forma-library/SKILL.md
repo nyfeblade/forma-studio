@@ -21,3 +21,9 @@ Start with `inspect`, `collaborate` and `library` with `{"action":"list"}`. Chec
 Use library export to inspect the exact package. Choose namespace for an installed set, or componentIds for local masters. Exports can contain the text of those masters. Remove identifying copy before publishing. Use `{"action":"publish","namespace":"ui","name":"fieldkit","version":"1.0.0","revision":3}` with the current revision to save an immutable local copy. A second project on this machine can list and install it. On another machine, pass the exported library as bundle to install.
 
 Export tokens once per theme for DTCG JSON, css for all themes and html for the working Essentials example. Use guide topic schema for the supported types. Compare snapshots at scale 2 in both themes. Review long labels, keyboard focus, error states and motion in the working example. Report which version, instances, states and widths you verified. State any limitations of static artwork.
+
+## Verify states and reuse
+
+Inspect an Essentials component's guide and states, then call `library` with `{"action":"preview","component":"field","state":"invalid","theme":"dark"}`. Compare the returned SVG and HTML with the same text slots. Run `npm run compare` in the checkout for every state. Inspect focus, truncation and native control differences. Verify behavior separately using the invitation example, including its German and Arabic options and a second brand token tree.
+
+For interactive instances, map states to master IDs with variants and connect variantKey to a Play variable. Match text layers by slot across masters. Map nested instance IDs to replacement master IDs with swaps. Export, install under a fresh namespace and test a state change there. Check effects and motion using the binding and interchange limits in the schema.

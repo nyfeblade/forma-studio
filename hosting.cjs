@@ -280,15 +280,20 @@ function server() {
 }
 function authorize(user, route, body) {
   if (user.role === 'viewer') {
+    if (
+      route === '/proposals' &&
+      ['list', 'inspect', 'preview', 'guidance'].includes(body.action)
+    )
+      return
     if (route === '/export-html') return
     if (
       route === '/team' &&
-      ['status', 'leave'].includes(body.action || 'status')
+      ['status', 'leave', 'cursor'].includes(body.action || 'status')
     )
       return
     if (
       route === '/library' &&
-      ['list', 'inspect', 'export'].includes(body.action)
+      ['list', 'inspect', 'export', 'preview'].includes(body.action)
     )
       return
     const error = Error(

@@ -5,6 +5,37 @@
   <title>Invite teammates · Forma Essentials</title>
   <style>
     /*THEME*/
+    html {
+      overflow-wrap: anywhere;
+    }
+    main,
+    .entry label,
+    .entry > *,
+    footer > * {
+      min-width: 0;
+    }
+    button {
+      text-wrap: pretty;
+    }
+    #language {
+      display: inline-block;
+      width: auto;
+      margin: 0;
+      padding-inline: 8px;
+    }
+    [dir='rtl'] input[type='email'] {
+      direction: ltr;
+      text-align: right;
+    }
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 0;
+      min-width: 0;
+    }
+    [role='status']:empty {
+      display: none;
+    }
     * {
       box-sizing: border-box;
     }
@@ -49,7 +80,7 @@
       gap: 10px;
       align-items: center;
     }
-    svg {
+    header svg {
       color: var(--ui-color-action);
       width: 28px;
     }
@@ -217,6 +248,11 @@
         ><button class="primary" id="review">Review invitations</button>
       </footer>
     </form>
+    <select id="language" aria-label="Language">
+      <option value="en">English</option>
+      <option value="de">Deutsch</option>
+      <option value="ar">العربية</option>
+    </select>
   </main>
   <dialog aria-labelledby="confirmTitle">
     <h2 id="confirmTitle">Send invitations?</h2>
@@ -228,6 +264,126 @@
   </dialog>
   <script>
     const $ = (s) => document.querySelector(s)
+    const translations = {
+      en: [
+        'Invite teammates',
+        'Choose a role for each person. Editors can change designs. Viewers can review and comment.',
+        'Email address',
+        'Role',
+        'Viewer',
+        'Editor',
+        'Remove person',
+        '＋ Add another person',
+        'Review invitations',
+        'Review unsent invitations',
+        'Send invitations?',
+        'Cancel',
+        'Send invitations',
+        'Enter a valid email address.',
+        'This address is already on the list.',
+        'Sending invitations…',
+        'Delivery failed. Retry this invitation.',
+        'Sent',
+        'One invitation failed. Only unsent invitations will be retried.',
+        'All invitations sent.',
+        'Retry failed invitation',
+        'Local demo. No email is sent. Use a second address to try a failed delivery.',
+        'Switch theme',
+        'Language',
+      ],
+      de: [
+        'Teammitglieder einladen',
+        'Wählen Sie für jede Person eine Berechtigungsstufe aus. Bearbeitende können Entwürfe ändern. Betrachtende können sie prüfen und kommentieren.',
+        'E-Mail-Adresse',
+        'Berechtigungsstufe',
+        'Betrachten',
+        'Bearbeiten',
+        'Person entfernen',
+        '＋ Weitere Person hinzufügen',
+        'Einladungen und Berechtigungen überprüfen',
+        'Ausstehende Einladungen überprüfen',
+        'Einladungen versenden?',
+        'Abbrechen',
+        'Einladungen versenden',
+        'Geben Sie eine gültige E-Mail-Adresse ein.',
+        'Diese Adresse steht bereits auf der Liste.',
+        'Einladungen werden versendet…',
+        'Die Zustellung ist fehlgeschlagen. Versuchen Sie es erneut.',
+        'Gesendet',
+        'Eine Einladung konnte nicht zugestellt werden. Nur ausstehende Einladungen werden erneut versendet.',
+        'Alle Einladungen wurden versendet.',
+        'Fehlgeschlagene Einladung erneut versenden',
+        'Lokale Demo ohne E-Mail-Versand. Verwenden Sie eine zweite Adresse, um eine fehlgeschlagene Zustellung zu testen.',
+        'Farbschema wechseln',
+        'Sprache',
+      ],
+      ar: [
+        'دعوة أعضاء الفريق',
+        'اختر دورًا لكل شخص. يستطيع المحرر تعديل التصميم، ويمكن للمشاهد المراجعة والتعليق.',
+        'البريد الإلكتروني',
+        'الدور',
+        'مشاهد',
+        'محرر',
+        'إزالة الشخص',
+        '＋ إضافة شخص آخر',
+        'مراجعة الدعوات',
+        'مراجعة الدعوات المتبقية',
+        'هل تريد إرسال الدعوات؟',
+        'إلغاء',
+        'إرسال الدعوات',
+        'أدخل بريدًا إلكترونيًا صالحًا.',
+        'هذا العنوان موجود بالفعل.',
+        'جارٍ إرسال الدعوات…',
+        'تعذّر التسليم. أعد إرسال الدعوة.',
+        'تم الإرسال',
+        'تعذّر إرسال دعوة واحدة. ستُرسل الدعوات المتبقية فقط.',
+        'أُرسلت جميع الدعوات.',
+        'إعادة إرسال الدعوة',
+        'عرض محلي لا يرسل بريدًا. أضف عنوانًا ثانيًا لتجربة تعذّر التسليم.',
+        'تبديل المظهر',
+        'اللغة',
+      ],
+    }
+    const t = (i) => translations[document.documentElement.lang][i]
+    const localize = (lang) => {
+      if (!Object.hasOwn(translations, lang)) lang = 'en'
+      const root = document.documentElement,
+        previous = translations[root.lang] || translations.en
+      root.lang = lang
+      root.dir = lang === 'ar' ? 'rtl' : 'ltr'
+      $('#language').value = lang
+      $('#language').setAttribute('aria-label', t(23))
+      document.title = t(0) + ' · Forma Essentials'
+      for (const [selector, index] of Object.entries({
+        h1: 0,
+        'main>p': 1,
+        '#add': 7,
+        '#confirmTitle': 10,
+        '#cancel': 11,
+        '#send': 12,
+        'footer small': 21,
+        '#theme': 22,
+      }))
+        $(selector).textContent = t(index)
+      for (const row of entries()) localizeRow(row)
+      for (const el of document.querySelectorAll(
+        '#status,#review,.entry span',
+      )) {
+        const i = previous.indexOf(el.textContent)
+        if (i !== -1) el.textContent = t(i)
+      }
+    }
+    function localizeRow(row) {
+      const labels = row.querySelectorAll('label')
+      labels[0].firstChild.data = t(2)
+      labels[1].firstChild.data = t(3)
+      row
+        .querySelectorAll('option')
+        .forEach((option, i) => (option.textContent = t(4 + i)))
+      row
+        .querySelector('button')
+        .setAttribute('aria-label', t(6) + ' ' + row.dataset.row)
+    }
     let count = 0,
       attempt = 0
     const entries = () => [...document.querySelectorAll('.entry')]
@@ -241,9 +397,11 @@
         id +
         '" placeholder="alex@example.org"><span id="' +
         id +
-        '"></span></label><label>Role<select><option>Viewer</option><option>Editor</option></select></label><button type="button" aria-label="Remove person ' +
+        '"></span></label><label>Role<select><option value="Viewer">Viewer</option><option value="Editor">Editor</option></select></label><button type="button" aria-label="Remove person ' +
         count +
         '">×</button>'
+      row.dataset.row = count
+      localizeRow(row)
       $('#rows').append(row)
       row.querySelector('button').onclick = () => {
         if (entries().length > 1) row.remove()
@@ -256,9 +414,7 @@
     }
     function sync() {
       $('#review').disabled = !pending().length
-      $('#review').textContent = attempt
-        ? 'Review unsent invitations'
-        : 'Review invitations'
+      $('#review').textContent = attempt ? t(9) : t(8)
     }
     function message(row, text, failed) {
       const span = row.querySelector('span')
@@ -285,16 +441,18 @@
         const input = row.querySelector('input'),
           email = input.value.trim().toLowerCase()
         const problem = !input.validity.valid
-          ? 'Enter a valid email address.'
+          ? t(13)
           : seen.has(email)
-            ? 'This address is already on the list.'
+            ? t(14)
             : ''
         message(row, problem, !!problem)
         if (problem) first ??= input
         seen.add(email)
         const item = document.createElement('li')
         item.textContent =
-          input.value + ' · ' + row.querySelector('select').value
+          input.value +
+          ' · ' +
+          row.querySelector('select').selectedOptions[0].textContent
         $('ul').append(item)
       }
       if (first) {
@@ -307,32 +465,32 @@
     $('#send').onclick = async () => {
       $('dialog').close()
       const batch = pending()
-      $('#status').textContent = 'Sending invitations…'
+      $('#status').textContent = t(15)
       const controls = [...document.querySelectorAll('form :enabled')]
       controls.forEach((c) => (c.disabled = true))
       await new Promise((done) => setTimeout(done, 350))
       controls.forEach((c) => (c.disabled = false))
       for (const [i, row] of batch.entries()) {
         if (i === 1 && !attempt) {
-          message(row, 'Delivery failed. Retry this invitation.', true)
+          message(row, t(16), true)
           continue
         }
         row.dataset.sent = row.querySelector('input').value.toLowerCase()
         row
           .querySelectorAll('button,input,select')
           .forEach((c) => (c.disabled = true))
-        message(row, 'Sent', false)
+        message(row, t(17), false)
       }
       attempt++
       sync()
-      $('#status').textContent = pending().length
-        ? 'One invitation failed. Only unsent invitations will be retried.'
-        : 'All invitations sent.'
+      $('#status').textContent = pending().length ? t(18) : t(19)
       if (pending().length) {
-        $('#review').textContent = 'Retry failed invitation'
+        $('#review').textContent = t(20)
         $('#review').focus()
       } else $('#add').focus()
     }
+    $('#language').onchange = (e) => localize(e.target.value)
+    localize(new URLSearchParams(location.search).get('lang') || '/*LOCALE*/')
     add(false)
   </script>
 </html>

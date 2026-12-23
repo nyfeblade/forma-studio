@@ -4,11 +4,13 @@ const { playTargets } = require('./engine')
 const leaseMs = 10 * 60 * 1000
 const historyLimit = 80
 function createTeam(now = Date.now) {
+  const cursors = new Map()
   const agents = new Map(),
     claims = new Map(),
     activity = [],
     journal = []
   function clean(doc) {
+    for (const [id, c] of cursors) if (now() - c.seen > 8000) cursors.delete(id)
     const frames = new Set(
       doc.nodes.filter((n) => n.type === 'frame').map((n) => n.id),
     )
@@ -45,6 +47,9 @@ function createTeam(now = Date.now) {
     return {
       revision: doc.revision,
       self: id,
+      cursors: [...cursors.values()]
+        .filter((c) => c.id !== id)
+        .map(({ seen, ...rest }) => rest),
       agents: [...agents.values()].map(({ seen, ...a }) => a),
       claims: [...claims].map(([frame, c]) => ({
         frame,
@@ -55,10 +60,42 @@ function createTeam(now = Date.now) {
       recent: activity.slice(-12).reverse(),
     }
   }
-  function collaborate(doc, id, { action = 'status', frame, name, task }) {
+  function collaborate(
+    doc,
+    id,
+    { action = 'status', frame, name, task, page, x, y, selection = [] },
+  ) {
     if (!id) throw Error('Use an MCP session for team actions.')
     clean(doc)
+    if (action === 'cursor') {
+      if (
+        !doc.nodes.some((n) => n.type === 'page' && n.id === page) ||
+        ![x, y].every(Number.isFinite) ||
+        !Array.isArray(selection)
+      )
+        throw Error('Choose a page and numeric cursor coordinates.')
+      if (!cursors.has(id) && cursors.size >= 200)
+        throw Error('Too many active cursors.')
+      const a = agents.get(id)
+      cursors.set(id, {
+        id,
+        page,
+        x,
+        y,
+        selection: selection
+          .slice(0, 25)
+          .filter((k) => doc.nodes.some((n) => n.id === k)),
+        name: (
+          a?.name ||
+          String(name || 'Designer').trim() ||
+          'Designer'
+        ).slice(0, 48),
+        seen: now(),
+      })
+      return { self: id, cursors: status(doc, id).cursors }
+    }
     if (action === 'leave') {
+      cursors.delete(id)
       agents.delete(id)
       clean(doc)
       return {}
@@ -95,6 +132,8 @@ function createTeam(now = Date.now) {
     if (!Array.isArray(body.ops) || body.action || body.document)
       return { barrier: true, writes, reads, nodes, strict: true }
     for (const o of body.ops) {
+      if (o.op === 'proposal')
+        return { barrier: true, writes, reads, nodes, strict: true }
       if (
         [
           'installLibrary',
@@ -122,6 +161,13 @@ function createTeam(now = Date.now) {
           reads.add('exists:' + frame)
         if (o.op === 'removeReference') strict = true
       } else {
+        if (o.op === 'boolean') {
+          strict = true
+          for (const id of o.ids || []) {
+            nodes.add(id)
+            writes.add('node:' + id)
+          }
+        }
         const target = o.op === 'add' ? o.node.id : o.id
         const n = doc.nodes.find((n) => n.id === target)
         nodes.add(target)
@@ -132,6 +178,24 @@ function createTeam(now = Date.now) {
         for (const k of ['fill', 'stroke'])
           if (typeof props[k] === 'string' && props[k].startsWith('$'))
             reads.add('token:' + props[k].slice(1))
+        if (
+          o.op === 'set' &&
+          ('w' in props || 'h' in props) &&
+          ['frame', 'component', 'group'].includes(n?.type)
+        ) {
+          for (const c of doc.nodes)
+            if (
+              c.constraintX ||
+              c.constraintY ||
+              c.widthMode === 'fill' ||
+              c.heightMode === 'fill'
+            ) {
+              if (parents(doc, c.id).includes(target)) {
+                writes.add('node:' + c.id)
+                nodes.add(c.id)
+              }
+            }
+        }
         if (props.ref) reads.add('node:' + props.ref)
         for (const prop of playTargets)
           if (props[prop]) reads.add('exists:' + props[prop])
@@ -145,7 +209,8 @@ function createTeam(now = Date.now) {
             writes.add('order:' + p)
             if (
               doc.nodes.some(
-                (v) => v.id === p && ['row', 'column'].includes(v.layout),
+                (v) =>
+                  v.id === p && ['row', 'column', 'grid'].includes(v.layout),
               )
             )
               reads.add('order:' + p)

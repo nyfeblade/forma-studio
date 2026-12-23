@@ -1,0 +1,36 @@
+{
+  "action": "start",
+  "frame": "journal",
+  "width": 390,
+  "height": 844,
+  "steps": [
+    {
+      "action": "assert",
+      "target": "story0",
+      "expect": { "width": 390, "overflow": false, "w": 350 }
+    },
+    { "action": "fill", "target": "address", "value": "reader@example.com" },
+    {
+      "action": "resize",
+      "width": 768,
+      "height": 1024,
+      "expect": { "width": 768, "overflow": false, "focus": "address" }
+    },
+    {
+      "action": "assert",
+      "target": "story1",
+      "expect": { "x": 395, "w": 341 }
+    },
+    {
+      "action": "resize",
+      "width": 1440,
+      "height": 900,
+      "expect": { "width": 1440, "overflow": false }
+    },
+    {
+      "action": "assert",
+      "target": "address",
+      "expect": { "value": "reader@example.com", "focus": "address" }
+    }
+  ]
+}

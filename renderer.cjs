@@ -9,9 +9,10 @@ async function close() {
   browser = page = undefined
   if (old) await old.close().catch(() => {})
 }
-async function render(doc, id, assets, contrast, scale, keepWarm) {
+async function render(doc, id, assets, contrast, scale, keepWarm, viewport) {
   if (![1, 2].includes(scale)) throw Error('Choose scale 1 or 2.')
-  const n = doc.nodes.find((x) => x.id === id)
+  const prepared = E.layout(doc, viewport ? { ...viewport, frame: id } : {}),
+    n = prepared.map.get(id)
   if (!n || n.type === 'page' || n.w > 4096 || n.h > 4096)
     throw Error('Use a frame up to 4096 px per side')
   clearTimeout(timer)
@@ -24,7 +25,7 @@ async function render(doc, id, assets, contrast, scale, keepWarm) {
         timeout: 15000,
       })
       page = await browser.newPage({ offline: true, serviceWorkers: 'block' })
-      for (const file of ['tokens.js', 'engine.js', 'pixel.js'])
+      for (const file of ['tokens.js', 'layout.js', 'engine.js', 'pixel.js'])
         await page.addScriptTag({ path: path.join(__dirname, file) })
     }
     if (contrast)
@@ -53,7 +54,11 @@ async function render(doc, id, assets, contrast, scale, keepWarm) {
           URL.revokeObjectURL(url)
         }
       },
-      { svg: E.svg(doc, id, assets), width: n.w * scale, height: n.h * scale },
+      {
+        svg: E.svg(doc, id, assets, false, prepared),
+        width: n.w * scale,
+        height: n.h * scale,
+      },
     )
     if (!png) throw Error('Unable to rasterize frame.')
     return Buffer.from(png, 'base64')

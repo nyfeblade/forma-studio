@@ -14,6 +14,10 @@
 !web-export.cjs
 !web-layers.cjs
 !app.js
+!comparison.cjs
+!proposals.cjs
+!vector.js
+!layout.js
 !engine.js
 !tokens.js
 !icons.js
@@ -48,5 +52,6 @@
 !play.js
 !play.css
 !signup.json
+!responsive.json
 !play-driver.cjs
 !play-probe.js

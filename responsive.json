@@ -1,0 +1,616 @@
+{
+  "name": "Fieldnotes",
+  "revision": 1,
+  "brief": "One travel journal, three widths. Type a name in the subscription field and switch Play sizes. Check line breaks and card order.",
+  "tokens": {
+    "ink": "#152e27",
+    "accent": "#2f644c",
+    "paper": "#f7f7f1",
+    "muted": "#596a61"
+  },
+  "nodes": [
+    {
+      "id": "main",
+      "type": "page",
+      "name": "Guide"
+    },
+    {
+      "id": "journal",
+      "parent": "main",
+      "type": "frame",
+      "name": "Fieldnotes",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "layout": "column",
+      "heightMode": "hug",
+      "minH": 900,
+      "alignItems": "center",
+      "fill": "$paper",
+      "pad": 54,
+      "breakpoints": [
+        {
+          "maxWidth": 900,
+          "set": {
+            "pad": 32
+          }
+        },
+        {
+          "maxWidth": 600,
+          "set": {
+            "pad": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "inner",
+      "parent": "journal",
+      "type": "group",
+      "name": "Guide",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "maxW": 1120,
+      "gap": 48,
+      "breakpoints": [
+        {
+          "maxWidth": 600,
+          "set": {
+            "gap": 32
+          }
+        }
+      ]
+    },
+    {
+      "id": "header",
+      "parent": "inner",
+      "type": "group",
+      "name": "Masthead",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 44,
+      "layout": "row",
+      "widthMode": "fill",
+      "alignItems": "center",
+      "gap": 12
+    },
+    {
+      "id": "mark",
+      "parent": "header",
+      "type": "path",
+      "name": "Summits",
+      "x": 0,
+      "y": 0,
+      "w": 36,
+      "h": 30,
+      "path": "M0 29L12 5L18 17L25 2L40 29H32L25 15L18 29L12 18L7 29Z",
+      "viewBox": "0 0 40 32",
+      "fill": "$accent"
+    },
+    {
+      "id": "brand",
+      "parent": "header",
+      "type": "text",
+      "name": "Fieldnotes",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 33.599999999999994,
+      "text": "Fieldnotes",
+      "size": 24,
+      "weight": 760,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "letterSpacing": -1
+    },
+    {
+      "id": "edition",
+      "parent": "header",
+      "type": "text",
+      "name": "ISSUE   08",
+      "x": 0,
+      "y": 0,
+      "w": 86,
+      "h": 15.399999999999999,
+      "text": "ISSUE   08",
+      "size": 11,
+      "weight": 680,
+      "fill": "$ink",
+      "widthMode": "fixed",
+      "heightMode": "hug",
+      "letterSpacing": 1.2,
+      "align": "right"
+    },
+    {
+      "id": "lead",
+      "parent": "inner",
+      "type": "group",
+      "name": "Introduction",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 14
+    },
+    {
+      "id": "season",
+      "parent": "lead",
+      "type": "text",
+      "name": "THE ALPINE SERIES",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 15.399999999999999,
+      "text": "THE ALPINE SERIES",
+      "size": 11,
+      "weight": 760,
+      "fill": "$accent",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "letterSpacing": 2
+    },
+    {
+      "id": "title",
+      "parent": "lead",
+      "type": "text",
+      "name": "Above the tree line",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 106.39999999999999,
+      "text": "Above the tree line",
+      "size": 76,
+      "weight": 400,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "font": "serif",
+      "letterSpacing": -2.8,
+      "breakpoints": [
+        {
+          "maxWidth": 900,
+          "set": {
+            "size": 58
+          }
+        },
+        {
+          "maxWidth": 600,
+          "set": {
+            "size": 40
+          }
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "parent": "lead",
+      "type": "text",
+      "name": "Three routes through the high country, from first light to the last lift.",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 23.799999999999997,
+      "text": "Three routes through the high country, from first light to the last lift.",
+      "size": 17,
+      "weight": 420,
+      "fill": "$muted",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "lineHeight": 26
+    },
+    {
+      "id": "cards",
+      "parent": "inner",
+      "type": "group",
+      "name": "Stories",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "layout": "row",
+      "gap": 22,
+      "rowGap": 36,
+      "wrap": true
+    },
+    {
+      "id": "story0",
+      "parent": "cards",
+      "type": "group",
+      "name": "A ridge at dawn",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 10,
+      "minW": 270,
+      "breakpoints": [
+        {
+          "maxWidth": 600,
+          "set": {
+            "minW": 190
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo0",
+      "parent": "story0",
+      "type": "image",
+      "name": "A ridge at dawn",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 236,
+      "src": "mountains.webp",
+      "widthMode": "fill",
+      "radius": 14,
+      "focalY": 0.5
+    },
+    {
+      "id": "caption0",
+      "parent": "story0",
+      "type": "group",
+      "name": "Caption",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 7,
+      "padTop": 9
+    },
+    {
+      "id": "region0",
+      "parent": "caption0",
+      "type": "text",
+      "name": "01    /    SWITZERLAND",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 14,
+      "text": "01    /    SWITZERLAND",
+      "size": 10,
+      "weight": 680,
+      "fill": "$accent",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "letterSpacing": 1.1
+    },
+    {
+      "id": "headline0",
+      "parent": "caption0",
+      "type": "text",
+      "name": "A ridge at dawn",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 42,
+      "text": "A ridge at dawn",
+      "size": 30,
+      "weight": 500,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "font": "serif",
+      "letterSpacing": -0.6
+    },
+    {
+      "id": "distance0",
+      "parent": "caption0",
+      "type": "text",
+      "name": "8.2 km   ·   3 hr",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 19.599999999999998,
+      "text": "8.2 km   ·   3 hr",
+      "size": 14,
+      "weight": 500,
+      "fill": "$muted",
+      "widthMode": "fill",
+      "heightMode": "hug"
+    },
+    {
+      "id": "story1",
+      "parent": "cards",
+      "type": "group",
+      "name": "The long way up",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 10,
+      "minW": 270,
+      "breakpoints": [
+        {
+          "maxWidth": 600,
+          "set": {
+            "minW": 190
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo1",
+      "parent": "story1",
+      "type": "image",
+      "name": "The long way up",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 236,
+      "src": "hiker.webp",
+      "widthMode": "fill",
+      "radius": 14,
+      "focalY": 0.45
+    },
+    {
+      "id": "caption1",
+      "parent": "story1",
+      "type": "group",
+      "name": "Caption",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 7,
+      "padTop": 9
+    },
+    {
+      "id": "region1",
+      "parent": "caption1",
+      "type": "text",
+      "name": "02    /    ITALY",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 14,
+      "text": "02    /    ITALY",
+      "size": 10,
+      "weight": 680,
+      "fill": "$accent",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "letterSpacing": 1.1
+    },
+    {
+      "id": "headline1",
+      "parent": "caption1",
+      "type": "text",
+      "name": "The long way up",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 42,
+      "text": "The long way up",
+      "size": 30,
+      "weight": 500,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "font": "serif",
+      "letterSpacing": -0.6
+    },
+    {
+      "id": "distance1",
+      "parent": "caption1",
+      "type": "text",
+      "name": "14.6 km   ·   6 hr",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 19.599999999999998,
+      "text": "14.6 km   ·   6 hr",
+      "size": 14,
+      "weight": 500,
+      "fill": "$muted",
+      "widthMode": "fill",
+      "heightMode": "hug"
+    },
+    {
+      "id": "story2",
+      "parent": "cards",
+      "type": "group",
+      "name": "The last glacier",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 10,
+      "minW": 270,
+      "breakpoints": [
+        {
+          "maxWidth": 600,
+          "set": {
+            "minW": 190
+          }
+        }
+      ]
+    },
+    {
+      "id": "photo2",
+      "parent": "story2",
+      "type": "image",
+      "name": "The last glacier",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 236,
+      "src": "peaks.webp",
+      "widthMode": "fill",
+      "radius": 14,
+      "focalY": 0.5
+    },
+    {
+      "id": "caption2",
+      "parent": "story2",
+      "type": "group",
+      "name": "Caption",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "column",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "gap": 7,
+      "padTop": 9
+    },
+    {
+      "id": "region2",
+      "parent": "caption2",
+      "type": "text",
+      "name": "03    /    FRANCE",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 14,
+      "text": "03    /    FRANCE",
+      "size": 10,
+      "weight": 680,
+      "fill": "$accent",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "letterSpacing": 1.1
+    },
+    {
+      "id": "headline2",
+      "parent": "caption2",
+      "type": "text",
+      "name": "The last glacier",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 42,
+      "text": "The last glacier",
+      "size": 30,
+      "weight": 500,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "font": "serif",
+      "letterSpacing": -0.6
+    },
+    {
+      "id": "distance2",
+      "parent": "caption2",
+      "type": "text",
+      "name": "11.4 km   ·   5 hr",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 19.599999999999998,
+      "text": "11.4 km   ·   5 hr",
+      "size": 14,
+      "weight": 500,
+      "fill": "$muted",
+      "widthMode": "fill",
+      "heightMode": "hug"
+    },
+    {
+      "id": "newsletter",
+      "parent": "inner",
+      "type": "group",
+      "name": "Newsletter",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 40,
+      "layout": "row",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "pad": 24,
+      "gap": 16,
+      "radius": 14,
+      "fill": "#dfeade",
+      "alignItems": "center",
+      "breakpoints": [
+        {
+          "maxWidth": 600,
+          "set": {
+            "layout": "column",
+            "pad": 18
+          }
+        }
+      ]
+    },
+    {
+      "id": "signup",
+      "parent": "newsletter",
+      "type": "text",
+      "name": "Get the next field guide",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 30.799999999999997,
+      "text": "Get the next field guide",
+      "size": 22,
+      "weight": 600,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "hug",
+      "letterSpacing": -0.6
+    },
+    {
+      "id": "pill",
+      "parent": "newsletter",
+      "type": "group",
+      "name": "Email field",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 50,
+      "layout": "row",
+      "alignItems": "center",
+      "pad": 16,
+      "widthMode": "fill",
+      "maxW": 370,
+      "fill": "#ffffff",
+      "radius": 28
+    },
+    {
+      "id": "address",
+      "parent": "pill",
+      "type": "text",
+      "name": "Your email address",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 28,
+      "text": "Your email address",
+      "size": 15,
+      "weight": 440,
+      "fill": "$ink",
+      "widthMode": "fill",
+      "heightMode": "fixed",
+      "inputType": "email"
+    }
+  ]
+}

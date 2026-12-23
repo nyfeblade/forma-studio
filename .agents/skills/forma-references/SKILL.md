@@ -30,3 +30,5 @@ Use the returned ID with `references`. Supply `viewport` as `desktop`, `mobile` 
 Use `apply` with the latest revision and an `editReference` operation to add evidence and a specific adaptation to notes. Preserve existing guidance. Search by source or notes to verify the handoff. Share the reference ID, target frame and useful observation. Reference images stay out of exports. Placing a screenshot as an image layer would include it in artwork.
 
 To compare a revision, call `references` with `id`, `compareTo` set to the design frame ID, and the corresponding viewport. Identify one design choice to retain, adjust or reject and explain why it helps the user's task.
+
+Attach existing reference IDs to a `proposals` draft and describe the observed hierarchy or interaction in reason. Compare the responsive design at the original reference widths using `snapshot` with width and height. Check that the references, notes and proposal history stay out of distributed artwork and library files.

@@ -6,9 +6,13 @@ on:
       - site/**
       - scripts/build-site.cjs
       - docs/references.png
+      - docs/component-comparison.html
       - signup.json
+      - responsive.json
+      - "*.webp"
       - play.*
       - engine.js
+      - layout.js
       - tokens.js
       - icons.js
       - inter.woff2

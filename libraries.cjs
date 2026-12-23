@@ -16,6 +16,14 @@ const keys =
   'id type parent name x y w h fill stroke strokeWidth radius opacity rotation hidden clip scroll inputType required minLength stateKey matchKey choices errorText setKey setValue visibleWhen playAction layout pad gap stretch align text font size weight lineHeight letterSpacing fontFamily ref overrides bindings slot guide path viewBox shadow blur backdropBlur gradient'.split(
     ' ',
   )
+keys.push(
+  ...require('./layout').keys,
+  'variants',
+  'swaps',
+  'variant',
+  'variantKey',
+  'runs',
+)
 const restrict = (node) =>
   Object.fromEntries(Object.entries(node).filter(([k]) => keys.includes(k)))
 function validate(b) {
@@ -63,6 +71,9 @@ function install(b, ns, theme = b.theme) {
   if (!ident(ns) || ns.length > 28)
     throw Error('Choose a short library namespace starting with a letter.')
   const id = (k) => ns + '_' + k
+  const textIds = new Set(
+    b.nodes.filter((n) => n.type === 'text').map((n) => n.id),
+  )
   return [
     {
       op: 'installLibrary',
@@ -80,9 +91,20 @@ function install(b, ns, theme = b.theme) {
     ...b.nodes.map((n) => {
       const node = { ...n, id: id(n.id), parent: id(n.parent || 'page') }
       if (n.ref) node.ref = id(n.ref)
+      if (n.variants)
+        node.variants = Object.fromEntries(
+          Object.entries(n.variants).map(([k, v]) => [k, id(v)]),
+        )
+      if (n.swaps)
+        node.swaps = Object.fromEntries(
+          Object.entries(n.swaps).map(([k, v]) => [id(k), id(v)]),
+        )
       if (n.overrides)
         node.overrides = Object.fromEntries(
-          Object.entries(n.overrides).map(([k, v]) => [id(k), v]),
+          Object.entries(n.overrides).map(([k, v]) => [
+            textIds.has(k) ? id(k) : k,
+            v,
+          ]),
         )
       if (n.bindings)
         node.bindings = Object.fromEntries(
@@ -113,6 +135,11 @@ function pack(d, a) {
     if (!node) throw Error('Unknown layer ' + id)
     selected.add(id)
     if (node.ref) collect(node.ref)
+    for (const dep of [
+      ...Object.values(node.variants || {}),
+      ...Object.values(node.swaps || {}),
+    ])
+      collect(dep)
     E.children(d, id).forEach((c) => collect(c.id))
   }
   const masters =
@@ -167,6 +194,14 @@ function pack(d, a) {
     if (!selected.has(n.parent)) delete node.parent
     else node.parent = rename(n.parent)
     if (n.ref) node.ref = rename(n.ref)
+    if (n.variants)
+      node.variants = Object.fromEntries(
+        Object.entries(n.variants).map(([k, v]) => [k, rename(v)]),
+      )
+    if (n.swaps)
+      node.swaps = Object.fromEntries(
+        Object.entries(n.swaps).map(([k, v]) => [rename(k), rename(v)]),
+      )
     if (n.overrides)
       node.overrides = Object.fromEntries(
         Object.entries(n.overrides).map(([k, v]) => [rename(k), v]),
@@ -261,6 +296,34 @@ function request(d, a, home = defaultHome) {
         themes: Object.keys(b.themes),
       })),
     }
+  if (a.action === 'preview') {
+    const b = a.namespace
+      ? pack(d, a)
+      : source({ ...a, name: a.name || 'essentials' }, home)
+    const { example, css } = require('./comparison.cjs')
+    const item = example(b, a.component, a.state, a.theme || b.theme, a.slots)
+    const { design, ...result } = item
+    const styles = fs
+      .readFileSync(path.join(__dirname, 'invite.html'), 'utf8')
+      .split('<style>')[1]
+      .split('</style>')[0]
+      .replace('/*THEME*/', () => T.css(b, 'ui'))
+    return {
+      revision,
+      ...result,
+      css: styles + css,
+      html:
+        '<div class="sample" data-theme="' +
+        item.theme +
+        '" style="--w:' +
+        item.width +
+        'px;--h:' +
+        item.height +
+        'px">' +
+        item.html +
+        '</div>',
+    }
+  }
   if (a.action === 'inspect') {
     const b = a.namespace ? pack(d, a) : source(a, home)
     return {
@@ -341,7 +404,9 @@ function request(d, a, home = defaultHome) {
   }
   if (a.action === 'export') {
     const b =
-      a.name && !a.namespace && !a.componentIds ? source(a, home) : pack(d, a)
+      (a.bundle || a.name) && !a.namespace && !a.componentIds
+        ? source(a, home)
+        : pack(d, a)
     const format = a.format || 'library'
     const result = { revision, format }
     if (format === 'css') result.data = T.css(b, a.namespace || b.name)
@@ -372,6 +437,10 @@ function request(d, a, home = defaultHome) {
         .readFileSync(path.join(__dirname, 'invite.html'), 'utf8')
         .replace('/*THEME*/', () => face + T.css(b, 'ui'))
         .replace('/*DEFAULT*/', b.theme)
+        .replace(
+          '/*LOCALE*/',
+          ['en', 'de', 'ar'].includes(a.locale) ? a.locale : 'en',
+        )
     }
     if (!result.data) throw Error('Check the requested format and theme.')
     return result

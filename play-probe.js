@@ -44,11 +44,11 @@ function manualClock() {
     },
   }
 }
-async function launchPlay({ design, frame, manual }) {
+async function launchPlay({ design, frame, manual, screen }) {
   doc = design
   layout = E.layout(doc)
   clock = manual ? manualClock() : window
-  readPlay = play(layout.map.get(frame), clock)
+  readPlay = play(layout.map.get(frame), clock, screen)
   await document.fonts.ready
 }
 function activeLayer(id, instance) {
@@ -109,7 +109,7 @@ function scrollContainer(group) {
 }
 function describeLayer(g) {
   const id = g.dataset.playId,
-    layer = layout.map.get(id),
+    layer = readPlay().current.prepared.map.get(id),
     el = controlFor(g)
   const info = {
     id,
@@ -123,6 +123,15 @@ function describeLayer(g) {
     y: Math.round(box.top - root.top),
     w: Math.round(box.width),
     h: Math.round(box.height),
+  }
+  if (g.dataset.id === id) {
+    const frame = readPlay().current.frame
+    info.layout = {
+      x: Math.round(layer.ax - frame.ax),
+      y: Math.round(layer.ay - frame.ay),
+      w: Math.round(layer.w),
+      h: Math.round(layer.h),
+    }
   }
   if (info.inView && (layer.inputType || g.getAttribute('role') === 'button')) {
     const hit = document.elementFromPoint(
@@ -157,7 +166,7 @@ function describeLayer(g) {
   } else info.kind = layer.type
   if (layer.scroll) info.scroll = regionInfo(scrollContainer(g))
   if (layer.type === 'text' && !layer.inputType)
-    info.text = [...g.querySelectorAll('text tspan')]
+    info.text = [...g.querySelectorAll('text > tspan')]
       .map((s) => s.textContent)
       .join(' ')
       .slice(0, 1024)
@@ -170,7 +179,7 @@ function playState() {
   let truncated = false,
     bytes = 0
   for (const g of svg.querySelectorAll('g[data-play-id]')) {
-    const layer = layout.map.get(g.dataset.playId)
+    const layer = readPlay().current.prepared.map.get(g.dataset.playId)
     if (
       !layer.scroll &&
       layer.type !== 'text' &&
@@ -188,7 +197,26 @@ function playState() {
     layers.push(info)
     bytes += JSON.stringify(info).length
   }
+  const keyboard = [
+    ...svg.querySelectorAll('input,textarea,select,[tabindex="0"]'),
+  ]
+    .filter((el) => !el.disabled && el.getClientRects().length)
+    .map((el) => ({
+      id: el.closest('[data-play-id]')?.dataset.playId,
+      role: el.getAttribute('role') || el.type || el.localName,
+      name: el.getAttribute('aria-label') || '',
+      required: !!el.required,
+    }))
+  const measured = E.measure(current.prepared, frame.id)
   return {
+    keyboard: keyboard.slice(0, 160),
+    keyboardTruncated: keyboard.length > 160,
+    width: readPlay().screen?.width ?? frame.w,
+    height: readPlay().screen?.height ?? frame.h,
+    contentSize: { width: frame.w, height: frame.h },
+    overflow: !!measured.overflow.length,
+    issues: measured.overflow.slice(0, 80),
+    warnings: measured.warnings,
     frame: frame.id,
     name: frame.name,
     overlay: current.overlay,

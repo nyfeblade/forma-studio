@@ -8,10 +8,25 @@
     lineHeight: 'number',
   }
   const bindings = {
+    shadow: 'shadow',
+    gradient: 'gradient',
     fill: 'color',
     stroke: 'color',
+    minColumnWidth: 'dimension',
     gap: 'dimension',
     pad: 'dimension',
+    padLeft: 'dimension',
+    padTop: 'dimension',
+    padRight: 'dimension',
+    padBottom: 'dimension',
+    rowGap: 'dimension',
+    columnGap: 'dimension',
+    minW: 'dimension',
+    minH: 'dimension',
+    maxW: 'dimension',
+    maxH: 'dimension',
+    basis: 'dimension',
+
     radius: 'dimension',
     size: 'dimension',
     strokeWidth: 'dimension',
@@ -82,6 +97,62 @@
           throw Error('Type mismatch at ' + path + ' → ' + ref)
         return r.value
       }
+      if (t === 'shadow' && obj(v)) {
+        const part = (k) => value('dimension', v[k], path + '.' + k)
+        const shadow = {
+          color: value('color', v.color, path + '.color'),
+          offsetX: part('offsetX'),
+          offsetY: part('offsetY'),
+          blur: part('blur'),
+          spread: part('spread'),
+        }
+        if (
+          px(shadow.blur) < 0 ||
+          (v.inset != null && typeof v.inset !== 'boolean')
+        )
+          throw Error('Invalid shadow at ' + path)
+        return { ...shadow, inset: v.inset === true }
+      }
+      if (
+        t === 'gradient' &&
+        Array.isArray(v) &&
+        v.length >= 2 &&
+        v.length <= 16
+      ) {
+        return v.map((stop, i) => {
+          const position = value(
+            'number',
+            stop?.position,
+            path + '.' + i + '.position',
+          )
+          if (!channel(position))
+            throw Error('Invalid gradient stop at ' + path)
+          return {
+            position,
+            color: value('color', stop.color, path + '.' + i + '.color'),
+          }
+        })
+      }
+      if (t === 'transition' && obj(v))
+        return {
+          duration: value('duration', v.duration, path + '.duration'),
+          delay: value('duration', v.delay, path + '.delay'),
+          timingFunction: value(
+            'cubicBezier',
+            v.timingFunction,
+            path + '.timingFunction',
+          ),
+        }
+      if (
+        t === 'border' &&
+        obj(v) &&
+        ['solid', 'dashed', 'dotted', 'double', 'none'].includes(v.style)
+      )
+        return {
+          color: value('color', v.color, path + '.color'),
+          width: value('dimension', v.width, path + '.width'),
+          style: v.style,
+        }
       if (t === 'typography' && obj(v)) {
         const style = Object.fromEntries(
           Object.entries(fields).map(([k, type]) => [
@@ -194,7 +265,28 @@
               path,
           )
         const v = t.value
-        if (field === 'typography') {
+        if (field === 'shadow') {
+          if (px(v.spread) || v.inset || px(v.blur) > 256)
+            throw Error(
+              'Canvas shadows require zero spread, no inset and blur up to 256 at ' +
+                path,
+            )
+          props.shadow = {
+            x: px(v.offsetX),
+            y: px(v.offsetY),
+            blur: px(v.blur),
+            color: colour(v.color),
+          }
+        } else if (field === 'gradient')
+          props.gradient = {
+            type: 'linear',
+            angle: n.gradient?.angle ?? 180,
+            stops: v.map((s) => ({
+              offset: s.position,
+              color: colour(s.color),
+            })),
+          }
+        else if (field === 'typography') {
           if (n.type !== 'text')
             throw Error('Typography requires text on ' + n.id)
           Object.assign(props, {
@@ -237,15 +329,38 @@
     if (!valid(ns)) throw Error('Invalid CSS prefix')
     const name = (k) => '--' + ns + '-' + k.replaceAll('.', '-')
     const string = (t, v) =>
-      t === 'color'
-        ? colour(v)
-        : t === 'fontFamily'
-          ? [v].flat().join(', ')
-          : t === 'cubicBezier'
-            ? 'cubic-bezier(' + v.join(', ') + ')'
-            : obj(v)
-              ? v.value + v.unit
-              : String(v)
+      t === 'shadow'
+        ? (v.inset ? 'inset ' : '') +
+          [v.offsetX, v.offsetY, v.blur, v.spread, v.color]
+            .map((x, i) => string(i === 4 ? 'color' : 'dimension', x))
+            .join(' ')
+        : t === 'gradient'
+          ? 'linear-gradient(' +
+            v
+              .map((s) => colour(s.color) + ' ' + 100 * s.position + '%')
+              .join(', ') +
+            ')'
+          : t === 'transition'
+            ? string('duration', v.duration) +
+              ' ' +
+              string('cubicBezier', v.timingFunction) +
+              ' ' +
+              string('duration', v.delay)
+            : t === 'border'
+              ? string('dimension', v.width) +
+                ' ' +
+                v.style +
+                ' ' +
+                colour(v.color)
+              : t === 'color'
+                ? colour(v)
+                : t === 'fontFamily'
+                  ? [v].flat().join(', ')
+                  : t === 'cubicBezier'
+                    ? 'cubic-bezier(' + v.join(', ') + ')'
+                    : obj(v)
+                      ? v.value + v.unit
+                      : String(v)
     return Object.entries(lib.themes)
       .map(([theme, tree]) => {
         const declarations = new Map()

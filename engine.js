@@ -1,4 +1,6 @@
 ;(function (root) {
+  const L =
+    typeof module !== 'undefined' ? require('./layout') : root.FormaLayout
   const T =
     typeof module !== 'undefined' ? require('./tokens') : root.FormaTokens
   const clone = structuredClone,
@@ -237,7 +239,7 @@
       }))
   }
   function exportDesign(doc) {
-    const { references, comments, ...design } = doc
+    const { references, comments, proposals, ...design } = doc
     if (design.assets) {
       const used = new Set(
         design.nodes.filter((n) => n.type === 'image').map((n) => n.asset),
@@ -428,6 +430,63 @@
       if (n.type === 'instance' && ids.get(n.ref)?.type !== 'component')
         throw Error('Missing component for ' + n.id)
       validateInteraction(n, ids)
+      L.validate(n)
+      if (n.runs != null) {
+        if (n.type !== 'text' || !Array.isArray(n.runs) || n.runs.length > 256)
+          throw Error('Invalid text runs')
+        for (const r of n.runs)
+          if (
+            !r ||
+            !Number.isInteger(r.from) ||
+            !Number.isInteger(r.to) ||
+            r.from < 0 ||
+            r.from >= r.to ||
+            ['size', 'weight', 'letterSpacing'].some(
+              (k) => r[k] != null && !Number.isFinite(r[k]),
+            ) ||
+            r.size <= 0 ||
+            r.weight < 1 ||
+            r.weight > 1000 ||
+            (r.fill != null && !/^#[a-f0-9]{6}$/i.test(r.fill)) ||
+            ['italic', 'underline'].some(
+              (k) => r[k] != null && typeof r[k] !== 'boolean',
+            ) ||
+            Object.keys(r).some(
+              (k) =>
+                ![
+                  'from',
+                  'to',
+                  'size',
+                  'weight',
+                  'fill',
+                  'letterSpacing',
+                  'italic',
+                  'underline',
+                ].includes(k),
+            )
+          )
+            throw Error('Invalid style range on ' + n.id)
+      }
+      if (n.type === 'instance') {
+        for (const k of ['variants', 'swaps'])
+          if (n[k] != null) {
+            if (
+              typeof n[k] !== 'object' ||
+              Array.isArray(n[k]) ||
+              Object.entries(n[k]).some(
+                ([key, id]) =>
+                  !T.valid(key) ||
+                  ids.get(id)?.type !== 'component' ||
+                  (k === 'swaps' && ids.get(key)?.type !== 'instance'),
+              )
+            )
+              throw Error('Invalid ' + k + ' on ' + n.id)
+          }
+        if (n.variant && !Object.hasOwn(n.variants || {}, n.variant))
+          throw Error('Missing variant on ' + n.id)
+        if (n.variantKey && !T.valid(n.variantKey))
+          throw Error('Invalid variant variable on ' + n.id)
+      }
     }
     validateReferences(d, ids)
     T.resolve(d)
@@ -468,16 +527,23 @@
     d.nodes.forEach(visit)
     done.clear()
     let count = 0
-    function walk(n) {
+    function walk(n, inherited) {
       if (path.has(n) || ++count > 20000)
         throw Error('Circular component or more than 20,000 expanded nodes')
       path.add(n)
-      if (n.type === 'instance') walk(ids.get(n.ref))
-      children(d, n.id).forEach(walk)
+      if (n.type === 'instance') {
+        const swaps = n.swaps ? { ...n.swaps, ...inherited } : inherited
+        const refs =
+          inherited && Object.hasOwn(inherited, n.id)
+            ? [inherited[n.id]]
+            : [n.ref, ...Object.values(n.variants || {})]
+        for (const ref of new Set(refs)) walk(ids.get(ref), swaps)
+      }
+      for (const child of children(d, n.id)) walk(child, inherited)
       path.delete(n)
     }
     index(d)
-    d.nodes.filter((n) => n.type === 'page').forEach(walk)
+    for (const n of d.nodes) if (n.type === 'page') walk(n)
     indices.delete(d)
     return d
   }
@@ -498,6 +564,8 @@
     for (const o of ops) {
       const n = o.id ? d.nodes.find((n) => n.id === o.id) : null
       if (o.op === 'add') d.nodes.push(clone(o.node))
+      else if (o.op === 'boolean') require('./vector').combine(d, o, layout(d))
+      else if (o.op === 'point' && n) require('./vector').point(n, o)
       else if (['theme', 'setToken'].includes(o.op)) T.edit(d, o)
       else if (o.op === 'installLibrary') {
         if (
@@ -577,6 +645,11 @@
         if ('font' in o.props) delete n.fontFamily
         if ('src' in o.props) delete n.asset
         if ('asset' in o.props) delete n.src
+        if (
+          ('w' in o.props || 'h' in o.props) &&
+          ['frame', 'component', 'group'].includes(n.type)
+        )
+          L.rebase(d, n, o.props, children)
         Object.assign(n, o.props)
       } else if (o.op === 'remove') {
         const ids = new Set([n.id])
@@ -660,53 +733,147 @@
         )
     }
   }
-  function layout(doc) {
+  function layout(doc, options = {}) {
     const d = index({
         ...doc,
         nodes: T.resolve(doc).map((n) => ({ ...n })),
         references: undefined,
+        proposals: undefined,
+        comments: undefined,
       }),
       map = new Map(d.nodes.map((n) => [n.id, n]))
-    function place(p) {
-      let offset = p.pad || 0
-      for (const n of children(d, p.id)) {
-        if (n.hidden) continue
-        if (p.layout === 'row' || p.layout === 'column') {
-          const row = p.layout === 'row',
-            pad = p.pad || 0
-          n.x = row ? offset : pad
-          n.y = row ? pad : offset
-          if (n.stretch)
-            n[row ? 'h' : 'w'] = Math.max(1, (row ? p.h : p.w) - pad * 2)
-          offset += (row ? n.w : n.h) + (p.gap || 0)
-        }
-        n.ax = (p.ax || 0) + n.x
-        n.ay = (p.ay || 0) + n.y
-        place(n)
+    if (
+      options.frame &&
+      (!map.has(options.frame) ||
+        [options.width, options.height].some(
+          (v) => v != null && (!Number.isFinite(v) || v <= 0 || v > 16384),
+        ))
+    )
+      throw Error('Choose a valid frame and viewport up to 16384 px')
+    return {
+      d,
+      map,
+      warnings: L.resolve(d, map, children, options, lines, width, textStep),
+    }
+  }
+  function measure(prepared, id) {
+    const { d, map, warnings } = prepared,
+      frame = map.get(id)
+    if (!frame || frame.type === 'page') throw Error('Choose a screen or layer')
+    const bounds = [],
+      overflow = []
+    function visit(n) {
+      if (n.hidden) return
+      bounds.push({
+        id: n.id,
+        x: n.ax - frame.ax,
+        y: n.ay - frame.ay,
+        w: n.w,
+        h: n.h,
+      })
+      if (n.type === 'text' && !n.inputType) {
+        const rows = lines(n)
+        if (rows.some((row) => width(row, n) > n.w + 0.5))
+          overflow.push({ id: n.id, axis: 'x', reason: 'text' })
+        if (rows.length * textStep(n) > n.h + 0.5)
+          overflow.push({ id: n.id, axis: 'y', reason: 'text' })
+      }
+      for (const c of children(d, n.id)) {
+        if (c.hidden) continue
+        if (
+          c.x < -0.5 ||
+          (c.x + c.w > n.w + 0.5 && !['both', 'horizontal'].includes(n.scroll))
+        )
+          overflow.push({ id: c.id, parent: n.id, axis: 'x' })
+        if (
+          c.y < -0.5 ||
+          (c.y + c.h > n.h + 0.5 && !['both', 'vertical'].includes(n.scroll))
+        )
+          overflow.push({ id: c.id, parent: n.id, axis: 'y' })
+        visit(c)
       }
     }
-    d.nodes.filter((n) => n.type === 'page').forEach(place)
-    return { d, map }
+    visit(frame)
+    return { width: frame.w, height: frame.h, overflow, warnings, bounds }
   }
   const color = (d, s) =>
     s?.[0] === '$' ? d.tokens?.[s.slice(1)] || '#ff00ff' : s || 'none'
+  function styled(n, text, start) {
+    if (!n.runs?.length) return [{ text, style: {} }]
+    const end = start + text.length
+    const cuts = new Set([start, end])
+    for (const r of n.runs || [])
+      for (const i of [r.from, r.to]) if (i > start && i < end) cuts.add(i)
+    const indexes = [...cuts].sort((a, b) => a - b)
+    return indexes.slice(1).map((i, j) => {
+      const first = indexes[j]
+      return {
+        text: text.slice(first - start, i - start),
+        style: Object.assign(
+          {},
+          ...(n.runs || []).filter((r) => r.from <= first && r.to > first),
+        ),
+      }
+    })
+  }
+  function rich(n) {
+    let offset = 0
+    return lines(n).map((text) => {
+      const index = String(n.text ?? '').indexOf(text, offset)
+      const start = index < 0 ? offset : index
+      offset = start + text.length
+      if (/\s/.test(String(n.text ?? '')[offset] || '')) offset++
+      return styled(n, text, start)
+    })
+  }
+  function textStep(n) {
+    return (
+      n.lineHeight ||
+      Math.max(n.size || 16, ...(n.runs || []).map((r) => r.size || 0)) * 1.25
+    )
+  }
   function lines(n) {
     if (n.noWrap) return String(n.text ?? '').split('\n')
     const lines = []
+    let offset = 0
     for (const paragraph of String(n.text ?? '').split('\n')) {
       let line = ''
       for (const word of paragraph.split(' ')) {
         let next = line ? line + ' ' + word : word
-        if (line && width(next, n) > n.w) {
+        if (
+          (n.heightMode === 'hug' || n.widthMode === 'fill') &&
+          width(word, n, offset + line.length) > n.w
+        ) {
+          if (line) {
+            lines.push(line)
+            offset += line.length + 1
+            line = ''
+          }
+          for (const char of word) {
+            if (line && width(line + char, n, offset) > n.w) {
+              lines.push(line)
+              offset += line.length
+              line = ''
+            }
+            line += char
+          }
+        } else if (line && width(next, n, offset) > n.w) {
+          offset += line.length + 1
           lines.push(line)
           line = word
         } else line = next
       }
       lines.push(line)
+      offset += line.length + 1
     }
     return lines
   }
-  function width(s, n) {
+  function width(s, n, offset = 0) {
+    if (n.runs?.length)
+      return styled(n, s, offset).reduce(
+        (v, part) => v + width(part.text, { ...n, ...part.style, runs: null }),
+        0,
+      )
     return (
       Array.from(s).reduce(
         (a, c) =>
@@ -791,6 +958,56 @@
       y: (n.h - h) * (n.focalY ?? 0.5),
     }
   }
+  // Each instance receives its own small subtree. Never edit a master to
+  // preview a variant, replace a nested instance or change a text slot.
+  function expand(d, map, n, outer = {}, state) {
+    const variants = n.variants || {}
+    const key = state?.get(n.variantKey)
+    const ref =
+      (outer.swaps && Object.hasOwn(outer.swaps, n.id)
+        ? outer.swaps[n.id]
+        : null) ||
+      (key != null && Object.hasOwn(variants, key)
+        ? variants[key]
+        : n.variant
+          ? variants[n.variant]
+          : null) ||
+      n.ref
+    const master = map.get(ref)
+    const overrides = { ...n.overrides, ...outer.overrides },
+      swaps = { ...n.swaps, ...outer.swaps }
+    const slots = new Map()
+    for (const [id, value] of Object.entries(overrides)) {
+      const slot = map.get(id)?.slot
+      if (slot) slots.set(slot, value)
+    }
+    const nodes = [{ type: 'page', id: '__instance' }]
+    function visit(child) {
+      const node = { ...child }
+      if (child === master) node.parent = '__instance'
+      if (node.type === 'text')
+        node.text =
+          overrides[node.id] ??
+          (node.slot ? (overrides[node.slot] ?? slots.get(node.slot)) : null) ??
+          node.text
+      nodes.push(node)
+      children(d, node.id).forEach(visit)
+    }
+    visit(master)
+    const tree = index({ nodes })
+    const scope = new Map(nodes.map((item) => [item.id, item]))
+    if (master.responsive)
+      L.resolve(
+        tree,
+        scope,
+        children,
+        { frame: ref, width: n.w, height: n.h },
+        lines,
+        width,
+        textStep,
+      )
+    return { tree, master: scope.get(ref), overrides, swaps }
+  }
   function svg(doc, id, assets = {}, interactive = false, prepared) {
     const { d, map } = prepared || layout(doc),
       frame = map.get(id)
@@ -803,6 +1020,8 @@
       instance = false,
       overrides = {},
       backdrop = '',
+      tree = d,
+      swaps = {},
     ) {
       if (n.hidden) return ''
       const k = 'c' + id + '_' + ++serial,
@@ -869,7 +1088,7 @@
       const box = '<rect width="' + w + '" height="' + h + '" rx="' + r + '"'
       if (n.type === 'text') {
         const size = n.size || 16,
-          step = n.lineHeight || size * 1.25
+          step = textStep(n)
         const a =
             n.align === 'center'
               ? 'middle'
@@ -901,7 +1120,7 @@
           '"' +
           attrs +
           '>' +
-          lines({ ...n, text: overrides[n.id] ?? n.text })
+          rich({ ...n, text: overrides[n.id] ?? n.text })
             .map(
               (l, i) =>
                 '<tspan x="' +
@@ -909,7 +1128,31 @@
                 '" y="' +
                 (size * 0.88 + i * step) +
                 '">' +
-                e(l) +
+                l
+                  .map(({ text, style: s }) => {
+                    if (!s.to) return e(text)
+                    return (
+                      '<tspan style="' +
+                      (s.weight
+                        ? 'font-variation-settings:&quot;wght&quot; ' +
+                          s.weight +
+                          ';font-weight:' +
+                          s.weight +
+                          ';'
+                        : '') +
+                      (s.size ? 'font-size:' + s.size + 'px;' : '') +
+                      (s.letterSpacing != null
+                        ? 'letter-spacing:' + s.letterSpacing + 'px;'
+                        : '') +
+                      (s.italic ? 'font-style:italic;' : '') +
+                      (s.underline ? 'text-decoration:underline;' : '') +
+                      (s.fill ? 'fill:' + s.fill : '') +
+                      '">' +
+                      e(text) +
+                      '</tspan>'
+                    )
+                  })
+                  .join('') +
                 '</tspan>',
             )
             .join('') +
@@ -969,14 +1212,23 @@
           attrs +
           '/></svg>'
       else if (n.type === 'instance') {
-        const ref = map.get(n.ref)
+        const branch = expand(d, map, n, { overrides, swaps }, prepared?.state),
+          ref = branch.master
         body =
           '<g transform="scale(' +
           w / ref.w +
           ' ' +
           h / ref.h +
           ')">' +
-          draw(ref, true, true, n.overrides || {}) +
+          draw(
+            ref,
+            true,
+            true,
+            branch.overrides,
+            '',
+            branch.tree,
+            branch.swaps,
+          ) +
           '</g>'
       } else if (n.type === 'html') {
         body =
@@ -992,6 +1244,12 @@
           e(n.html) +
           '"></iframe></foreignObject>'
       } else body = box + attrs + '/>'
+      if (
+        interactive &&
+        !n.inputType &&
+        (n.link || n.elseLink || n.setKey || n.playAction)
+      )
+        body = box + ' fill="transparent" pointer-events="all"/>' + body
       if (n.backdropBlur && backdrop) {
         defs +=
           '<defs><clipPath id="' +
@@ -1017,14 +1275,14 @@
           'glass)"/></g>' +
           body
       }
-      const kids = children(d, n.id)
+      const kids = children(tree, n.id)
       const scroll = interactive && n.scroll
       const background = scroll ? body : ''
       if (scroll) body = ''
       for (const child of kids) {
         const back = child.backdropBlur ? k + 'bg' + ++serial : ''
         if (back) body = '<g id="' + back + '">' + body + '</g>'
-        body += draw(child, false, instance, overrides, back)
+        body += draw(child, false, instance, overrides, back, tree, swaps)
       }
       if (scroll) {
         const horizontal = scroll !== 'vertical',
@@ -1331,6 +1589,10 @@
     apply,
     validate,
     layout,
+    measure,
+    expand,
+    rich,
+    textStep,
     svg,
     review,
     children,

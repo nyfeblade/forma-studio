@@ -28,7 +28,7 @@ dlg.onclose = () => {
 for (const button of document.querySelectorAll('[data-try]'))
   button.onclick = async () => {
     try {
-      if (!doc) {
+      if (!layout?.map.has('signup')) {
         const response = await fetch('signup.json')
         doc = E.validate(await response.json())
         layout = E.layout(doc)
@@ -41,6 +41,21 @@ for (const button of document.querySelectorAll('[data-try]'))
       $('#demoError').scrollIntoView({ block: 'center' })
     }
   }
+$('[data-responsive]').onclick = async () => {
+  try {
+    const response = await fetch('responsive.json')
+    doc = E.validate(await response.json())
+    layout = E.layout(doc)
+    play(layout.map.get('journal'), window, {
+      width: innerWidth < 600 ? 390 : innerWidth < 1100 ? 768 : 1440,
+      height: innerWidth < 600 ? 844 : innerWidth < 1100 ? 1024 : 900,
+    })
+  } catch {
+    $('#demoError').hidden = false
+    $('#demoError').textContent =
+      'Could not load the travel guide. Refresh to try again.'
+  }
+}
 const code = $('pre code')
 const start = code.textContent
 const tabs = document.querySelectorAll('[data-mode]')

@@ -151,3 +151,14 @@ dialog.player {
   flex: none;
   box-shadow: 0 8px 28px #0002;
 }
+dialog.player #playSize {
+  color: #fff;
+  background: #393b42;
+  border: 1px solid #50535a;
+  font: inherit;
+  font-size: 12px;
+  height: 28px;
+  border-radius: 6px;
+  padding: 1px 6px;
+  max-width: 90px;
+}

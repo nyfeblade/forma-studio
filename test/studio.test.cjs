@@ -39,8 +39,13 @@ async function temporaryWorkspace(t) {
     for (const child of children)
       if (child.exitCode === null && child.signalCode === null) {
         const exited = once(child, 'exit')
+        child.stdin.end()
+        const force = setTimeout(() => {
+          if (child.exitCode === null) child.kill('SIGKILL')
+        }, 5000)
         child.kill()
         await exited
+        clearTimeout(force)
       }
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   })
@@ -113,7 +118,7 @@ test(
     assert.equal(cfg.env.FORMA_PORT, env.FORMA_PORT)
     const c = client()
     await c.init()
-    assert.equal((await c.request('tools/list')).tools.length, 19)
+    assert.equal((await c.request('tools/list')).tools.length, 21)
     assert.match(await c.tool('guide'), /critique/i)
     assert.match(await (await fetch(base)).text(), /Forma Studio/)
     const doc = await c.tool('inspect')
@@ -2375,5 +2380,353 @@ test(
       'Sam',
     )
     await c.close()
+  },
+)
+test(
+  'MCP measures one design and reflows a live form across three screen sizes without editing',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 50000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const bytes = JSON.stringify(require('../responsive.json'))
+    fs.writeFileSync(env.FORMA_PROJECT, bytes)
+    const a = client()
+    await a.init()
+    try {
+      const { views } = await a.tool('layout', {
+        frame: 'journal',
+        sizes: [{ width: 390 }, { width: 768 }, { width: 1440 }],
+        ids: ['story1'],
+      })
+      assert.deepEqual(
+        views.map((v) => v.bounds[0].x).map(Math.round),
+        [20, 395, 541],
+      )
+      const result = await a.tool(
+        'play',
+        require('../examples/responsive.play.json'),
+      )
+
+      assert.equal(
+        result.ok,
+        true,
+        JSON.stringify([
+          result.failure,
+          result.state.target,
+          result.state.width,
+          result.state.focus,
+        ]),
+      )
+      const changed = await a.tool('play', {
+        action: 'resize',
+        width: 320,
+        height: 700,
+        expect: { width: 320, overflow: false },
+      })
+      assert.equal(changed.ok, true)
+      const audit = await a.tool('play', { action: 'audit' })
+      assert.equal(audit.state.keyboard[0].id, 'address')
+      assert.ok(Array.isArray(audit.state.accessibility.violations))
+      const png = await a.tool('snapshot', {
+        id: 'journal',
+        width: 390,
+        scale: 2,
+      })
+      assert.equal(png.readUInt32BE(16), 780)
+    } finally {
+      await a.close()
+    }
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
+  },
+)
+test(
+  'MCP editors publish presence, compare private drafts, accept one, remember and safely revert it',
+  { timeout: 45000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    fs.writeFileSync(
+      env.FORMA_PROJECT,
+      JSON.stringify({
+        ...require('../responsive.json'),
+        references: [
+          { id: 'source', name: 'Study', notes: 'Private evidence' },
+        ],
+      }),
+    )
+    const a = client(),
+      b = client()
+    await a.init()
+    await b.init()
+    try {
+      const before = await a.tool('inspect')
+      await b.tool('inspect')
+      await a.tool('collaborate', {
+        action: 'cursor',
+        page: 'main',
+        x: 40,
+        y: 10,
+        selection: ['title'],
+      })
+      assert.equal(
+        (await b.tool('collaborate')).cursors[0].selection[0],
+        'title',
+      )
+      const create = {
+        action: 'create',
+        revision: before.revision,
+        goal: 'Improve heading',
+        frames: ['journal'],
+        owner: 'Art',
+        references: ['source'],
+        criteria: ['Fits on phone'],
+        reason: 'More concise',
+        ops: [{ op: 'set', id: 'title', props: { text: 'Above the ridge' } }],
+      }
+      const draft = await a.tool('proposals', create)
+      const id = draft.proposal.id
+      const other = await b.tool('proposals', {
+        ...create,
+        revision: draft.revision,
+        goal: 'Second draft',
+      })
+      const current = await b.tool('inspect')
+      assert.equal(
+        current.nodes.find((n) => n.id === 'title').text,
+        'Above the tree line',
+      )
+      if (process.env.FORMA_RENDER_TESTS === '1') {
+        const preview = await b.request('tools/call', {
+          name: 'proposals',
+          arguments: { action: 'preview', id, width: 390 },
+        })
+        assert.equal(
+          preview.content.filter((item) => item.type === 'image').length,
+          2,
+          preview.content[0].text.slice(0, 240),
+        )
+      }
+      const accepted = await b.tool('proposals', {
+        action: 'accept',
+        id,
+        revision: other.revision,
+        evidence: 'Clearer at 390px',
+      })
+      const guidance = await a.tool('proposals', {
+        action: 'guidance',
+        query: 'heading',
+      })
+      assert.equal(guidance.items[0].references[0], 'source')
+      const counter = await a.tool('proposals', {
+        action: 'counterexample',
+        id,
+        revision: accepted.revision,
+        evidence: 'Compare in German',
+      })
+      const retired = await b.tool('proposals', {
+        action: 'retire',
+        id,
+        reason: 'New label',
+        revision: counter.revision,
+      })
+      assert.equal(
+        (await b.tool('proposals', { action: 'guidance' })).items.length,
+        0,
+      )
+      const edit = await a.tool('apply', {
+        revision: retired.revision,
+        ops: [{ op: 'set', id: 'title', props: { size: 46 } }],
+      })
+      await b.tool('proposals', {
+        action: 'revert',
+        id,
+        revision: edit.revision,
+      })
+      const final = await a.tool('inspect')
+      assert.equal(
+        final.nodes.find((n) => n.id === 'title').text,
+        'Above the tree line',
+      )
+      assert.equal(final.nodes.find((n) => n.id === 'title').size, 46)
+      assert.equal(final.proposals[1].status, 'draft')
+    } finally {
+      await b.close()
+      await a.close()
+    }
+  },
+)
+test(
+  'two browser editors share cursors, edit a Bézier handle, preview a draft and reflow Play',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 50000 },
+  async (t) => {
+    const { client, env, base } = await temporaryWorkspace(t)
+    fs.writeFileSync(
+      env.FORMA_PROJECT,
+      JSON.stringify(require('../responsive.json')),
+    )
+    const a = client()
+    await a.init()
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      await a.tool('inspect')
+      await a.tool('proposals', {
+        action: 'create',
+        goal: 'Check heading',
+        criteria: ['Title fits'],
+        revision: 1,
+        frames: ['journal'],
+        reason: 'Keep copy short',
+        ops: [{ op: 'set', id: 'title', props: { text: 'The high country' } }],
+      })
+      const errors = []
+      const open = async () => {
+        const p = await browser.newPage({
+          viewport: { width: 1440, height: 960 },
+        })
+        p.setDefaultTimeout(6000)
+        p.on('pageerror', (e) => errors.push(e.message))
+        await p.goto(base)
+        await p.waitForSelector('.art')
+        return p
+      }
+      const p = await open(),
+        q = await open()
+      await p.mouse.move(550, 320)
+      await q.mouse.move(780, 460)
+      await p.waitForSelector('#peers b')
+      await q.waitForSelector('#peers b')
+      await q.close()
+      await p.locator('[data-node=journal]').click()
+      await p.waitForSelector('[data-key=widthMode]')
+      await p.click('#play')
+      await p.selectOption('#playSize', '390,844')
+      assert.equal(await p.getAttribute('#dialogbody > svg', 'width'), '390')
+      await p.fill('[data-field=address]', 'someone@example.org')
+      await p.selectOption('#playSize', '1440,900')
+      assert.equal(
+        await p.inputValue('[data-field=address]'),
+        'someone@example.org',
+      )
+      await p.click('#close')
+      await p.locator('nav button').nth(2).click()
+      await p.click('#openProposals')
+      await p.click('[data-review=preview]')
+      await p.waitForSelector('.comparePair img')
+      assert.equal(await p.locator('.comparePair img').count(), 4)
+      await p.click('#close')
+      await p.locator('nav button').nth(0).click()
+      await p.click('g[data-id=mark] path')
+      await p.click('#editPath')
+      const anchor = p.locator(
+        '#vectorBoard circle[data-segment="2"][data-part="point"]',
+      )
+      await anchor.dblclick()
+      await p.waitForSelector('#vectorBoard [data-part=handleIn]')
+      await p.click('#savePath')
+      await p.waitForSelector('dialog', { state: 'hidden' })
+      assert.match(
+        (await a.tool('inspect')).nodes.find((n) => n.id === 'mark').path,
+        /c/i,
+      )
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+      await a.close()
+    }
+  },
+)
+test(
+  'Play variants, validation errors, focus and delayed navigation survive reflow',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 40000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const nodes = [
+      { type: 'page', id: 'p' },
+      ...[
+        {
+          id: 'screen',
+          type: 'frame',
+          parent: 'p',
+          w: 600,
+          h: 400,
+          afterLink: 'done',
+          afterMs: 2000,
+        },
+        { id: 'done', type: 'frame', parent: 'p', w: 600, h: 400 },
+        { id: 'off', type: 'component', parent: 'p' },
+        { id: 'offLabel', parent: 'off', type: 'text', text: 'Off' },
+        { id: 'on', type: 'component', parent: 'p' },
+        { id: 'onLabel', parent: 'on', type: 'text', text: 'On' },
+        {
+          id: 'toggle',
+          type: 'instance',
+          ref: 'off',
+          variants: { true: 'on' },
+          variantKey: 'pressed',
+          setKey: 'pressed',
+          playAction: 'toggle',
+        },
+        {
+          id: 'address',
+          name: 'Email',
+          type: 'text',
+          inputType: 'email',
+          y: 100,
+          required: true,
+          text: 'Email',
+        },
+        {
+          id: 'submit',
+          type: 'text',
+          text: 'Submit',
+          y: 180,
+          playAction: 'submit',
+          link: 'done',
+        },
+      ].map((n) => ({ parent: 'screen', x: 10, y: 10, w: 180, h: 40, ...n })),
+    ]
+    fs.writeFileSync(
+      env.FORMA_PROJECT,
+      JSON.stringify(E.validate({ revision: 1, nodes })),
+    )
+    const a = client()
+    await a.init()
+    try {
+      const result = await a.tool('play', {
+        action: 'start',
+        frame: 'screen',
+        manualTime: true,
+        steps: [
+          { action: 'click', target: 'toggle' },
+          {
+            action: 'assert',
+            target: 'onLabel',
+            expect: { visible: true, text: 'On' },
+          },
+          { action: 'click', target: 'submit' },
+          { action: 'advance', ms: 800 },
+          { action: 'resize', width: 390, height: 720 },
+          {
+            action: 'assert',
+            target: 'address',
+            expect: { focus: 'address', invalid: true },
+          },
+          {
+            action: 'assert',
+            target: 'onLabel',
+            expect: { visible: true, text: 'On' },
+          },
+        ],
+      })
+      assert.equal(result.state.timer.remainingMs, 1200)
+      await a.tool('play', {
+        action: 'advance',
+        ms: 1200,
+        expect: { frame: 'done' },
+      })
+    } finally {
+      await a.close()
+    }
   },
 )

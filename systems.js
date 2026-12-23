@@ -480,3 +480,185 @@ async function systems(active = '', section = 'Components') {
     message(e.message)
   }
 }
+
+function reviewDrafts() {
+  const items = [...(doc.proposals || [])].reverse()
+  const canEdit = document.body.dataset.role !== 'viewer'
+  const action = (k, label) =>
+    '<button data-review="' + k + '">' + label + '</button>'
+  const revision = doc.revision
+  modal(
+    'Proposals & decisions',
+    '<input type="search" id="proposalSearch" placeholder="Search goals, decisions and evidence" aria-label="Search decisions">' +
+      (canEdit
+        ? '<details><summary>New proposal</summary><form id="draftForm"><input required name="goal" placeholder="Goal"><input required name="owner" placeholder="Owner"><input name="frames" placeholder="Frame IDs, comma separated" required value="' +
+          esc(target()?.id || '') +
+          '"><textarea required name="criteria" placeholder="Acceptance criteria, one per line"></textarea><textarea required name="reason" placeholder="Why this approach?"></textarea><input name="references" placeholder="Reference IDs, comma separated"><textarea required name="ops" rows="5" placeholder="JSON array of apply operations"></textarea><button class="primary">Save draft</button></form></details>'
+        : '') +
+      '<section id="proposalCards">' +
+      (items.length
+        ? items
+            .map(
+              (p, i) =>
+                '<article data-proposal="' +
+                i +
+                '"><small>' +
+                esc(
+                  (p.retired ? 'Retired' : p.status) +
+                    ' · ' +
+                    p.owner +
+                    ' · v' +
+                    p.base,
+                ) +
+                '</small><h3>' +
+                esc(p.goal) +
+                '</h3><p>' +
+                esc(p.reason) +
+                '</p><ul>' +
+                p.criteria.map((k) => '<li>' + esc(k) + '</li>').join('') +
+                '</ul>' +
+                [
+                  p.evidence,
+                  p.exceptions,
+                  ...(p.counterexamples || []),
+                  p.retired?.reason,
+                ]
+                  .filter(Boolean)
+                  .map((k) => '<p>' + esc(k) + '</p>')
+                  .join('') +
+                '<small>' +
+                esc(
+                  [
+                    'Frames ' + p.frames.join(', '),
+                    'References ' + (p.references.join(', ') || '—'),
+                    'Tokens ' + (p.impact.tokens.join(', ') || '—'),
+                    'Instances ' + (p.impact.instances.join(', ') || '—'),
+                  ].join(' · '),
+                ) +
+                '</small><div class="row">' +
+                (p.status === 'draft'
+                  ? action('preview', 'Compare') +
+                    (canEdit ? action('accept', 'Accept') : '')
+                  : p.status === 'accepted' && canEdit
+                    ? action('revert', 'Revert') +
+                      (p.retired
+                        ? ''
+                        : action('counterexample', 'Add exception') +
+                          action('retire', 'Retire'))
+                    : '') +
+                '</div><section></section></article>',
+            )
+            .join('')
+        : '<p>No proposals on this board yet.</p>') +
+      '</section><p id="proposalError" role="alert"></p>',
+  )
+  const error = (e) => ($('#proposalError').textContent = e.message)
+  $('#proposalSearch').oninput = (e) => {
+    const query = e.target.value.toLowerCase()
+    for (const el of all('[data-proposal]'))
+      el.hidden = !el.textContent.toLowerCase().includes(query)
+  }
+  const save = async (fields) => {
+    await postStudio('proposals', { ...fields, revision })
+    await readUpdated()
+    reviewDrafts()
+  }
+  if ($('#draftForm'))
+    $('#draftForm').onsubmit = async (e) => {
+      e.preventDefault()
+      try {
+        const data = Object.fromEntries(new FormData(e.target))
+        for (const k of ['frames', 'references', 'criteria'])
+          data[k] = data[k]
+            .split(k === 'criteria' ? '\n' : ',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+        await save({ ...data, action: 'create', ops: JSON.parse(data.ops) })
+      } catch (err) {
+        error(err)
+      }
+    }
+  for (const b of all('[data-review]'))
+    b.onclick = async () => {
+      const article = b.closest('article'),
+        p = items[+article.dataset.proposal],
+        action = b.dataset.review
+      try {
+        const data = { id: p.id, action }
+        if (action === 'preview') {
+          const result = await postStudio('proposals', data)
+          if (result.revision !== revision)
+            throw Error('The board changed. Reopen review to compare.')
+          const assets = await previewAssets()
+          const out = article.querySelector('section')
+          out.replaceChildren()
+          const frames = new Set([
+            ...p.frames,
+            ...result.proposal.impact.frames,
+            ...result.proposal.impact.instances,
+          ])
+          const layouts = new Map([
+            [doc, E.layout(doc)],
+            [result.preview, E.layout(result.preview)],
+          ])
+          for (const id of frames) {
+            const screen = [doc, result.preview].some(
+              (d) => d.nodes.find((n) => n.id === id)?.type === 'frame',
+            )
+            for (const width of screen ? [390, 1440] : [null]) {
+              const heading = document.createElement('h4')
+              heading.textContent = id + (width ? ' · ' + width + ' px' : '')
+              const pair = document.createElement('div')
+              pair.className = 'comparePair'
+              out.append(heading, pair)
+              for (const [label, design] of [
+                ['Current', doc],
+                ['Draft', result.preview],
+              ]) {
+                const figure = document.createElement('figure')
+                figure.textContent = label
+                pair.append(figure)
+                if (!design.nodes.some((n) => n.id === id)) continue
+                const prepared = width
+                  ? E.layout(design, { frame: id, width })
+                  : layouts.get(design)
+                const image = new Image()
+                image.alt = label + ' ' + id
+                const url = URL.createObjectURL(
+                  new Blob([E.svg(design, id, assets, false, prepared)], {
+                    type: 'image/svg+xml',
+                  }),
+                )
+                image.onload = image.onerror = () => URL.revokeObjectURL(url)
+                image.src = url
+                figure.append(image)
+              }
+            }
+          }
+          article.dataset.preview = 'true'
+          return
+        }
+        if (action === 'accept' || action === 'revert') {
+          if (
+            !confirm(
+              (action === 'accept' ? 'Apply' : 'Revert') +
+                ' this proposal on the shared board?',
+            )
+          )
+            return
+          data.confirmImpact = article.dataset.preview === 'true'
+        } else {
+          const v = prompt(
+            action === 'retire'
+              ? 'Why retire this guidance?'
+              : 'What contradicts this decision?',
+          )
+          if (!v) return
+          data[action === 'retire' ? 'reason' : 'evidence'] = v
+        }
+        await save(data)
+      } catch (err) {
+        error(err)
+      }
+    }
+}

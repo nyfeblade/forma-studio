@@ -29,7 +29,7 @@ function inverse(doc, from, to) {
   const keys = (a, b) => new Set([...Object.keys(a), ...Object.keys(b)])
   for (const key of keys(from, to)) {
     if (key === 'revision' || eq(from[key], to[key])) continue
-    if (['nodes', 'references', 'comments'].includes(key)) {
+    if (['nodes', 'references', 'comments', 'proposals'].includes(key)) {
       const map = (d) => new Map((d[key] || []).map((x) => [x.id, x]))
       const a = map(from),
         b = map(to),
