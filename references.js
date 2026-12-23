@@ -1,7 +1,14 @@
 // The library uses lightweight metadata. Image bytes travel only on import,
-// explicit image requests and full-document exports.
-function refImage(r) {
-  return '/reference?id=' + encodeURIComponent(r.id) + '&v=' + doc.revision
+// explicit reads and local project saves.
+function refImage(r, viewport = 'desktop') {
+  return (
+    '/reference?id=' +
+    encodeURIComponent(r.id) +
+    '&viewport=' +
+    viewport +
+    '&v=' +
+    doc.revision
+  )
 }
 function toggleLibrary(show) {
   if (!doc) return
@@ -45,8 +52,8 @@ function updateLibrary() {
     ? matches
         .map(
           (r) => `<button class="refCard" data-reference="${esc(r.id)}">
- ${r.image ? `<img loading="lazy" alt="" src="${refImage(r)}">` : ''}
- <b>${esc(r.name)}</b><small>${esc([r.focus, get(r.frame)?.name || 'Project'].filter(Boolean).join(' · '))}</small>
+ ${r.analysis ? `<div class="pairedThumb"><img loading="lazy" src="${refImage(r)}" alt="Desktop"><img loading="lazy" src="${refImage(r, 'mobile')}" alt="Mobile"></div>` : r.image ? `<img loading="lazy" alt="" src="${refImage(r)}">` : ''}
+ <b>${esc(r.name)}</b><small>${esc([r.analysis ? 'Desktop + mobile' : '', r.focus, get(r.frame)?.name || 'Project'].filter(Boolean).join(' · '))}</small>
  ${r.notes ? '<span>' + esc(r.notes) + '</span>' : ''}</button>`,
         )
         .join('')
@@ -120,13 +127,15 @@ function editReference(r) {
   const existing = !!r
   const preview = r?.image
     ? `<section id="referenceArt">
- <div class="row between refControls"><div class="row"><button type="button" data-mode="original" aria-pressed="true">Original</button>
+ <div class="row between refControls">
+ ${r.analysis ? '<div class="row viewToggle"><button type="button" data-view="desktop" aria-pressed="true">Desktop</button><button type="button" data-view="mobile" aria-pressed="false">Mobile</button></div>' : ''}
+ <div class="row"><button type="button" data-mode="original" aria-pressed="true">Original</button>
  ${compare ? '<button type="button" data-mode="pair">Compare</button><button type="button" data-mode="overlay">Overlay</button>' : ''}</div>
  <button type="button" id="actual" title="Toggle actual size">${ic('ZoomIn')}<span>100%</span></button></div>
  <div id="refStage" data-mode-active="original"><div class="refPane"><img alt="Design reference" src="${refImage(r)}"></div><div class="refPane" id="compareFrame" hidden></div></div>
  <div class="row between" id="refBelow"><small id="dimensions"></small>
  <select aria-label="Compare with frame" id="compareSelect" hidden>${options}</select>
- <label hidden id="blend">Reference opacity<input type="range" min="0" max="100" value="50" aria-label="Reference opacity"></label></div></section>`
+ <label hidden id="blend">Reference opacity<input type="range" min="0" max="100" value="50" aria-label="Reference opacity"></label></div>${r.analysis ? '<div id="analysis"></div>' : ''}</section>`
     : ''
   dlg.classList.toggle('referenceView', !!r?.image)
   modal(
@@ -137,7 +146,7 @@ function editReference(r) {
  <label>Focus<input name="focus" list="aspects" maxlength="200" placeholder="Layout, color, navigation…" value="${esc(r?.focus)}"></label>
  <datalist id="aspects">${['Layout', 'Typography', 'Color', 'Navigation', 'Interaction', 'Imagery', 'Spacing'].map((x) => '<option>' + x + '</option>').join('')}</datalist>
  <label>Guidance for agents<textarea rows="5" name="notes" maxlength="8000" placeholder="Keep the clear hierarchy. Use our own type scale and colors.">${esc(r?.notes)}</textarea></label>
- <label>Source<input name="source" type="text" maxlength="2048" placeholder="URL, book or design system" value="${esc(r?.source)}"></label>
+ <label>Source<input name="source" ${r?.analysis ? 'readonly' : ''} type="text" maxlength="2048" placeholder="URL, book or design system" value="${esc(r?.source)}"></label>
  ${r?.origin ? '<small class="refOrigin">' + esc(r.origin) + '</small>' : ''}
  <div id="refError"  role="alert"></div>
  <div class="row between">${existing ? btn('Trash2', 'Remove reference', 'id="removeRef" type="button"') : '<span></span>'}<button class="primary" type="submit">${existing ? 'Save changes' : 'Add reference'}</button></div></form>`,
@@ -156,7 +165,13 @@ function editReference(r) {
           reference: { id: 'ref_' + crypto.randomUUID(), ...props },
         }
     // Rebase on unrelated agent edits while protecting changes to this reference.
-    const latest = await (await fetch('/doc?compact')).json()
+    let latest
+    try {
+      latest = await (await studioFetch('/doc?compact')).json()
+    } catch (err) {
+      $('#refError').textContent = err.message
+      return
+    }
     if (latest.revision !== doc.revision) {
       const previous = latest.references.find((v) => v.id === r?.id)
       if (existing && JSON.stringify(previous) !== JSON.stringify(r)) {
@@ -191,6 +206,23 @@ function editReference(r) {
     image = $('#refStage img'),
     frame = $('#compareFrame'),
     dest = $('#compareSelect')
+  if (r.analysis) {
+    $('#referenceArt').classList.add('webArt')
+    const switchView = (view) => {
+      for (const b of all('[data-view]'))
+        b.setAttribute('aria-pressed', String(b.dataset.view === view))
+      $('#dimensions').textContent =
+        r.analysis[view].width + ' × ' + r.analysis[view].height
+      image.src = refImage(r, view)
+      image.alt = view + ' reference'
+      image.parentElement.scrollTo(0, 0)
+      $('#analysis').innerHTML = describeWebsite(r.analysis, view)
+    }
+    all('[data-view]').forEach(
+      (b) => (b.onclick = () => switchView(b.dataset.view)),
+    )
+    switchView('desktop')
+  }
   const dimensions = () =>
     ($('#dimensions').textContent =
       image.naturalWidth + ' × ' + image.naturalHeight)
@@ -240,6 +272,7 @@ function setupLibrary() {
   $('#hideRefs').onclick = () => toggleLibrary(false)
   $('#refSearch').oninput = updateLibrary
   $('#refScope').onchange = updateLibrary
+  $('#captureUrl').onclick = captureDialog
   $('#refNote').onclick = () => editReference()
   $('#refUpload').onclick = () => $('#refFiles').click()
   $('#refFiles').onchange = (e) => {
@@ -273,4 +306,105 @@ function setupLibrary() {
     e.preventDefault()
     addFiles(e.dataTransfer.files)
   })
+}
+
+function describeWebsite(a, view) {
+  const v = a[view],
+    type = (t) =>
+      t
+        ? esc(t.family) + ' · ' + esc(t.size) + 'px / ' + esc(t.weight)
+        : 'No visible heading'
+  const details = [
+    ['Heading', type(v.heading)],
+    ['Body sample', type(v.body)],
+    ['Layout', esc(v.layouts.join(', ') || 'Normal flow')],
+    ['Spacing', esc(v.spacing.map((x) => x + 'px').join(', ')) || '—'],
+    [
+      'Navigation',
+      esc(v.navLinks) +
+        (v.navLinks === 1 ? ' link' : ' links') +
+        (v.menu ? ' + menu' : ''),
+    ],
+    [
+      'Action sample',
+      v.action
+        ? esc(v.action.label) + ' · ' + esc(v.action.height) + 'px tall'
+        : 'None detected',
+    ],
+  ]
+  return `<div class="row between"><b>Design analysis</b><small>${esc(new Date(a.capturedAt).toLocaleDateString())}</small></div>
+ <div class="swatchRow">${v.palette.map((c) => '<span><i style="background:' + esc(c) + '"></i>' + esc(c) + '</span>').join('')}</div>
+ <div class="webMetrics">${details.map(([label, value]) => '<div><small>' + label + '</small>' + value + '</div>').join('')}</div>
+ <details><summary>Responsive changes &amp; design suggestions</summary>
+ ${a.changes.length ? a.changes.map((c) => '<p>' + esc(c) + '</p>').join('') : '<p>No major changes detected in the sampled layout.</p>'}
+ <b>Ideas to test</b>${a.ideas.map((c) => '<p>' + esc(c) + '</p>').join('')}
+ <small>Estimated from visible styles in the first viewport. Verify these patterns against the screenshots.</small></details>`
+}
+function captureDialog() {
+  const options = doc.nodes
+    .filter((n) => n.type === 'frame')
+    .map(
+      (f) =>
+        '<option value="' +
+        esc(f.id) +
+        '">' +
+        esc(f.name || f.id) +
+        '</option>',
+    )
+    .join('')
+  modal(
+    'Capture website',
+    `<form id="webCapture">
+ <p>Save a desktop and mobile screenshot with typography, color and layout measurements.</p>
+ <label>Website URL<input type="url" name="url" required autocomplete="off" maxlength="2048" placeholder="https://example.com"></label>
+ <div class="row"><label>Use for<select name="frame"><option value="">Whole project</option>${options}</select></label>
+ <label>Focus<input name="focus" maxlength="200" placeholder="e.g. Navigation"></label></div>
+ <label>Guidance for agents<textarea name="notes" maxlength="8000" rows="3" placeholder="What should carry over to your design?"></textarea></label>
+ <small>Use a public URL without credentials. Both visits use fresh browser sessions.</small>
+ <p id="webStatus" role="status"></p>
+ <button class="primary">Capture both views</button></form>`,
+  )
+  const f = $('#webCapture'),
+    button = f.querySelector('button'),
+    status = $('#webStatus')
+  f.elements.url.focus()
+  f.onsubmit = async (e) => {
+    e.preventDefault()
+    if (button.disabled) return
+    const payload = {
+      ...Object.fromEntries(new FormData(f)),
+      revision: doc.revision,
+    }
+    button.disabled = true
+    status.textContent = 'Loading both views and measuring visible styles…'
+    button.textContent = 'Capturing…'
+    const controller = new AbortController()
+    const stop = () => controller.abort()
+    dlg.addEventListener('close', stop, { once: true })
+    try {
+      const response = await studioFetch('/capture-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+      const result = await response.json()
+      if (!response.ok) throw Error(result.error)
+      const current = await (await studioFetch('/doc?compact')).json()
+      if (!f.isConnected || !dlg.open) return
+      doc = current
+      $('#refScope').value = ''
+      $('#refSearch').value = ''
+      refresh()
+      const ref = doc.references.find((r) => r.id === result.reference.id)
+      if (ref) editReference(ref)
+      else dlg.close()
+    } catch (err) {
+      status.textContent = err.message
+      button.disabled = false
+      button.textContent = 'Try again'
+    } finally {
+      dlg.removeEventListener('close', stop)
+    }
+  }
 }

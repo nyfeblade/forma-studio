@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forma Review"
+  short_description: "Review visual hierarchy, flow and reference fit"
+  default_prompt: "Use $forma-review to critique the current design against its brief and saved references."

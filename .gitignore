@@ -11,3 +11,6 @@ Thumbs.db
 MCP.json
 
 /reference-inbox/
+.forma-history/
+*.forma-backup.json
+*.forma-lab.json

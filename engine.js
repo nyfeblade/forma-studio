@@ -21,6 +21,8 @@
     'frame',
     'focus',
     'origin',
+    'analysis',
+    'mobileSrc',
   ])
   function validateReferences(d, ids) {
     if (d.references === undefined) return
@@ -38,10 +40,12 @@
         throw Error('Invalid or duplicate reference ID')
       keys.add(r.id)
       for (const [k, v] of Object.entries(r)) {
+        if (k === 'analysis') continue
         if (
           !referenceKeys.has(k) ||
           typeof v !== 'string' ||
           (k !== 'src' &&
+            k !== 'mobileSrc' &&
             v.length > (k === 'notes' ? 8000 : k === 'source' ? 2048 : 200))
         )
           throw Error('Invalid reference field ' + k)
@@ -61,16 +65,46 @@
         if (u.username || u.password)
           throw Error('Remove credentials from the reference URL.')
       }
-      if (r.src) {
-        if (r.src.length > 8388650)
+      if ('analysis' in r || 'mobileSrc' in r) {
+        const info = r.analysis
+        if (
+          !r.src ||
+          !r.mobileSrc ||
+          !r.source ||
+          !info?.desktop ||
+          !info?.mobile ||
+          typeof info.capturedAt !== 'string' ||
+          !Array.isArray(info.ideas) ||
+          !Array.isArray(info.changes) ||
+          JSON.stringify(info).length > 18000
+        )
+          throw Error('Incomplete URL capture.')
+        for (const v of [info.desktop, info.mobile]) {
+          if (
+            !Array.isArray(v.spacing) ||
+            !Array.isArray(v.layouts) ||
+            !Array.isArray(v.radii) ||
+            !Array.isArray(v.palette) ||
+            !v.palette.every(
+              (c) => typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c),
+            ) ||
+            !Number.isFinite(v.width) ||
+            !Number.isFinite(v.height) ||
+            !v.body
+          )
+            throw Error('Malformed capture measurements.')
+        }
+      }
+      for (const imageData of [r.src, r.mobileSrc].filter(Boolean)) {
+        if (imageData.length > 8388650)
           throw Error('Each reference must be at most 6 MiB.')
         if (
           !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(
-            r.src,
+            imageData,
           )
         )
           throw Error('Use PNG, JPEG, WebP or GIF for references.')
-        const [prefix, data] = r.src.split(',')
+        const [prefix, data] = imageData.split(',')
         const header = atob(data.slice(0, 24))
         if (
           data.length % 4 !== 0 ||
@@ -83,11 +117,62 @@
           }[prefix]
         )
           throw Error('Invalid reference image header.')
-        total += r.src.length
+        total += imageData.length
       }
     }
     if (total > 26_700_000)
       throw Error('Reference library exceeds 20 MB. Remove or resize an image.')
+  }
+  // Search observed values. JSON keys would match absent features like menu:false.
+  function analysisText(a) {
+    if (!a) return ''
+    const words = [
+      'website desktop mobile',
+      a.capturedAt,
+      ...a.changes,
+      ...a.ideas,
+    ]
+    for (const v of [a.desktop, a.mobile]) {
+      words.push(
+        v.title,
+        v.url,
+        v.theme,
+        v.background,
+        ...v.palette,
+        ...v.layouts,
+        v.width + 'px',
+        v.height + 'px',
+        v.navLinks ? 'navigation links' : '',
+        v.menu ? 'menu' : '',
+        v.mediaPercent ? 'media ' + v.mediaPercent + '%' : '',
+        v.overflow ? 'overflow' : '',
+      )
+      for (const t of [v.heading, v.body].filter(Boolean)) {
+        words.push(
+          t === v.heading ? 'heading' : 'body',
+          t.family,
+          t.size + 'px',
+          t.weight,
+          t.align,
+          t.lineHeight,
+          t.color,
+          t.text,
+        )
+      }
+      if (v.action)
+        words.push(
+          'action',
+          v.action.kind,
+          v.action.label,
+          v.action.background,
+          v.action.height + 'px',
+          v.action.radius,
+        )
+      if (v.spacing.length)
+        words.push('spacing', ...v.spacing.map((x) => x + 'px'))
+      if (v.radii.length) words.push('radius', ...v.radii.map((x) => x + 'px'))
+    }
+    return words.join(' ')
   }
   function referenceList(d, frame, query = '') {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -105,6 +190,7 @@
           r.origin,
           r.focus,
           r.notes,
+          analysisText(r.analysis),
           r.frame,
           scope,
         ]
@@ -112,13 +198,20 @@
           .toLowerCase()
         return terms.every((term) => text.includes(term))
       })
-      .map(({ src, ...meta }) => ({ ...meta, image: !!(src || meta.image) }))
+      .map(({ src, mobileSrc, ...meta }) => ({
+        ...meta,
+        image: !!(src || meta.image),
+      }))
   }
   function exportDesign(doc) {
     const { references, ...design } = doc
     return design
   }
   function validate(d) {
+    if (d.formatVersion !== undefined && d.formatVersion !== 1)
+      throw Error(
+        'Unsupported project format. Update Forma to open this file. No changes saved.',
+      )
     if (!Array.isArray(d.nodes) || !d.nodes.some((n) => n.type === 'page'))
       throw Error('A document needs a page')
     const ids = new Map()
@@ -212,7 +305,13 @@
         if (o.op === 'removeReference')
           d.references = d.references.filter((v) => v !== r)
         else {
-          if (!o.props || 'id' in o.props || 'src' in o.props)
+          if (
+            !o.props ||
+            ['id', 'src', 'mobileSrc', 'analysis', 'origin'].some(
+              (k) => k in o.props,
+            ) ||
+            (r.analysis && 'source' in o.props && o.props.source !== r.source)
+          )
             throw Error('Edit reference metadata only.')
           for (const [k, v] of Object.entries(o.props)) {
             if (!referenceKeys.has(k))

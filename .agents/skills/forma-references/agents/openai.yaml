@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forma References"
+  short_description: "Capture websites and compare responsive designs"
+  default_prompt: "Use $forma-references to capture the URL I provide and identify which design choices to adapt."

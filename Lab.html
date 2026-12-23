@@ -7,16 +7,16 @@
 </style>
 <header><div class="group"><button id="menu" class="square" title="Harness settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button><div class="brand"><svg viewBox="0 0 32 32" fill="#f45b2b"><path d="M1 9 16 1l15 8-15 8zM1 16l5-2.7 10 5.4 10-5.4 5 2.7-15 8zM1 23l5-2.7 10 5.4 10-5.4 5 2.7-15 8z"/></svg>Forma</div></div>
 <nav><button title="Preview"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg><span>Preview</span></button><button title="Code"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg><span>Code</span></button><button title="Checks"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg><span>Checks</span></button></nav>
-<div class="group actions"><button class="outline" id="upload" title="Import HTML"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><span>Import</span></button><button class="primary" id="download" title="Export HTML"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg><span>Export</span></button></div></header>
+<div class="group actions"><button class="outline" id="upload" title="Import HTML or Lab backup"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><span>Import</span></button><button class="primary" id="download" title="Export HTML"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg><span>Export</span></button></div></header>
 <main><aside><div class="section"><div class="row"><h2>Harnesses</h2><button class="square" id="create" title="New harness"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button></div><div id="list"></div></div>
 <div class="section"><div class="row"><h2>Appearance</h2><button class="square" title="Reset appearance" id="reset"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button></div>
 <div class="prop">Theme</div><div class="seg" id="theme"><button><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg> Light</button><button><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg> Dark</button></div>
 <div class="prop">Accent color</div><div class="swatches" id="colors"></div>
 <div class="prop">Corner radius</div><div class="seg" id="radius"><button>Sharp</button><button>Soft</button><button>Round</button></div></div>
-<div class="bottom"><button id="help"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg> Integration guide</button></div></aside>
+<div class="bottom"><button id="backupLab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg> Back up Lab</button><button id="help"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg> Integration guide</button></div></aside>
 <article><div class="tools"><div class="group"><i class="dot"></i>Live<span class="dim"></span></div><div class="seg" id="sizes"><button title="Desktop"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg></button><button title="Tablet"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></svg></button><button title="Mobile"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/></svg></button></div><div class="group"><button class="square" id="reload" title="Restart preview"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button><button class="square" id="expand" title="Toggle focus mode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div>
 <div class="canvas"><iframe title="Harness preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe><div id="panel" hidden></div></div></article></main>
-<dialog><div class="row"><h1></h1><button id="close" class="square" title="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div id="content"></div></dialog><input hidden type="file" accept=".html,.htm" id="file"><div id="toast" hidden role="status"></div>
+<dialog><div class="row"><h1></h1><button id="close" class="square" title="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div id="content"></div></dialog><input hidden type="file" accept=".html,.htm,.json" id="file"><div id="toast" hidden role="status"></div>
 <script>const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
 const frame=$('iframe'),panel=$('#panel'),dialog=$('dialog')
 const palette=['#c94718','#15795e','#2662d9','#7540d4','#c22567','#25272d']
@@ -25,14 +25,32 @@ let items=original.map((src,i)=>({name:['Trailhead','Pulse','Focus'][i],kind:['T
 const supplied=/*FORMA_INPUT*/[]
 let active=0,mode=0,size=0,timer,run=0,dirty=false
 const current=()=>items[active],esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-try{let data=JSON.parse(localStorage.forma1);if(data.items?.length){items=data.items;active=data.active}}catch{}
+let stored,readError=false,saveTimer
+function validLab(data){
+ return (data.formatVersion===undefined||data.formatVersion===1)&&Array.isArray(data.items)&&data.items.length>0&&Number.isInteger(data.active)&&!!data.items[data.active]&&data.items.every(h=>typeof h.name==='string'&&typeof h.src==='string'&&typeof h.kind==='string'&&(h.draft===undefined||typeof h.draft==='string')&&Array.isArray(h.style)&&h.style.length===3&&h.style.every((n,i)=>Number.isInteger(n)&&n>=0&&n<[2,palette.length,3][i]))
+}
+try{
+ stored=localStorage.getItem('forma1')
+ if(stored!==null){
+  const data=JSON.parse(stored)
+  if(!validLab(data))throw Error()
+  items=data.items;active=data.active
+ }
+}catch{readError=true}
 if(supplied.length){
  const fresh=supplied.filter(x=>!items.some(h=>h.name===x.name&&h.src===x.src))
  items.push(...fresh)
  active=items.findIndex(h=>h.name===supplied[0].name&&h.src===supplied[0].src)
 }
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,3000)}
-function persist(){try{localStorage.forma1=JSON.stringify({items,active})}catch{toast('Local storage unavailable or full. Export to keep changes.')}}
+function persist(){
+ try{
+  if(readError)return toast('Existing Lab data unavailable. It was kept intact. Back up new work separately.')
+  if(localStorage.getItem('forma1')!==stored)return toast('Lab changed in another tab. Back up this tab before reloading.')
+  const next=JSON.stringify({items,active})
+  if(stored!==next){localStorage.setItem('forma1',next);stored=next}
+ }catch{toast('Local storage unavailable or full. Use Back up Lab to keep changes.')}
+}
 function mark(sel,i){all(sel).forEach((b,j)=>{b.classList.toggle('on',i===j);b.setAttribute('aria-pressed',i===j)})}
 function style(){
  const [dark,color,radius]=current().style
@@ -83,7 +101,7 @@ function view(i){
  if(i===1){
   panel.innerHTML='<div class="row"><h1>HTML source</h1><div class="group"><button id="undo">Discard draft</button><button class="primary" id="run"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg> Run</button></div></div><textarea aria-label="HTML source" spellcheck="false"></textarea><div class="row"><span>Run to apply your edits · ⌘ / Ctrl + Enter</span><button id="remove">'+(active<3?'Restore example':'Delete harness')+'</button></div>'
   const t=$('textarea');t.value=current().draft??current().src
-  t.oninput=()=>dirty=true
+  t.oninput=()=>{dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(saveDraft,300)}
   t.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')$('#run').click()}
   $('#run').onclick=()=>{current().src=t.value;delete current().draft;dirty=false;persist();render();view(0)}
   $('#undo').onclick=()=>{dirty=false;delete current().draft;t.value=current().src;persist()}
@@ -137,10 +155,26 @@ $('#create').onclick=()=>{
  modal('New harness','<form><p>Start with a theme-aware HTML page.</p><label>Harness name<input autofocus required maxlength="45" placeholder="My project"></label><div class="group"><button class="primary">Create harness</button></div></form>')
  $('dialog form').onsubmit=e=>{e.preventDefault();const n=$('dialog input').value.trim()||'Untitled';dialog.close();add(n,"\u003c!doctype html>\n\u003chtml lang=\"en\">\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\u003ctitle>TITLE\u003c/title>\n\u003cstyle>\n@font-face{font-family:Inter;src:url({{forma:font}})}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--surface);color:var(--ink);font:15px Inter,sans-serif}\nmain{max-width:920px;margin:auto;padding:6%}\nh1{font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;margin:16px 0}\np,small{color:var(--secondary);line-height:1.6}\nbutton,input,select{font:inherit;padding:12px 15px;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:var(--radius);min-width:0}\nbutton{cursor:pointer}\nbutton.active,button[type=submit]{background:var(--accent);color:var(--contrast);border-color:transparent}\nbutton:hover{filter:brightness(.94)}\nsection{padding:5%;border:1px solid var(--line);border-radius:var(--radius);margin:28px 0}\n.row,form,label{display:flex;align-items:center;justify-content:space-between;gap:10px}\nlabel{cursor:pointer;overflow-wrap:anywhere}\ninput[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);flex:none}\nli{padding:15px 0;border-bottom:1px solid var(--line)}\nul{padding:0}\nsvg{width:20px;height:20px;color:var(--accent)}\n\u003c/style>\u003c/head>\u003cbody>\u003cmain>\n\u003ch1>TITLE\u003c/h1>\n\u003cp>Edit this page in Code.\u003c/p>\n\u003cbutton class=\"active\" onclick=\"this.textContent='Done'\">Try it\u003c/button>\n\u003c/main>\u003c/body>\u003c/html>".replaceAll('TITLE',()=>esc(n)),'Custom HTML');view(1)}
 }
+$('#backupLab').onclick=()=>{
+ saveDraft()
+ download('workspace.forma-lab.json',JSON.stringify({formatVersion:1,items,active}),'application/json')
+}
 $('#upload').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return
- try{add(f.name.replace(/\.html?$/i,''),await f.text(),'Imported HTML')}catch{toast('Unable to read this file.')}e.target.value=''
+ try{
+  if(/\.json$/i.test(f.name)){
+   const data=JSON.parse(await f.text())
+   if(!validLab(data))throw Error()
+   saveDraft()
+   const fresh=data.items.filter(h=>!items.some(old=>JSON.stringify(h)===JSON.stringify(old)))
+   if(!fresh.length)return toast('All harnesses are already here.')
+   if(!confirm('Add '+fresh.length+' harnesses and their drafts from this backup? Only import trusted HTML.'))return
+   const start=items.length
+   items.push(...fresh)
+   select(start+Math.max(0,fresh.indexOf(data.items[data.active])))
+  }else add(f.name.replace(/\.html?$/i,''),await f.text(),'Imported HTML')
+ }catch{toast('Unable to read this file.')}finally{e.target.value=''}
 }
 $('#download').onclick=()=>{
  saveDraft()

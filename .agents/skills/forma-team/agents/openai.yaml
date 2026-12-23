@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forma Team"
+  short_description: "Coordinate concurrent work on a shared canvas"
+  default_prompt: "Use $forma-team to coordinate frame assignments and verify the combined design."

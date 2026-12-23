@@ -232,3 +232,110 @@ dialog.referenceView {
 #refStage[data-mode-active='pair'] #compareFrame::after {
   content: 'Design';
 }
+#captureUrl {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#webCapture input,
+#webCapture textarea,
+#webCapture select {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink, #222);
+}
+#webCapture label {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+#webCapture .row {
+  gap: 14px;
+}
+#webCapture .primary {
+  width: 100%;
+  padding: 11px;
+}
+#webCapture .primary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+#webStatus {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pairedThumb {
+  position: relative;
+  margin: 0 0 3px;
+}
+.pairedThumb img:first-child {
+  height: 111px;
+  margin: 0;
+  object-position: top center;
+  display: block;
+}
+.pairedThumb img + img {
+  width: auto;
+  height: 75%;
+  border: 2px solid white;
+  box-shadow: 0 1px 7px #0003;
+  position: absolute;
+  bottom: -3px;
+  right: 3px;
+}
+.refControls {
+  flex-wrap: wrap;
+}
+.viewToggle {
+  background: #dfe2e8;
+  border-radius: 7px;
+  padding: 2px;
+  gap: 0;
+}
+.webArt #refStage {
+  min-height: clamp(250px, 43vh, 480px);
+}
+#analysis {
+  padding: 14px;
+  background: white;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.swatchRow {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 0 13px;
+}
+.swatchRow span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 11px monospace;
+}
+.swatchRow i {
+  width: 16px;
+  height: 16px;
+  box-shadow: inset 0 0 0 1px #0002;
+  border-radius: 5px;
+}
+.webMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 11px;
+}
+.webMetrics small {
+  display: block;
+  margin-bottom: 3px;
+}
+#analysis summary {
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 13px;
+  font-weight: 550;
+}
+@media (max-width: 700px) {
+  .webMetrics {
+    grid-template-columns: 1fr 1fr;
+  }
+}

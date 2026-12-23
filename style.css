@@ -556,3 +556,66 @@ a {
     gap: 1px;
   }
 }
+.claim {
+  display: inline-block;
+  background: #e8dcff;
+  color: #632bac;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 5px;
+  margin-left: 8px;
+  padding: 2px 6px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+#teamStatus {
+  overflow-wrap: anywhere;
+}
+.member,
+.teamEdit {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+}
+.member {
+  background: #f7f7fa;
+  border: 0;
+  margin: 9px 0;
+  border-radius: 8px;
+}
+.member div {
+  color: var(--muted);
+}
+#teamStatus > b {
+  display: block;
+  margin: 18px 0 2px;
+}
+.agentSetup {
+  margin-top: 18px;
+}
+.agentSetup summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 550;
+}
+#versions p,
+#versions small {
+  line-height: 1.5;
+  color: var(--muted);
+}
+#versions small {
+  display: block;
+  margin-top: 3px;
+}
+#pastVersions .row {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+#pastVersions button,
+#fullBackup {
+  color: var(--blue);
+}
+#fullBackup {
+  padding-left: 0;
+}

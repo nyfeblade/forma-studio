@@ -7,14 +7,14 @@
 </style>
 <header><div class="group"><button id="menu" class="square" title="Harness settings">@Menu</button><div class="brand"><svg viewBox="0 0 32 32" fill="#f45b2b"><path d="M1 9 16 1l15 8-15 8zM1 16l5-2.7 10 5.4 10-5.4 5 2.7-15 8zM1 23l5-2.7 10 5.4 10-5.4 5 2.7-15 8z"/></svg>Forma</div></div>
 <nav><button title="Preview">@PanelsTopLeft<span>Preview</span></button><button title="Code">@CodeXml<span>Code</span></button><button title="Checks">@ListChecks<span>Checks</span></button></nav>
-<div class="group actions"><button class="outline" id="upload" title="Import HTML">@Upload<span>Import</span></button><button class="primary" id="download" title="Export HTML">@Download<span>Export</span></button></div></header>
+<div class="group actions"><button class="outline" id="upload" title="Import HTML or Lab backup">@Upload<span>Import</span></button><button class="primary" id="download" title="Export HTML">@Download<span>Export</span></button></div></header>
 <main><aside><div class="section"><div class="row"><h2>Harnesses</h2><button class="square" id="create" title="New harness">@Plus</button></div><div id="list"></div></div>
 <div class="section"><div class="row"><h2>Appearance</h2><button class="square" title="Reset appearance" id="reset">@RotateCcw</button></div>
 <div class="prop">Theme</div><div class="seg" id="theme"><button>@Sun Light</button><button>@Moon Dark</button></div>
 <div class="prop">Accent color</div><div class="swatches" id="colors"></div>
 <div class="prop">Corner radius</div><div class="seg" id="radius"><button>Sharp</button><button>Soft</button><button>Round</button></div></div>
-<div class="bottom"><button id="help">@BookOpen Integration guide</button></div></aside>
+<div class="bottom"><button id="backupLab">@Download Back up Lab</button><button id="help">@BookOpen Integration guide</button></div></aside>
 <article><div class="tools"><div class="group"><i class="dot"></i>Live<span class="dim"></span></div><div class="seg" id="sizes"><button title="Desktop">@Monitor</button><button title="Tablet">@Tablet</button><button title="Mobile">@Smartphone</button></div><div class="group"><button class="square" id="reload" title="Restart preview">@RefreshCw</button><button class="square" id="expand" title="Toggle focus mode">@Maximize</button></div></div>
 <div class="canvas"><iframe title="Harness preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe><div id="panel" hidden></div></div></article></main>
-<dialog><div class="row"><h1></h1><button id="close" class="square" title="Close">@X</button></div><div id="content"></div></dialog><input hidden type="file" accept=".html,.htm" id="file"><div id="toast" hidden role="status"></div>
+<dialog><div class="row"><h1></h1><button id="close" class="square" title="Close">@X</button></div><div id="content"></div></dialog><input hidden type="file" accept=".html,.htm,.json" id="file"><div id="toast" hidden role="status"></div>
 <script>APPDATA</script></html>

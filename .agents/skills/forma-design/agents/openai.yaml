@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forma Design"
+  short_description: "Build editable screens and linked flows in Forma"
+  default_prompt: "Use $forma-design to turn my brief and saved references into editable Forma frames."

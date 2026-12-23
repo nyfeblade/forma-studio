@@ -6,14 +6,32 @@ let items=original.map((src,i)=>({name:['Trailhead','Pulse','Focus'][i],kind:['T
 const supplied=/*FORMA_INPUT*/[]
 let active=0,mode=0,size=0,timer,run=0,dirty=false
 const current=()=>items[active],esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-try{let data=JSON.parse(localStorage.forma1);if(data.items?.length){items=data.items;active=data.active}}catch{}
+let stored,readError=false,saveTimer
+function validLab(data){
+ return (data.formatVersion===undefined||data.formatVersion===1)&&Array.isArray(data.items)&&data.items.length>0&&Number.isInteger(data.active)&&!!data.items[data.active]&&data.items.every(h=>typeof h.name==='string'&&typeof h.src==='string'&&typeof h.kind==='string'&&(h.draft===undefined||typeof h.draft==='string')&&Array.isArray(h.style)&&h.style.length===3&&h.style.every((n,i)=>Number.isInteger(n)&&n>=0&&n<[2,palette.length,3][i]))
+}
+try{
+ stored=localStorage.getItem('forma1')
+ if(stored!==null){
+  const data=JSON.parse(stored)
+  if(!validLab(data))throw Error()
+  items=data.items;active=data.active
+ }
+}catch{readError=true}
 if(supplied.length){
  const fresh=supplied.filter(x=>!items.some(h=>h.name===x.name&&h.src===x.src))
  items.push(...fresh)
  active=items.findIndex(h=>h.name===supplied[0].name&&h.src===supplied[0].src)
 }
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,3000)}
-function persist(){try{localStorage.forma1=JSON.stringify({items,active})}catch{toast('Local storage unavailable or full. Export to keep changes.')}}
+function persist(){
+ try{
+  if(readError)return toast('Existing Lab data unavailable. It was kept intact. Back up new work separately.')
+  if(localStorage.getItem('forma1')!==stored)return toast('Lab changed in another tab. Back up this tab before reloading.')
+  const next=JSON.stringify({items,active})
+  if(stored!==next){localStorage.setItem('forma1',next);stored=next}
+ }catch{toast('Local storage unavailable or full. Use Back up Lab to keep changes.')}
+}
 function mark(sel,i){all(sel).forEach((b,j)=>{b.classList.toggle('on',i===j);b.setAttribute('aria-pressed',i===j)})}
 function style(){
  const [dark,color,radius]=current().style
@@ -64,7 +82,7 @@ function view(i){
  if(i===1){
   panel.innerHTML='<div class="row"><h1>HTML source</h1><div class="group"><button id="undo">Discard draft</button><button class="primary" id="run">@Play Run</button></div></div><textarea aria-label="HTML source" spellcheck="false"></textarea><div class="row"><span>Run to apply your edits · ⌘ / Ctrl + Enter</span><button id="remove">'+(active<3?'Restore example':'Delete harness')+'</button></div>'
   const t=$('textarea');t.value=current().draft??current().src
-  t.oninput=()=>dirty=true
+  t.oninput=()=>{dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(saveDraft,300)}
   t.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')$('#run').click()}
   $('#run').onclick=()=>{current().src=t.value;delete current().draft;dirty=false;persist();render();view(0)}
   $('#undo').onclick=()=>{dirty=false;delete current().draft;t.value=current().src;persist()}
@@ -118,10 +136,26 @@ $('#create').onclick=()=>{
  modal('New harness','<form><p>Start with a theme-aware HTML page.</p><label>Harness name<input autofocus required maxlength="45" placeholder="My project"></label><div class="group"><button class="primary">Create harness</button></div></form>')
  $('dialog form').onsubmit=e=>{e.preventDefault();const n=$('dialog input').value.trim()||'Untitled';dialog.close();add(n,STARTER.replaceAll('TITLE',()=>esc(n)),'Custom HTML');view(1)}
 }
+$('#backupLab').onclick=()=>{
+ saveDraft()
+ download('workspace.forma-lab.json',JSON.stringify({formatVersion:1,items,active}),'application/json')
+}
 $('#upload').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return
- try{add(f.name.replace(/\.html?$/i,''),await f.text(),'Imported HTML')}catch{toast('Unable to read this file.')}e.target.value=''
+ try{
+  if(/\.json$/i.test(f.name)){
+   const data=JSON.parse(await f.text())
+   if(!validLab(data))throw Error()
+   saveDraft()
+   const fresh=data.items.filter(h=>!items.some(old=>JSON.stringify(h)===JSON.stringify(old)))
+   if(!fresh.length)return toast('All harnesses are already here.')
+   if(!confirm('Add '+fresh.length+' harnesses and their drafts from this backup? Only import trusted HTML.'))return
+   const start=items.length
+   items.push(...fresh)
+   select(start+Math.max(0,fresh.indexOf(data.items[data.active])))
+  }else add(f.name.replace(/\.html?$/i,''),await f.text(),'Imported HTML')
+ }catch{toast('Unable to read this file.')}finally{e.target.value=''}
 }
 $('#download').onclick=()=>{
  saveDraft()

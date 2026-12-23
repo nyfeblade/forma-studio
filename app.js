@@ -49,6 +49,21 @@ function notify(t) {
   $('#message').hidden = false
   timer = setTimeout(() => ($('#message').hidden = true), 3200)
 }
+let workspaceId
+async function studioFetch(url, opts = {}) {
+  const r = await fetch(url, {
+    ...opts,
+    headers: {
+      ...opts.headers,
+      ...(workspaceId ? { 'X-Forma-Workspace': workspaceId } : {}),
+    },
+  })
+  const actual = r.headers.get('x-forma-workspace')
+  if (workspaceId && actual !== workspaceId)
+    throw Error('This studio changed projects. Refresh before continuing.')
+  if (actual) workspaceId = actual
+  return r
+}
 async function load() {
   if (
     busy ||
@@ -59,7 +74,7 @@ async function load() {
     return
   try {
     const revision = doc?.revision || 0
-    const d = await (await fetch('/doc?compact&since=' + revision)).json()
+    const d = await (await studioFetch('/doc?compact&since=' + revision)).json()
     if (!busy && !drag && d && (doc?.revision || 0) === revision) {
       doc = d
       refresh()
@@ -78,7 +93,7 @@ async function change(body, selection = ids) {
   if (busy) return notify('Saving the previous change. Try again.')
   busy = true
   try {
-    const r = await fetch('/doc?compact', {
+    const r = await studioFetch('/doc?compact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revision: doc.revision, ...body }),
@@ -91,6 +106,7 @@ async function change(body, selection = ids) {
     return true
   } catch (e) {
     notify(e.message)
+    if ($('#versionStatus')) $('#versionStatus').textContent = e.message
     if ($('#refError')) $('#refError').textContent = e.message
     refresh()
   } finally {
@@ -133,6 +149,7 @@ function render() {
     )
     .join('')
   transform()
+  paintAgents()
 }
 function transform() {
   stage.style.transform =
@@ -1265,7 +1282,7 @@ function save(name, data, type) {
 async function artwork(png) {
   const n = node() || target()
   if (!n) return notify('Select a layer.')
-  const s = await (await fetch('/svg?id=' + n.id)).text()
+  const s = await (await studioFetch('/svg?id=' + n.id)).text()
   if (!png) return save(n.id + '.svg', s, 'image/svg+xml')
   const c = document.createElement('canvas')
   c.width = n.w * 2
@@ -1307,6 +1324,94 @@ $('#export').onclick = () =>
         ),
     ],
   ])
+async function versionHistory() {
+  modal(
+    'Version history',
+    `<section id="versions">
+    <div class="row between"><b id="currentRevision">Current project</b><button class="primary" id="checkpoint">Save version</button></div>
+    <p>Saved versions include the design and all references. Restoring creates a new revision and keeps the current one.</p>
+    <button id="fullBackup">${ic('Download')}Download full project</button>
+    <p role="status" id="versionStatus"></p>
+    <div id="pastVersions"></div></section>`,
+  )
+  const list = $('#pastVersions'),
+    status = $('#versionStatus')
+  const label = {
+    legacy: 'Original project',
+    upgrade: 'Before update',
+    replace: 'Before replacement',
+    checkpoint: 'Saved version',
+    edit: 'Autosave',
+  }
+  async function show() {
+    const result = await studioFetch('/versions')
+    const { revision, versions } = await result.json()
+    if (!list.isConnected) return
+    $('#currentRevision').textContent = 'Current revision · ' + revision
+    list.innerHTML =
+      versions
+        .map(
+          (v) => `<div class="row between">
+      <div><b>${label[v.kind]} · r${v.revision}</b>
+      <small>${esc(new Date(v.at).toLocaleString())} · Forma ${esc(v.version)}</small></div>
+      <button data-restore="${esc(v.id)}" aria-label="Restore revision ${v.revision}">Restore</button></div>`,
+        )
+        .join('') || '<p>Save a version to keep it here.</p>'
+    all('[data-restore]').forEach(
+      (b, i) =>
+        (b.onclick = async () => {
+          if (
+            !confirm(
+              'Restore revision ' +
+                versions[i].revision +
+                ' for everyone? The current project and reference library will be saved first.',
+            )
+          )
+            return
+          const ok = await change({ restore: b.dataset.restore, revision }, [])
+          if (ok) {
+            dlg.close()
+            fit()
+            notify('Restored as revision ' + doc.revision)
+          }
+        }),
+    )
+    $('#checkpoint').onclick = async () => {
+      try {
+        const r = await studioFetch('/checkpoint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ revision }),
+        })
+        if (!r.ok) throw Error((await r.json()).error)
+        status.textContent = 'Revision ' + revision + ' saved'
+        await show()
+      } catch (e) {
+        status.textContent = e.message
+      }
+    }
+  }
+  $('#fullBackup').onclick = async () => {
+    try {
+      const r = await studioFetch('/doc')
+      if (!r.ok) throw Error('Could not read the full project.')
+      const saved = await r.json()
+      save(
+        'r' + saved.revision + '.forma-backup.json',
+        JSON.stringify(saved, null, 2),
+        'application/json',
+      )
+    } catch (e) {
+      status.textContent = e.message
+    }
+  }
+  try {
+    await show()
+  } catch (e) {
+    status.textContent = e.message
+  }
+}
+
 function file(t) {
   const f = $('#file')
   f.value = ''
@@ -1329,7 +1434,7 @@ function file(t) {
               name +
               '?' +
               (doc.references?.length
-                ? ' This also replaces its reference library. Save a copy of your local project file first.'
+                ? ' This also replaces the reference library. The current project will be saved in Version history.'
                 : ''),
           )
         ) {
@@ -1378,7 +1483,7 @@ $('#brand').onclick = () =>
       'New document',
       async () => {
         const name = prompt(
-          'New document name. This replaces the design and reference library. Copy the local project file first to keep both.',
+          'New document name. This replaces the design and reference library. The current project will be saved in Version history.',
         )
         if (name) {
           await change(
@@ -1397,6 +1502,7 @@ $('#brand').onclick = () =>
       },
     ],
     ['Upload', 'Open design JSON', () => file('json')],
+    ['RotateCw', 'Version history', versionHistory],
     ['LayoutGrid', 'Design references', () => toggleLibrary(true)],
     ['Image', 'Place image', () => file('image')],
     ['CodeXml', 'Embed HTML harness', () => file('html')],
@@ -1415,11 +1521,116 @@ $('#brand').onclick = () =>
         ),
     ],
   ])
-$('#agent').onclick = () =>
+let teamState
+function paintAgents() {
+  if (!teamState) return
+  const { agents, claims, recent, capturing, queued } = teamState
+  $('#agent span').textContent = agents.length
+    ? 'Agents · ' + agents.length
+    : 'Agents'
+  for (const caption of all('.caption')) {
+    const claim = claims.find((c) => c.frame === caption.dataset.id)
+    const badge = caption.querySelector('.claim')
+    if (!claim) {
+      badge?.remove()
+      continue
+    }
+    if (
+      badge?.textContent === claim.name &&
+      badge.dataset.expires === claim.expiresAt
+    )
+      continue
+    const el = badge || document.createElement('span')
+    el.className = 'claim'
+    el.dataset.expires = claim.expiresAt
+    el.textContent = claim.name
+    el.title =
+      'Reserved until ' + new Date(claim.expiresAt).toLocaleTimeString()
+    caption.append(el)
+  }
+  const activity = $('#teamStatus')
+  if (!activity) return
+  const frameLabel = (k) => get(k)?.name || k
+  activity.innerHTML =
+    '<div class="row between"><b>Connected agents</b><small>Revision ' +
+    teamState.revision +
+    '</small></div>' +
+    (agents.length
+      ? agents
+          .map((a) => {
+            const frames = claims
+              .filter((c) => c.owner === a.id)
+              .map(
+                (c) =>
+                  esc(frameLabel(c.frame)) +
+                  ' until ' +
+                  new Date(c.expiresAt).toLocaleTimeString(),
+              )
+              .join(', ')
+            return (
+              '<div class="member"><b>' +
+              esc(a.name) +
+              '</b> <small>· ' +
+              esc(a.id.slice(0, 6)) +
+              '</small><div>' +
+              esc(a.task || 'Available') +
+              '</div>' +
+              (frames ? '<small>Reserved · ' + frames + '</small>' : '') +
+              '</div>'
+            )
+          })
+          .join('')
+      : '<p>No active MCP sessions. A connected agent can reserve a frame with the collaborate tool.</p>') +
+    (capturing
+      ? '<p>Website captures · ' +
+        capturing +
+        ' running, ' +
+        queued +
+        ' queued</p>'
+      : '') +
+    (recent.length
+      ? '<b>Recent changes</b>' +
+        recent
+          .slice(0, 6)
+          .map(
+            (c) =>
+              '<div class="teamEdit"><small>v' +
+              c.revision +
+              ' · ' +
+              esc(c.by) +
+              (c.merged ? ' · merged' : '') +
+              '</small><div>' +
+              esc(c.action) +
+              ' ' +
+              esc(
+                c.targets
+                  .map((k) => frameLabel(k.replace(/^node:/, '')))
+                  .join(', '),
+              ) +
+              '</div></div>',
+          )
+          .join('')
+      : '')
+}
+async function pollAgents() {
+  try {
+    const r = await studioFetch('/team')
+    if (!r.ok) return
+    teamState = await r.json()
+    paintAgents()
+  } catch {}
+}
+$('#agent').onclick = () => {
   modal(
-    'Connect an agent',
-    '<p>Agents share this document through a local MCP server. Run the following in the Studio directory to inspect it from a terminal.</p><pre>node studio.cjs guide\nnode studio.cjs inspect\nnode studio.cjs review</pre><p>Run <code>node studio.cjs config</code> to print settings for your MCP client. It can start the local editor automatically.</p><p><a href="/coach.md" target="_blank">Design playbook</a> · <a href="/schema.md" target="_blank">Layer schema</a></p>',
+    'Agents',
+    '<section id="teamStatus"></section><details class="agentSetup"><summary>Connect an agent and load skills</summary><p>Run <code>node studio.cjs config</code> in the Forma directory. Use the printed command and arguments with an MCP client over stdio. Start one connection per agent.</p><p>Choose a built-in prompt or pass its topic to the guide tool.</p><pre>node studio.cjs guide team\nnode studio.cjs guide references\nnode studio.cjs guide design\nnode studio.cjs guide review</pre><p><a href="/coach.md" target="_blank">Design playbook</a> · <a href="/schema.md" target="_blank">Layer schema</a></p></details>',
   )
+  if (!teamState?.agents.length) $('.agentSetup').open = true
+  paintAgents()
+  pollAgents()
+}
+pollAgents()
+setInterval(pollAgents, 2200)
 window.onkeydown = (e) => {
   if (dlg.open || e.target.matches('input,select,textarea') || !doc) return
   const k = e.key.toLowerCase(),
