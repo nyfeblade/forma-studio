@@ -377,7 +377,11 @@ function mismatch(state, expect) {
         ? typeof actual !== 'string' || !actual.includes(wanted)
         : actual !== wanted
     )
-      return 'Expected ' + key + ' did not match. Inspect the observed state.'
+      return key === 'text' &&
+        typeof actual === 'string' &&
+        actual.replace(/\s+/g, ' ').includes(wanted.replace(/\s+/g, ' '))
+        ? 'Text differs in whitespace. Check the rendered spacing or match a shorter substring.'
+        : 'Expected ' + key + ' did not match. Inspect the observed state.'
   }
 }
 async function perform(page, s) {
@@ -673,8 +677,25 @@ async function playback(a, { read, boardId }) {
         }
       })
     }
+    // These are observations, not failed assertions. A dynamic overlay
+    // may intentionally intercept a control. Surface them before large states.
+    const covered = state.layers
+      .filter((layer) => layer.centerCoveredBy)
+      .map(({ id, instance, centerCoveredBy }) => ({
+        id,
+        instance,
+        centerCoveredBy,
+      }))
     const result = {
       ok: !failure,
+      ...(covered.length
+        ? {
+            hitTest: {
+              covered,
+              tip: 'Check layer order before continuing. Test the intended target by click and keyboard. Put labels inside an interactive group or the hit area above the artwork.',
+            },
+          }
+        : {}),
       ...(failure
         ? {
             troubleshooting:

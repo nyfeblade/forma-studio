@@ -159,13 +159,21 @@ function describeLayer(g) {
   } else if (g.getAttribute('role') === 'button') {
     info.kind = 'button'
     info.focused = el === document.activeElement
-    info.action = layer.playAction || (layer.link ? 'navigate' : 'set')
+    const behavior = E.interactionInfo(layer)
+    Object.assign(info, behavior)
+    info.action =
+      layer.playAction ||
+      (layer.link
+        ? 'navigate'
+        : behavior.effects?.length === 1
+          ? behavior.effects[0]
+          : 'interactions')
     if (layer.link) info.link = layer.link
     if (layer.elseLink) info.elseLink = layer.elseLink
     if (layer.branch) info.branch = layer.branch
   } else info.kind = layer.type
-  if (layer.interactions?.length)
-    info.triggers = [...new Set(layer.interactions.map((r) => r.on))]
+  if (layer.inputType && layer.interactions?.length)
+    Object.assign(info, E.interactionInfo(layer))
   if (layer.scroll) info.scroll = regionInfo(scrollContainer(g))
   if (layer.type === 'text' && !layer.inputType)
     info.text = [...g.querySelectorAll('text > tspan')]

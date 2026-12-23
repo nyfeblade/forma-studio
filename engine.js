@@ -1221,40 +1221,66 @@
       frame = map.get(id)
     if (!frame || frame.type === 'page') throw Error('Choose a screen or layer')
     const bounds = [],
-      overflow = []
-    function visit(n) {
+      overflow = [],
+      notices = [...warnings]
+    // Resolve the same variant, slot content, local layout and scaling used by
+    // SVG and Play. The outer instance distinguishes repeated master IDs.
+    function visit(n, tree, x, y, sx, sy, branch, scope) {
       if (n.hidden) return
       bounds.push({
         id: n.id,
-        x: n.ax - frame.ax,
-        y: n.ay - frame.ay,
-        w: n.w,
-        h: n.h,
+        ...scope,
+        x,
+        y,
+        w: n.w * sx,
+        h: n.h * sy,
       })
       if (n.type === 'text' && !n.inputType) {
         const rows = lines(n)
         if (rows.some((row) => width(row, n) > n.w + 0.5))
-          overflow.push({ id: n.id, axis: 'x', reason: 'text' })
+          overflow.push({ id: n.id, ...scope, axis: 'x', reason: 'text' })
         if (rows.length * textStep(n) > n.h + 0.5)
-          overflow.push({ id: n.id, axis: 'y', reason: 'text' })
+          overflow.push({ id: n.id, ...scope, axis: 'y', reason: 'text' })
       }
-      for (const c of children(d, n.id)) {
+      if (n.type === 'instance') {
+        const next = expand(d, map, n, branch, prepared.state)
+        for (const warning of next.warnings)
+          notices.push(n.id + ' · ' + warning)
+        visit(
+          next.master,
+          next.tree,
+          x,
+          y,
+          (sx * n.w) / next.master.w,
+          (sy * n.h) / next.master.h,
+          next,
+          scope || { instance: n.id },
+        )
+        return
+      }
+      for (const c of children(tree, n.id)) {
         if (c.hidden) continue
         if (
           c.x < -0.5 ||
           (c.x + c.w > n.w + 0.5 && !['both', 'horizontal'].includes(n.scroll))
         )
-          overflow.push({ id: c.id, parent: n.id, axis: 'x' })
+          overflow.push({ id: c.id, ...scope, parent: n.id, axis: 'x' })
         if (
           c.y < -0.5 ||
           (c.y + c.h > n.h + 0.5 && !['both', 'vertical'].includes(n.scroll))
         )
-          overflow.push({ id: c.id, parent: n.id, axis: 'y' })
-        visit(c)
+          overflow.push({ id: c.id, ...scope, parent: n.id, axis: 'y' })
+        visit(c, tree, x + c.x * sx, y + c.y * sy, sx, sy, branch, scope)
       }
     }
-    visit(frame)
-    return { width: frame.w, height: frame.h, overflow, warnings, bounds }
+    visit(frame, d, 0, 0, 1, 1)
+    return {
+      width: frame.w,
+      height: frame.h,
+      overflow,
+      warnings: notices,
+      bounds,
+    }
   }
   const color = (d, s) =>
     s?.[0] === '$' ? d.tokens?.[s.slice(1)] || '#ff00ff' : s || 'none'
@@ -1465,8 +1491,9 @@
           node.text
     const tree = index({ nodes: scoped })
     const scope = new Map(scoped.map((item) => [item.id, item]))
+    let warnings = []
     if (master.responsive)
-      L.resolve(
+      warnings = L.resolve(
         tree,
         scope,
         children,
@@ -1475,7 +1502,7 @@
         width,
         textStep,
       )
-    return { tree, master: scope.get(ref), overrides, swaps }
+    return { tree, master: scope.get(ref), overrides, swaps, warnings }
   }
   function svg(doc, id, assets = {}, interactive = false, prepared) {
     const { d, map } = prepared || layout(doc),
@@ -1907,6 +1934,84 @@
       '</svg>'
     )
   }
+  // Keep the static review and live Play probe on the same vocabulary.
+  // Only describe possible effects. Never expose input or expression values.
+  function interactionInfo(n) {
+    const triggers = new Set()
+    const effects = new Set()
+    const destinations = new Set()
+    let conditional = !!(n.branch || n.visibleWhen)
+    if (n.link || n.elseLink || n.playAction || n.setKey) {
+      triggers.add('click')
+      if (n.playAction) effects.add(n.playAction)
+      if (n.setKey) effects.add('set')
+      if (n.link || n.elseLink) {
+        if (n.playAction !== 'overlay') effects.add('navigate')
+        if (n.link) destinations.add(n.link)
+        if (n.elseLink) destinations.add(n.elseLink)
+      }
+    }
+    if (n.afterLink) {
+      triggers.add('timer')
+      destinations.add(n.afterLink)
+      effects.add('navigate')
+    }
+    for (const rule of n.interactions || []) {
+      triggers.add(rule.on)
+      if (rule.when != null) conditional = true
+      for (const action of [...rule.actions, ...(rule.else || [])]) {
+        effects.add(action.type)
+        if (['navigate', 'overlay'].includes(action.type))
+          destinations.add(action.target)
+      }
+    }
+    return {
+      ...(n.inputType && { input: n.inputType }),
+      ...(n.scroll && { scroll: n.scroll }),
+      ...(triggers.size && { triggers: [...triggers] }),
+      ...(effects.size && { effects: [...effects] }),
+      ...(destinations.size && { destinations: [...destinations] }),
+      ...(conditional && { conditional: true }),
+    }
+  }
+  function isControl(n) {
+    return !!(
+      n.link ||
+      n.elseLink ||
+      n.playAction ||
+      n.setKey ||
+      n.inputType ||
+      n.interactions?.length
+    )
+  }
+  // Walk the rendered hierarchy, including the selected variant and slot swaps.
+  // Repeated instances share layer IDs, so keep the outer instance for Play.
+  function prototypeControls({ d, map }, frame, limit = Infinity) {
+    const controls = []
+    const initial = new Map(
+      Object.entries(frame.initialValues || {}).map(([k, v]) => [k, String(v)]),
+    )
+    function visit(n, tree, instance, branch) {
+      if (n.hidden || controls.length >= limit) return
+      if (isControl(n) || n.afterLink || n.scroll || n.type === 'html')
+        controls.push({
+          id: n.id,
+          ...(instance && { instance }),
+          ...(n.type === 'html' && { embedded: true }),
+          ...interactionInfo(n),
+        })
+      if (n.type === 'instance' && controls.length < limit) {
+        const next = expand(d, map, n, branch, initial)
+        visit(next.master, next.tree, instance || n.id, next)
+      }
+      for (const child of children(tree, n.id)) {
+        if (controls.length >= limit) break
+        visit(child, tree, instance, branch)
+      }
+    }
+    visit(frame, d)
+    return controls
+  }
   function review(doc, prepared) {
     const { d, map } = prepared || layout(doc),
       issues = []
@@ -1943,14 +2048,42 @@
           'Extends beyond ' + (p.name || p.id),
           'Check cropped content. Resize the parent or reduce padding and gaps before shrinking text.',
         )
-      if (n.link && Math.min(n.w, n.h) < 44)
+      // Conservative stacking check. Play can confirm the actual foreground
+      // element at a given viewport, including text glyphs and dynamic layers.
+      if (isControl(n) && !n.hidden && !n.rotation && !n.visibleWhen) {
+        const cover = siblings
+          .slice(siblings.indexOf(n) + 1)
+          .reverse()
+          .find(
+            (s) =>
+              s.type === 'rect' &&
+              !s.hidden &&
+              !s.rotation &&
+              !s.visibleWhen &&
+              !s.mask &&
+              s.opacity !== 0 &&
+              s.x <= n.x &&
+              s.y <= n.y &&
+              s.x + s.w >= n.x + n.w &&
+              s.y + s.h >= n.y + n.h &&
+              (isControl(s) || /^#[a-f0-9]{6}$/i.test(color(d, s.fill))),
+          )
+        if (cover)
+          add(
+            n,
+            'review',
+            'Control may be covered by ' + cover.id,
+            'Test the hit area in Play. Put the control above its background and label or make the enclosing group interactive.',
+          )
+      }
+      if (isControl(n) && !n.hidden && Math.min(n.w, n.h) < 44)
         add(
           n,
           'review',
           'Small interactive target',
-          'Increase the linked area to 44 × 44 or larger for touch, keeping the visible icon compact.',
+          'Increase the hit area to 44 × 44 or larger for touch, keeping the visible icon compact.',
         )
-      if (n.type === 'text') {
+      if (n.type === 'text' && (n.text || n.playTemplate || n.inputType)) {
         const size = n.size || 16,
           ls = lines(n)
         if (size < 12)
@@ -2041,22 +2174,7 @@
             'Flat type hierarchy',
             'Choose one leading message. Test a larger, stronger heading with quieter supporting copy.',
           )
-        if (
-          !n.link &&
-          !n.scroll &&
-          !n.afterLink &&
-          !n.interactions?.length &&
-          !kids.some(
-            (x) =>
-              x.link ||
-              x.setKey ||
-              x.playAction ||
-              x.interactions?.length ||
-              x.inputType ||
-              x.scroll ||
-              x.type === 'html',
-          )
-        )
+        if (!prototypeControls({ d, map }, n, 1).length)
           add(
             n,
             'review',
@@ -2114,6 +2232,8 @@
     textStep,
     svg,
     review,
+    interactionInfo,
+    prototypeControls,
     children,
     escape,
     types,

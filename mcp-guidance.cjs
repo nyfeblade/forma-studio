@@ -1,6 +1,6 @@
 // Only trusted, built-in guidance belongs in the handshake. Board copy, URLs,
 // member names and notes are data. Never interpolate them into instructions.
-const { scopes } = require('./engine')
+const { scopes, prototypeControls, layout } = require('./engine')
 
 const selectBoard =
   'Choose the requested board with boards {"action":"list"} then boards {"action":"open","board":"ID"}. If the target is ambiguous, ask before choosing.'
@@ -13,7 +13,7 @@ const design =
 const edit =
   'Before edits check collaborate status and locks. Claim a frame for sustained work and release it when done. Save a checkpoint before broad changes. Preview alternatives with proposals. Use small apply batches with the current revision. On conflict or merged edits inspect again and reconcile. Use personal undo or redo only when requested.'
 const verify =
-  'Verify affected frames with review, layout at phone and desktop widths, snapshot and contrast. Inspect the pixels. For interactive work use play start, test success and recovery with synthetic data, resize mid-flow, assert outcomes, audit and stop. After fixes start fresh and repeat. Use handoff for CSS, spacing and readiness. export_html is static. Report evidence and remaining human checks.'
+  'Verify affected frames with review, layout at phone and desktop widths, snapshot and contrast. Inspect the pixels. For interactive work use play start, test success and recovery with synthetic data, resize mid-flow, assert outcomes, audit and stop. After fixes start fresh and repeat. Use handoff inspect for CSS and spacing. A summary goes in chat. Only mark ready or done when explicitly requested. export_html is static. Report evidence and remaining human checks.'
 const help =
   'Use guide with topic design, references, library, team, play or review for the relevant skill, schema for exact fields, coach for critique, tools for the full checklist or start to refresh this workflow.'
 function instructions(board) {
@@ -71,7 +71,111 @@ const call = (name, args = {}) => ({ name, arguments: args })
 const topic = (name) => call('guide', { topic: name })
 const visualCheck = (id, width) =>
   call('snapshot', { id, scale: 2, ...(width ? { width } : {}) })
-const sizes = [390, 768, 1440].map((width) => ({ width }))
+function childIndex(doc) {
+  const children = new Map()
+  for (const n of doc.nodes) {
+    if (!children.has(n.parent)) children.set(n.parent, [])
+    children.get(n.parent).push(n.id)
+  }
+  return children
+}
+// Include both sides of breakpoint boundaries up to layout's request limit.
+function checkSizes(frame, byId, children) {
+  const widths = new Set([320, 390, 768, 1440])
+  const ids = new Set([frame])
+  for (const id of ids) {
+    for (const child of children.get(id) || []) ids.add(child)
+    for (const { minWidth, maxWidth } of byId.get(id)?.breakpoints || []) {
+      for (const pair of [
+        [minWidth - 1, minWidth],
+        [maxWidth, maxWidth + 1],
+      ]) {
+        if (!pair.every((w) => Number.isInteger(w) && w > 0 && w <= 4096))
+          continue
+        if (new Set([...widths, ...pair]).size <= 12)
+          pair.forEach((w) => widths.add(w))
+      }
+    }
+  }
+  return [...widths].sort((a, b) => a - b).map((width) => ({ width }))
+}
+// Suggest reuse, never rewrite the artwork. Compare static leaf groups by
+// local geometry and content, independent of names, IDs or paint order.
+// Stacking, parent modes and responsive behavior need a visual check.
+function reuseCandidates(
+  doc,
+  children = childIndex(doc),
+  byId = new Map(doc.nodes.map((n) => [n.id, n])),
+  relevant,
+) {
+  const buckets = new Map()
+  const signature = ({ name, id, parent, ...props }) =>
+    JSON.stringify(
+      Object.keys(props)
+        .sort()
+        .map((k) => [k, props[k]]),
+    )
+  const dynamic = (n) =>
+    n.hidden || n.visibleWhen || n.playTemplate || isInteractive(n)
+  for (const group of doc.nodes) {
+    if (group.type !== 'group' || dynamic(group)) continue
+    const ids = children.get(group.id)
+    if (!ids || ids.length < 3) continue
+    const parts = ids.map((id) => byId.get(id))
+    if (
+      parts.some(
+        (n) =>
+          dynamic(n) || !['text', 'rect', 'ellipse', 'path'].includes(n.type),
+      )
+    )
+      continue
+    const key = JSON.stringify([
+      signature({ ...group, x: 0, y: 0 }),
+      parts.map(signature).sort(),
+    ])
+    if (!buckets.has(key)) buckets.set(key, [])
+    buckets.get(key).push(group.id)
+  }
+  const groups = [...buckets.values()]
+    .filter((ids) => ids.length > 1 && (!relevant || ids.some(relevant)))
+    .slice(0, 8)
+    .map((ids) => ids.slice(0, 8))
+  if (groups.length)
+    return {
+      groups,
+      tip: 'These groups share matching static layers. Consider a component with instances for artwork that should stay in sync. Check stacking, modes and breakpoints before consolidating. Keep intentional differences. See guide topic library.',
+    }
+}
+function reviewFrame(prepared, frame) {
+  const all = prototypeControls(prepared, frame)
+  const controls = all.slice(0, 80)
+  const actions = all.flatMap((c) =>
+    (c.destinations || []).map((to) => [c.id, to]),
+  )
+  return {
+    actions,
+    controls,
+    ...(all.length > controls.length && { controlsTruncated: true }),
+  }
+}
+function proposalNext(action, proposal) {
+  if (action === 'create')
+    return {
+      tip: 'The draft changed the revision. Inspect its impact and preview affected frames at phone and desktop sizes. Accept only within the assigned scope.',
+      suggestions: [
+        call('proposals', { action: 'inspect', id: proposal.id }),
+        ...proposal.frames
+          .slice(0, 3)
+          .map((frame) =>
+            call('proposals', { action: 'preview', id: proposal.id, frame }),
+          ),
+      ],
+    }
+  return {
+    tip: 'Inspect the new revision and check affected frames with layout, snapshot and contrast. Start Play from the entry screen. Assert the main path and recovery before reporting results.',
+    suggestions: [call('inspect'), call('review')],
+  }
+}
 function recordNext(reference) {
   return [
     call('references', { id: reference.id }),
@@ -90,6 +194,7 @@ function isInteractive(n) {
     n.inputType ||
     n.playAction ||
     n.link ||
+    n.elseLink ||
     n.afterLink ||
     n.setKey ||
     n.interactions?.length ||
@@ -139,14 +244,8 @@ function boardWorkflow(doc, { role, claims = [] }, focus) {
     included.add(id)
     for (const child of children.get(id) || []) include(child)
   }
-  const children = new Map()
-  if (target) {
-    for (const n of doc.nodes) {
-      if (!children.has(n.parent)) children.set(n.parent, [])
-      children.get(n.parent).push(n.id)
-    }
-    include(target)
-  }
+  const children = childIndex(doc)
+  if (target) include(target)
   const scope = (id) => !target || included.has(id)
   const locks = doc.nodes.filter(
     (n) => n.locked && (n.type === 'page' || n.type === 'frame'),
@@ -220,6 +319,15 @@ function boardWorkflow(doc, { role, claims = [] }, focus) {
   const usesComponents = doc.nodes.some(
     (n) => scope(n.id) && ['component', 'instance'].includes(n.type),
   )
+  const reuse =
+    !viewerOnly &&
+    !locked &&
+    !conflict &&
+    reuseCandidates(doc, children, nodes, scope)
+  if (reuse) {
+    topics.add('library')
+    steps.push(topic('library'))
+  }
   if (namespaces.length || usesComponents) {
     recommend(
       'library',
@@ -249,12 +357,14 @@ function boardWorkflow(doc, { role, claims = [] }, focus) {
     if (interactive)
       recommend(
         'play',
-        'Use play to check success, errors and recovery with synthetic inputs. Resize mid-flow, assert state and run audit. Stop when done.',
+        'Use review to locate controls. Before editing, reproduce the main flow in play and assert expected outcomes from the brief. After edits, test boundaries, recovery and back navigation from the entry frame. Resize mid-flow, run audit and stop.',
       )
     if (target) {
-      add('layout', { frame: target, sizes })
-      if (interactive)
-        add('play', { action: 'start', frame: target, revision: doc.revision })
+      add('layout', {
+        frame: target,
+        sizes: checkSizes(target, nodes, children),
+      })
+      if (interactive) steps.push(playStart(doc, target))
       else steps.push(visualCheck(target))
     } else if (interactive) steps.push(topic('play'))
     if (Object.keys(doc.handoffs || {}).some(scope))
@@ -276,14 +386,45 @@ function boardWorkflow(doc, { role, claims = [] }, focus) {
           ? 'reserved'
           : undefined,
     topics: [...topics],
+    ...(reuse && { reuse }),
     tips,
     suggestions: steps,
   }
 }
 
+// A back button or receipt depends on earlier screens. Follow unique incoming
+// routes. If several entries or a cycle are possible, let the agent choose.
+function playEntry(prepared, frame) {
+  const incoming = new Map()
+  for (const n of prepared.d.nodes) {
+    if (n.type !== 'frame' || n.hidden) continue
+    for (const c of prototypeControls(prepared, n))
+      for (const dest of c.destinations || []) {
+        if (n.id === dest) continue
+        if (!incoming.has(dest)) incoming.set(dest, new Set())
+        incoming.get(dest).add(n.id)
+      }
+  }
+  const visited = new Set()
+  while (incoming.has(frame)) {
+    const from = incoming.get(frame)
+    if (from.size !== 1 || visited.has(frame)) return
+    visited.add(frame)
+    frame = from.values().next().value
+  }
+  if (!prepared.map.get(frame)?.hidden) return frame
+}
+
+function playStart(doc, frame, prepared) {
+  const entry = playEntry(prepared || layout(doc), frame)
+  return entry
+    ? call('play', { action: 'start', frame: entry, revision: doc.revision })
+    : topic('play')
+}
+
 // A verification plan for the frames actually affected by a batch. Include
 // shared master uses and token changes. Never infer a destination after a merge.
-function afterEdit(doc, ops, merged) {
+function afterEdit(doc, ops, merged, prepared) {
   if (merged)
     return {
       tip: 'Edits merged with other work. Inspect the combined result before making another change.',
@@ -327,26 +468,31 @@ function afterEdit(doc, ops, merged) {
   }
   const [frame] = frames
   const suggestions = [call('review')]
+  let reuse
   if (frame) {
-    suggestions.push(
-      call('layout', { frame, sizes }),
-      visualCheck(frame),
-      call('contrast', { id: frame }),
-    )
+    const children = childIndex(doc)
+    reuse = reuseCandidates(doc, children, map, (id) => affected.has(id))
+    if (reuse) suggestions.push(topic('library'))
+    for (const id of [...frames].slice(0, 3))
+      suggestions.push(
+        call('layout', { frame: id, sizes: checkSizes(id, map, children) }),
+      )
+    suggestions.push(visualCheck(frame), call('contrast', { id: frame }))
     const ref =
       doc.references?.find((r) => scopes(r).includes(frame)) ||
       doc.references?.find((r) => !scopes(r).length)
     if (ref)
       suggestions.push(call('references', { id: ref.id, compareTo: frame }))
-    suggestions.push(
-      call('play', { action: 'start', frame, revision: doc.revision }),
-    )
+    if (hasInteraction(doc, frame, children, map))
+      suggestions.push(playStart(doc, frame, prepared))
+    suggestions.push(call('handoff', { action: 'inspect', id: frame }))
   } else suggestions.unshift(call('inspect'))
   return {
     tip: frame
-      ? 'Verify every affected frame. Repeat these sample checks per frame, inspect rendered output and exercise interactive flows. Fix and recheck before handoff.'
+      ? 'Check every affected frame after the final edit. Verify both sides of breakpoints and inspect phone and desktop images. Start Play at the flow entry so later screens inherit real state. Assert boundary cases and the return path. Report evidence and gaps without changing handoff status unless requested.'
       : 'Inspect changes and confirm affected frames before verifying.',
     sampleFrames: [...frames].slice(0, 8),
+    ...(reuse && { reuse }),
     suggestions,
   }
 }
@@ -356,7 +502,7 @@ function layoutCheck(frame, sizes, views) {
   )
   if (at < 0 || sizes[at].width > 4096 || sizes[at].height > 4096) return
   return {
-    tip: 'Inspect this viewport. Check pinning, wrap, min/max bounds, hidden states and long copy. Verify intentional scrolling visually before changing constraints.',
+    tip: 'Inspect this viewport. For overflow with an instance ID, check the master at the instance size and verify every use. Check pinning, wrap, min/max bounds, hidden states and long copy. Verify intentional scrolling visually before changing constraints.',
     suggestions: [
       call('snapshot', {
         id: frame,
@@ -372,6 +518,9 @@ module.exports = {
   selectBoard,
   discovery,
   boardWorkflow,
+  reviewFrame,
+  reuseCandidates,
+  proposalNext,
   afterEdit,
   recordNext,
   layoutCheck,

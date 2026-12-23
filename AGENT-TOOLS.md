@@ -47,12 +47,12 @@ Use these capabilities through apply and the layer schema.
 
 | Tool | What to do with it |
 | --- | --- |
-| **layout** | Measure up to 12 sizes without launching a browser. Look for overflow, warnings, alignment and missing content on both sides of each breakpoint. |
+| **layout** | Measure up to 12 sizes without launching a browser. Look for overflow, warnings, alignment and missing content on both sides of each breakpoint. Check the instance ID on overflow inside a component. |
 | **snapshot** | Render the actual frame at the selected size and inspect it at normal size. Use scale 2 to check type and fine edges. Re-render after the fix. |
-| **review** | Triage the layer-specific diagnostics and visual questions against the brief. Prioritize issues that stop a user finishing the task. |
+| **review** | Read each frame’s controls, triggers, effects and destinations, including nested layers. Consider component reuse for matching static groups. Triage diagnostics and visual questions against the brief. Prioritize issues that stop a user finishing the task. |
 | **contrast** | Sample the background behind rendered text. Check gradients, overlays, instances and rotated text manually. Sampling is an estimate. |
 | **play** | Interact with a running prototype. Enter text, select options, click, double-click, hover, drag, scroll, use the keyboard, advance time, resize mid-flow and check validation, focus and overlays. Assert outcomes in batches, inspect failures, collect live screenshots and run audit. Use stop when finished. |
-| **handoff** | Inspect CSS, frame-relative context, bindings, resolved modes, measurements, interactions and component mappings. Compare two layers or a saved version. Attach source paths, usage examples and notes. Mark ready, recheck changed dependencies and mark done after implementation. |
+| **handoff** | Inspect CSS, frame-relative context, bindings, resolved modes, measurements, interactions and component mappings. Compare two layers or a saved version. Attach source paths, usage examples and notes. Use inspect for summaries. Change shared status only on explicit request. Recheck changed dependencies before marking work done. |
 | **export_html** | Produce a self-contained static frame with positioned CSS and embedded assets at a chosen size. Review the rendered result. The CLI also exports SVG. Build actual semantic controls in the target application. |
 
 ## Reproduce a bug before fixing it

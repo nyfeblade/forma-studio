@@ -1004,7 +1004,7 @@ const str = { type: 'string' },
 const player = require('./play-driver.cjs')
 const tools = {
   layout: [
-    'Measure one frame at 1–12 viewport sizes without browser or edits. Returns layout bounds, overflow and warnings. Filter with ids.',
+    'Measure one frame at 1–12 viewport sizes without browser or edits. Returns layout bounds, overflow and warnings including layers inside component instances. Use instance to distinguish repeated IDs in results. Filter bounds with ids.',
     {
       frame: str,
       sizes: {
@@ -1210,11 +1210,11 @@ const tools = {
     ['revision', 'ops'],
   ],
   review: [
-    'Check layer diagnostics against the brief and open comments. Follow up with layout, snapshot, contrast and references compareTo. Test interactions in play. Read guide topic review for the critique workflow.',
+    'Find controls, triggers, effects, navigation and repeated groups to consider for component reuse. Check diagnostics against the brief and comments. Start play from the entry screen and assert each path including return. Verify layout, snapshot, contrast and references compareTo. See guide topic review.',
     {},
   ],
   contrast: [
-    'Sample pixels behind text in a rendered frame. Estimates only.',
+    'Sample pixels behind text in a rendered frame or component. Estimates only. Check component masters separately by ID and inspect actual instances visually.',
     { id: { type: 'string' } },
     ['id'],
   ],
@@ -1365,7 +1365,11 @@ async function call(name, a = {}) {
   if (name === 'handoff') return api('/handoff', a)
   if (name === 'proposals') {
     const { preview, ...result } = await api('/proposals', a)
-    if (!preview) return result
+    if (!preview) {
+      if (session && ['create', 'accept', 'revert'].includes(a.action))
+        result.workflow = guidance.proposalNext(a.action, result.proposal)
+      return result
+    }
     const id = a.frame || result.proposal.frames[0]
     const current = await api('/doc?compact')
     if (current.revision !== result.revision)
@@ -1587,30 +1591,33 @@ async function call(name, a = {}) {
         : { revision: a.revision, ops: a.ops },
     )
     const merged = d.revision !== a.revision + 1
+    const prepared = E.layout(d)
     return {
       revision: d.revision,
       merged,
-      ...(session ? { workflow: guidance.afterEdit(d, a.ops, merged) } : {}),
-      issues: E.review(d),
+      ...(session
+        ? { workflow: guidance.afterEdit(d, a.ops, merged, prepared) }
+        : {}),
+      issues: E.review(d, prepared),
     }
   }
   if (name === 'review') {
     const d = await api('/doc?compact')
+    const prepared = E.layout(d)
     return {
       revision: d.revision,
       task: d.brief,
       referenceCount: d.references.length,
-      issues: E.review(d),
-      inspect: d.nodes
+      reuse: guidance.reuseCandidates(d),
+      issues: E.review(d, prepared),
+      inspect: prepared.d.nodes
         .filter((n) => n.type === 'frame')
         .map((f) => ({
           id: f.id,
           referenceIds: d.references
             .filter((r) => !E.scopes(r).length || E.scopes(r).includes(f.id))
             .map((r) => r.id),
-          actions: E.children(d, f.id)
-            .filter((n) => n.link)
-            .map((n) => [n.id, n.link]),
+          ...guidance.reviewFrame(prepared, f),
         })),
       questions: [
         ...(d.references.length

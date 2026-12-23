@@ -5,7 +5,7 @@ const { createHash } = require('node:crypto')
 const str = { type: 'string' },
   int = { type: 'integer' }
 const tool = [
-  'Inspect a layer at a width for layout, CSS, code mappings, tokens and interactions. Compare spacing with another layer, compare a saved version by ID, list status or mark ready, done, draft or annotate with note and code fields. Writes require revision.',
+  'Inspect a layer at a width for layout, CSS, code mappings, tokens and interactions. Compare spacing with another layer, compare a saved version by ID, list status or mark ready, done, draft or annotate with note and code fields. For a summary, use inspect and report findings in chat. Change shared status only when explicitly requested. Writes require revision.',
   {
     action: {
       ...str,

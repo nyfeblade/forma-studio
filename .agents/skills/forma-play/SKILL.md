@@ -9,6 +9,8 @@ Read `inspect` for the selected board ID, revision, layer IDs and workflow. If n
 
 ## Explore
 
+Start with `review`. Use each frame’s `controls` and `actions` to trace navigation from the entry screen. Test the existing behavior against the brief before changing it. Assert visible results, boundary values, branches and the way back. If `hitTest.covered` appears, inspect the named layers, including labels above hit areas. Retest pointer and keyboard access after repairs. A passing step verifies only its own expectations.
+
 Call `play` with `{"action":"start","frame":"signup","manualTime":true,"screenshot":true}`, substituting the real frame ID. Add the inspected revision to pin a run. Use the IDs in `state.layers`. A control inside a repeated component also needs its instance ID. `state` with a target reports one layer even if the list was truncated. Check focus, error, scroll offsets and whether controls are in view. Use `screenshot` for actual clipping, contrast and overlapping hit areas.
 
 Try an empty submission, an invalid value, a correction and a valid path. Check whether answers survive Back and reset on Restart. Try keyboard submission and every meaningful branch. In manual time, call `advance` with ms to step through native timers. With real time, wait for the expected frame instead of sleeping for an assumed duration. The browser runs offline. Layers marked blockedHTML require separate trusted HTML testing.

@@ -2357,6 +2357,21 @@ test(
     await c.init()
     const play = (a) => c.tool('play', a)
     const opened = await play({ action: 'start', frame: 'Form' })
+    assert.equal(opened.ok, true)
+    assert.deepEqual(opened.hitTest.covered, [
+      { id: 'Save', centerCoveredBy: 'Blocker' },
+    ])
+    const report = await c.tool('review')
+    const form = report.inspect.find((f) => f.id === 'Form')
+    assert.deepEqual(
+      form.controls.filter((x) => x.input).map((x) => x.instance),
+      ['FirstRow', 'SecondRow'],
+    )
+    assert.ok(
+      report.issues.some(
+        (x) => x.id === 'Save' && /covered by Blocker/.test(x.title),
+      ),
+    )
     assert.equal(
       opened.state.layers.find((n) => n.id === 'Save').centerCoveredBy,
       'Blocker',
@@ -2507,8 +2522,22 @@ test(
         reason: 'More concise',
         ops: [{ op: 'set', id: 'title', props: { text: 'Above the ridge' } }],
       }
+      const { criteria, reason, ...incomplete } = create
+      await assert.rejects(
+        a.tool('proposals', incomplete),
+        /reason.*criteria.*schema/,
+      )
+      assert.equal((await b.tool('inspect')).revision, before.revision)
+      assert.deepEqual(
+        (await b.tool('proposals', { action: 'list' })).items,
+        [],
+      )
       const draft = await a.tool('proposals', create)
       const id = draft.proposal.id
+      assert.deepEqual(draft.workflow.suggestions[1], {
+        name: 'proposals',
+        arguments: { action: 'preview', id, frame: 'journal' },
+      })
       const other = await b.tool('proposals', {
         ...create,
         revision: draft.revision,
@@ -2536,6 +2565,10 @@ test(
         revision: other.revision,
         evidence: 'Clearer at 390px',
       })
+      assert.deepEqual(
+        accepted.workflow.suggestions.map((x) => x.name),
+        ['inspect', 'review'],
+      )
       const guidance = await a.tool('proposals', {
         action: 'guidance',
         query: 'heading',
@@ -2901,6 +2934,26 @@ test(
     await c.init()
     const result = await c.tool('play', require('../examples/cart.play.json'))
     assert.equal(result.state.frame, 'cart')
+    const go = result.state.layers.find((n) => n.id === 'continue')
+    assert.equal(go.action, 'navigate')
+    assert.deepEqual(go.destinations, ['review'])
+    assert.equal(result.hitTest, undefined)
+    const nav = await c.tool('play', { action: 'click', target: 'continue' })
+    const text = nav.state.layers.find((n) => n.id === 'bags').text
+    assert.match(text, /Santa Isabel/)
+    const failure = await c.request('tools/call', {
+      name: 'play',
+      arguments: {
+        action: 'assert',
+        target: 'bags',
+        expect: { text: text.replace('Santa Isabel', 'Santa   Isabel') },
+      },
+    })
+    assert.equal(failure.isError, true)
+    assert.match(
+      JSON.parse(failure.content[0].text).failure.message,
+      /whitespace/,
+    )
     assert.equal((await c.tool('inspect')).revision, board.revision)
     await c.close()
   },
@@ -3071,7 +3124,8 @@ test('a clean MCP connection gets actionable guidance without reading any projec
     return JSON.parse(res.content[0].text)
   }
   assert.equal((await run('references')).reference.id, 'study')
-  assert.equal((await run('layout')).views.length, 3)
+  const widths = (await run('layout')).views.map((v) => v.width)
+  for (const width of [320, 390, 768, 1440]) assert.ok(widths.includes(width))
   assert.equal((await run('collaborate')).claims.length, 0)
   assert.equal((await run('review')).revision, board.revision)
   assert.ok(
@@ -3221,4 +3275,218 @@ test('workflow guidance follows reservations, scope, locks, reference creation a
   assert.equal((await read(a)).workflow.guard, 'locked')
   await b.close()
   await a.close()
+})
+
+test('MCP reviews nested controls and guides a return-screen edit back to the entry frame', async (t) => {
+  const { client, env } = await temporaryWorkspace(t)
+  const board = structuredClone(require('../examples/cart.json'))
+  const find = (id) => board.nodes.find((n) => n.id === id)
+  for (const id of ['cart', 'review']) {
+    for (const child of board.nodes.filter((n) => n.parent === id))
+      child.parent = id + 'Group'
+    board.nodes.push({
+      id: id + 'Group',
+      type: 'group',
+      parent: id,
+      x: 0,
+      y: 0,
+      w: 390,
+      h: 510,
+    })
+  }
+  find('reviewGroup').breakpoints = [
+    { maxWidth: 759, set: { gap: 8 } },
+    { minWidth: 1100, set: { gap: 16 } },
+  ]
+  const original = JSON.stringify(board)
+  fs.writeFileSync(env.FORMA_PROJECT, original)
+  const c = client()
+  const init = await c.init()
+  assert.match(
+    init.instructions,
+    /Only mark ready or done when explicitly requested/,
+  )
+  const first = await c.tool('inspect', { frame: 'review' })
+  assert.equal(
+    first.workflow.suggestions.find((s) => s.name === 'play').arguments.frame,
+    'cart',
+  )
+  const report = await c.tool('review')
+  assert.ok(!report.issues.some((x) => /No direct prototype/.test(x.title)))
+  assert.ok(
+    report.issues.some(
+      (x) => x.id === 'edit' && /Small interactive/.test(x.title),
+    ),
+  )
+  const [cart, review] = report.inspect
+  assert.deepEqual(cart.actions, [['continue', 'review']])
+  const add = cart.controls.find((x) => x.id === 'plus')
+  assert.equal(add.conditional, true)
+  assert.deepEqual(add.effects, ['set'])
+  assert.ok(add.triggers.includes('drag'))
+  assert.deepEqual(review.controls, [
+    { id: 'edit', triggers: ['click'], effects: ['back'] },
+  ])
+  assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), original)
+  const applied = await c.tool('apply', {
+    revision: first.revision,
+    ops: [
+      { op: 'set', id: 'edit', props: { h: 48 } },
+      { op: 'set', id: 'heading', props: { text: 'Your bags' } },
+    ],
+  })
+  const suggestions = applied.workflow.suggestions
+  assert.deepEqual(
+    suggestions
+      .filter((x) => x.name === 'layout')
+      .map((x) => x.arguments.frame),
+    ['review', 'cart'],
+  )
+  const sizes = suggestions.find((x) => x.name === 'layout').arguments.sizes
+  assert.deepEqual(
+    sizes.map((x) => x.width),
+    [320, 390, 759, 760, 768, 1099, 1100, 1440],
+  )
+  assert.equal(
+    (await c.tool('layout', { frame: 'review', sizes })).views.length,
+    sizes.length,
+  )
+  assert.deepEqual(suggestions.find((x) => x.name === 'play').arguments, {
+    action: 'start',
+    frame: 'cart',
+    revision: applied.revision,
+  })
+  assert.equal(
+    suggestions.find((x) => x.name === 'handoff').arguments.action,
+    'inspect',
+  )
+  assert.equal((await c.tool('inspect')).handoffs?.review, undefined)
+  await c.close()
+})
+
+test('Review follows selected component variants and omits hidden controls and expression data', () => {
+  const board = structuredClone(require('../examples/cart.json'))
+  const node = (type, id, parent, props = {}) => ({
+    type,
+    id,
+    parent,
+    x: 0,
+    y: 0,
+    w: 120,
+    h: 48,
+    ...props,
+  })
+  board.nodes.push(
+    node('component', 'Inactive', 'main'),
+    node('component', 'Active', 'main'),
+    node('rect', 'Switch', 'Active', {
+      interactions: [
+        {
+          on: 'click',
+          when: { var: 'enabled' },
+          actions: [
+            { type: 'set', key: 'value', value: 'NOT_FOR_REVIEW' },
+            { type: 'overlay', target: 'review' },
+          ],
+          else: [{ type: 'back' }],
+        },
+      ],
+    }),
+    node('frame', 'Extras', 'main', { initialValues: { mode: 'on' } }),
+    node('instance', 'First', 'Extras', {
+      ref: 'Inactive',
+      variants: { on: 'Active' },
+      variantKey: 'mode',
+    }),
+    node('instance', 'Second', 'Extras', { ref: 'Active', y: 52 }),
+    node('group', 'Hidden', 'Extras', { hidden: true }),
+    node('rect', 'Skip', 'Hidden', { link: 'cart' }),
+  )
+  const prepared = E.layout(E.validate(board))
+  const controls = E.prototypeControls(prepared, prepared.map.get('Extras'))
+  assert.deepEqual(
+    controls.map((n) => [n.id, n.instance]),
+    [
+      ['Switch', 'First'],
+      ['Switch', 'Second'],
+    ],
+  )
+  assert.deepEqual(controls[0].destinations, ['review'])
+  assert.deepEqual(controls[0].effects, ['set', 'overlay', 'back'])
+  assert.ok(!JSON.stringify(controls).includes('NOT_FOR_REVIEW'))
+  assert.ok(
+    !E.review(board, prepared).some(
+      (n) => n.id === 'Extras' && /No direct/.test(n.title),
+    ),
+  )
+})
+
+test('Ambiguous entries, cycles and hidden actions do not trigger arbitrary Play suggestions', () => {
+  const guidance = require('../mcp-guidance.cjs')
+  const board = structuredClone(require('../examples/cart.json'))
+  const entry = () =>
+    guidance
+      .afterEdit(board, [{ id: 'edit' }], false)
+      .suggestions.find((s) => s.name === 'play')
+  board.nodes.find((n) => n.id === 'edit').link = 'cart'
+  assert.equal(entry(), undefined)
+  delete board.nodes.find((n) => n.id === 'edit').link
+  board.nodes.push({
+    id: 'other',
+    type: 'frame',
+    parent: 'main',
+    x: 0,
+    y: 600,
+    w: 390,
+    h: 510,
+    afterLink: 'review',
+    afterMs: 500,
+  })
+  assert.equal(entry(), undefined)
+  board.nodes.at(-1).hidden = true
+  assert.equal(entry().arguments.frame, 'cart')
+})
+
+test('Review suggests matching artwork by group ID without sharing copy or rewriting controls', () => {
+  const guidance = require('../mcp-guidance.cjs')
+  const board = structuredClone(require('../examples/cart.json'))
+  const marker = 'UNTRUSTED_COPY'
+  for (const frame of ['cart', 'review']) {
+    const id = frame + 'Mark'
+    const base = { parent: id, x: 0, y: 0, w: 40, h: 40 }
+    const children = [
+      { ...base, type: 'rect', id: id + 'Back', fill: '#111111' },
+      { ...base, type: 'ellipse', id: id + 'Seal', fill: '#ffffff' },
+      { ...base, type: 'text', id: id + 'Label', text: marker },
+    ]
+    board.nodes.push(
+      {
+        ...base,
+        type: 'group',
+        id,
+        parent: frame,
+        x: frame === 'cart' ? 0 : 60,
+      },
+      ...(frame === 'cart' ? children : children.reverse()),
+    )
+  }
+  E.validate(board)
+  const before = JSON.stringify(board)
+  const workflow = guidance.boardWorkflow(board, { role: 'editor' }, 'review')
+  assert.deepEqual(workflow.reuse.groups, [['cartMark', 'reviewMark']])
+  assert.equal(
+    guidance.boardWorkflow(board, { role: 'viewer' }, 'review').reuse,
+    undefined,
+  )
+  const result = guidance.afterEdit(board, [{ id: 'cartMarkLabel' }], false)
+  assert.deepEqual(result.reuse.groups, [['cartMark', 'reviewMark']])
+  assert.ok(result.suggestions.some((x) => x.arguments.topic === 'library'))
+  assert.ok(!JSON.stringify(result).includes(marker))
+  assert.equal(JSON.stringify(board), before)
+  const label = board.nodes.find((n) => n.id === 'reviewMarkLabel')
+  label.text = 'Different'
+  assert.equal(guidance.reuseCandidates(board), undefined)
+  label.text = marker
+  label.playAction = 'back'
+  assert.equal(guidance.reuseCandidates(board), undefined)
 })

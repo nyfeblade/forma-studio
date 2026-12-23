@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto')
 const str = { type: 'string' },
   list = { type: 'array', items: str }
 const tool = [
-  'Propose alternative edits without changing artwork. Create with revision, goal, owner, frames, criteria, reason, ops and optional references, evidence, exceptions and tags. List or inspect proposals, preview one frame at a width, accept, revert, record a counterexample or retire guidance. Use guidance with query or frame to retrieve active decisions.',
+  'Propose alternative edits without changing artwork. Create requires revision, goal, reason, frames (ID array), criteria (string array) and ops. Optional owner, references, evidence, exceptions and tags. Drafts advance the revision. List or inspect proposals, preview one frame at a width, accept, revert, record a counterexample or retire guidance. Use guidance with query or frame to retrieve active decisions.',
   {
     action: {
       ...str,
@@ -29,8 +29,15 @@ const tool = [
     owner: str,
     revision: { type: 'integer' },
     frames: list,
-    criteria: list,
-    reason: str,
+    criteria: {
+      ...list,
+      description:
+        'Required for create. Supply at least one observable success condition.',
+    },
+    reason: {
+      ...str,
+      description: 'Required for create and retire. Explain the decision.',
+    },
     evidence: str,
     exceptions: str,
     references: list,
@@ -159,6 +166,25 @@ const text = (v, name, required = false) => {
     throw Error('Supply ' + name + ' up to 4000 characters')
   return v?.trim() || ''
 }
+// Check the whole create envelope before applying or diffing what can be
+// hundreds of operations. A client can fix all omissions in a single retry.
+function checkDraft(a) {
+  const missing = []
+  if (!Number.isInteger(a.revision))
+    missing.push('revision (current board revision)')
+  for (const k of ['goal', 'reason'])
+    if (typeof a[k] !== 'string' || !a[k].trim())
+      missing.push(k + ' (nonempty text)')
+  for (const k of ['frames', 'criteria', 'ops'])
+    if (!Array.isArray(a[k]) || !a[k].length)
+      missing.push(k + ' (nonempty array)')
+  if (missing.length)
+    throw Error(
+      'Proposal create requires ' +
+        missing.join(', ') +
+        '. See guide topic schema for an example.',
+    )
+}
 function request(doc, a, actor) {
   const { revision } = doc,
     all = doc.proposals || []
@@ -186,17 +212,17 @@ function request(doc, a, actor) {
   }
   if (a.action === 'inspect' && p)
     return { revision, proposal: summary(p), changes: p.patch }
+  if (a.action === 'create') checkDraft(a)
   if (a.action !== 'preview' && a.revision !== revision)
     throw Error('Revision conflict. Refresh your board.')
   let next = doc,
     item
   if (a.action === 'create') {
     if (
-      !Array.isArray(a.ops) ||
-      !a.ops.length ||
       a.ops.length > 500 ||
       a.ops.some(
         (o) =>
+          !o ||
           ![
             'add',
             'set',
@@ -209,14 +235,12 @@ function request(doc, a, actor) {
           ].includes(o.op),
       )
     )
-      throw Error('Supply 1–500 layer or token operations.')
+      throw Error(
+        'Supply 1–500 operations using add, set, tokens, theme, setToken, point, boolean or remove.',
+      )
     for (const k of ['criteria', 'frames', 'references', 'tags']) {
       const entries = a[k] ?? []
-      if (
-        !Array.isArray(entries) ||
-        entries.length > 500 ||
-        (['frames', 'criteria'].includes(k) && !entries.length)
-      )
+      if (!Array.isArray(entries) || entries.length > 500)
         throw Error('Supply ' + k)
       entries.forEach((s) => text(s, k, true))
     }

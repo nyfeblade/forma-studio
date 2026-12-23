@@ -31,7 +31,7 @@ Read the Play interactions section of `guide` topic schema. Give fields stable s
 
 - Before major changes or a handoff, use `checkpoint` with the latest revision to keep a complete project version. Include the version ID in the handoff. An on-disk conflict requires reopening and reconciling the current file. Preserve the existing project and its history when updating Forma.
 - Apply related changes together through `apply` with the revision from the last read or write. A conflict means another client edited the design. Read again and reconcile. Undo checks your own most recent edit against the current state. Respect locks and read comments on the frame before changing it.
-- Use new unique IDs, local coordinates, named frames and editable text. Preserve unrelated nodes. Reuse component masters intentionally. Editing a master affects its instances.
+- Use new unique IDs, local coordinates, named frames and editable text. Preserve unrelated nodes. For repeated artwork consider a shared component with instances. Check any `reuse.groups` in review against the user’s intent, layer order and responsive states. Editing a master affects its instances.
 - Prefer a parent row or column with padding and gap when content should flow. Use free layout for intentional overlap. Assign links to the entire interactive target and include a way back.
 - Keep imported reference images in the library. Use proper design layers for delivered artwork. Never write abbreviated image or HTML placeholders from `inspect` into the document.
 

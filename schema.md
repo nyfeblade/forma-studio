@@ -22,7 +22,13 @@ Inspect first. Apply takes {"revision":1,"ops":[{"op":"set","id":"title","props"
 4. A workflow is a snapshot, not authorization. Check live claims with collaborate. A guard signals a reason to pause edits. Its absence does not guarantee that a write will succeed. After a conflict or merged edit, inspect the current board and reconcile the intent before proceeding.
 5. Reference saves can return suggestions to inspect or compare. Apply can return a verification workflow with up to eight sample frame IDs. These are starting points for further review. Check all relevant uses of shared assets and tokens. Layout may suggest a render of a problematic width. Failed Play steps include troubleshooting guidance. Play start resets the private session, so use state or screenshot for an existing run.
 
+6. Review returns `inspect[].controls` for the default layout, including nested groups and selected component instances. Use `id` and optional `instance` for Play. Check `triggers`, `effects`, `destinations`, `conditional`, `input` and `scroll` where present. `actions` lists source and destination ID pairs. Check `controlsTruncated` after 80 controls. Confirm actual visibility, branches and hit areas in Play. When `hitTest.covered` appears, check each target against `centerCoveredBy`. Test the actual click. A passing assertion elsewhere does not verify a covered control.
+7. Inspect, review and post-edit guidance can include `reuse.groups` with up to eight sets of up to eight group IDs. This hint matches groups with three or more static shape or text children, ignoring paint order, names and group position. Check stacking, context and breakpoint behavior before deciding whether to share a component. The hint never edits layers.
+8. For a short handoff, use `handoff` action `inspect` and summarize the evidence in chat. Change shared readiness or completion status only when explicitly requested.
+
 ## Responsive layout
+
+`layout` includes scaled bounds and overflow inside component instances. Entries inside a component include `instance` for the outer instance and `id` for the master layer. A child can overflow even when the entire instance fits. Review each occurrence, including tablet widths. Play checks the active variant. Static layout checks the design variant.
 
 The authored x, y, w and h remain the reference dimensions. `layout` as an MCP tool takes a frame ID, 1–12 sizes with integer width and optional height (1–16384 px), and an optional array of layer IDs. Each view returns logical frame size, bounds relative to the frame, warnings and overflow records. Omit ids to inspect all visible descendants. Rotated artwork, shadows and nested instance contents require visual checks. `snapshot` and `export_html` accept width and height for a single resolved view. PNG dimensions before scale are limited to 4096 per side. HTML exports one size.
 
@@ -47,7 +53,7 @@ The authored x, y, w and h remain the reference dimensions. `layout` as an MCP t
 
 ## Proposals and decisions
 
-Use the `proposals` tool with the current revision for each write. Start with `guidance` and optional query or frame, then `create` with an alternative. Example request follows.
+Use the `proposals` tool with the current revision for each write. A create request needs revision, goal, reason, frames, criteria and ops. Use nonempty arrays for the last three fields. Missing requirements are reported together before applying operations. Owner is optional. Start with `guidance` and optional query or frame, then `create` with an alternative. Example request follows.
 
 ```json
 {"action":"create","revision":1,"goal":"Fit the guide title on phones","owner":"Type review","frames":["journal"],"criteria":["No clipped heading at 320 px"],"references":[],"reason":"A shorter title leaves more room for cards.","tags":["travel","mobile"],"ops":[{"op":"set","id":"title","props":{"text":"Alpine routes"}}]}

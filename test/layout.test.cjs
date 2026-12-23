@@ -302,3 +302,114 @@ test('responsive grid spans reserve rows, redistribute tracks and collapse to a 
   assert.equal(narrow.get('top').x, 0)
   assert.equal(narrow.get('last').w, 230)
 })
+
+test('measure locates overflow inside a responsive instance even if its own bounds fit', () => {
+  const d = design(
+    frame,
+    {
+      id: 'label',
+      type: 'component',
+      parent: 'page',
+      x: 930,
+      w: 200,
+      h: 100,
+      responsive: true,
+    },
+    {
+      id: 'seal',
+      type: 'ellipse',
+      parent: 'label',
+      x: 10,
+      y: 10,
+      w: 30,
+      h: 30,
+      breakpoints: [{ minWidth: 360, set: { y: 90 } }],
+    },
+    {
+      id: 'product',
+      type: 'instance',
+      ref: 'label',
+      x: 20,
+      y: 20,
+      w: 360,
+      h: 100,
+      constraintX: 'stretch',
+    },
+    { id: 'other', type: 'instance', ref: 'label', y: 140, w: 200, h: 100 },
+  )
+  const before = JSON.stringify(d)
+  const read = (width) =>
+    E.measure(E.layout(d, { frame: 'frame', width }), 'frame')
+  assert.deepEqual(read(399).overflow, [])
+  const tablet = read(768)
+  assert.deepEqual(tablet.overflow, [
+    { id: 'seal', instance: 'product', parent: 'label', axis: 'y' },
+  ])
+  assert.deepEqual(
+    tablet.bounds
+      .filter((n) => n.id === 'seal')
+      .map((n) => [n.instance, n.x, n.y]),
+    [
+      ['product', 30, 110],
+      ['other', 10, 150],
+    ],
+  )
+  assert.equal(JSON.stringify(d), before)
+})
+
+test('measure uses active variants, nested scaling, overrides and the outer instance ID', () => {
+  const d = design(
+    frame,
+    { id: 'blank', type: 'component', parent: 'page' },
+    { id: 'card', type: 'component', parent: 'page', x: 800, w: 100, h: 50 },
+    { id: 'badge', type: 'component', parent: 'page', x: 600, w: 50, h: 25 },
+    {
+      id: 'nested',
+      type: 'instance',
+      ref: 'badge',
+      parent: 'card',
+      x: 10,
+      y: 8,
+      w: 25,
+      h: 25,
+    },
+    {
+      id: 'label',
+      type: 'text',
+      parent: 'badge',
+      x: 4,
+      y: 3,
+      w: 32,
+      h: 18,
+      size: 12,
+      text: '12',
+    },
+    {
+      id: 'outer',
+      type: 'instance',
+      x: 30,
+      y: 50,
+      w: 200,
+      h: 100,
+      ref: 'blank',
+      variants: { active: 'card' },
+      variantKey: 'mode',
+      overrides: { label: 'an intentionally long replacement' },
+    },
+  )
+  const prepared = E.layout(d)
+  assert.ok(!E.measure(prepared, 'frame').bounds.some((n) => n.id === 'label'))
+  const visible = E.measure(
+    { ...prepared, state: new Map([['mode', 'active']]) },
+    'frame',
+  )
+  assert.deepEqual(
+    visible.bounds.find((n) => n.id === 'label'),
+    { id: 'label', instance: 'outer', x: 54, y: 72, w: 32, h: 36 },
+  )
+  assert.ok(
+    visible.overflow.some(
+      (n) => n.instance === 'outer' && n.id === 'label' && n.reason === 'text',
+    ),
+  )
+})
