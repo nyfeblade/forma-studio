@@ -5,6 +5,10 @@ description: Create or revise editable UI frames, component instances, tokens an
 
 # Design in Forma
 
+Choose one customer and one action. Say what the customer should understand after completing it. Write the acceptance test first. Finish one representative interaction at 390 and 1440 before duplicating it. Show both real states early and continue unless asked to wait for approval. Keep product-category styling opt-in.
+
+For new screens and redesigns start with `visual` action `start` after inspect. Use the returned study, preferences and type roles to make a concrete plan. Build two distinct editable compositions in `directions` with shared ops for content and controls. Compare real renders on both widths. Use `refine` on the stronger candidate to correct a specific visual weakness, repeat until clear and `commit` the chosen draft. Preserve actual controls and state. Use `apply` for companion screens and targeted fixes, `preflight:true` to check capacity, then `visual` action `critique` and Play. Use a supplied real app screenshot and current reference at the same width before polishing interactions. Never infer a human preference from your own evaluation.
+
 On connection, call `inspect` and confirm the intended `boardId`. If a board needs selecting, use `boards` list and open, then inspect again. Pass a frame ID as `frame` for focused guidance. Read workflow tips and choose relevant suggestions. Identical layer IDs can occur in different boards.
 
 Use the `play` tool for native interactions. Read `guide` topic `play` for assertions, timed steps and retesting fixes on a fresh revision.

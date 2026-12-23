@@ -13,7 +13,8 @@ const resources = guides.map((topic) => ({
     references: 'Capture, search, study and compare design references.',
     library: 'Reuse tokens and components and review updates.',
     play: 'Test a prototype, diagnose failures and verify fixes.',
-    review: 'Critique a rendered design with evidence.',
+    review:
+      'Review the customer task with targeted UX checks, matching Play and implementation evidence, and the existing visual direction.',
     team: 'Coordinate claims, revisions, proposals and handoff.',
     tools: 'MCP tool inventory and example verification pass.',
     coach: 'Design principles and review rubric.',

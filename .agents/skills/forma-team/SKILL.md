@@ -5,6 +5,8 @@ description: Coordinate multiple MCP clients editing the same Forma Studio proje
 
 # Coordinate work on a shared Forma canvas
 
+Leave a compact handoff with revision, relevant frames, accepted choices, rejected choices, exceptions, reference and pin IDs, decision tests and evidence. On taking over, check this record against the latest active pins and superseded sources before reusing it.
+
 Read the workflow returned by `inspect`. Its guard warns about viewer access, page locks and competing frame reservations. Recheck live status with collaborate before editing. Use guide topic start to recall the connection workflow.
 
 For a hosted team, use the configured HTTPS server and your own FORMA_TOKEN_FILE with the local stdio adapter. Keep the key private. Call boards with `{"action":"list"}`. Choose the requested project and board, check the effective role and open it with `{"action":"open","board":"BOARD_ID"}`. Use inspect and collaborate after switching. A switch releases old claims. Confirm boardId before edits. Include the project and board ID in handoffs because layer IDs and revisions can repeat across boards. Use the directory revision for board creation and the board revision for artwork. Ask a team admin for missing access. Keep private references and library content on their source board unless the user requests a transfer. The authenticated account owns its edits. A viewer can review and export only. Never switch to an empty local project after a connection failure.

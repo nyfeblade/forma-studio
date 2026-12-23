@@ -26,3 +26,7 @@ Test compact and wide variants explicitly. Try twice the copy length and large t
 
 ## 5. Repair and verify
 Rank problems by blocked tasks, likely mistakes, then visual polish. For each priority issue name the layer, user consequence, proposed change and verification step. Fix the highest-impact problems, run review again and compare fresh renders. Keep a change only if it improves the brief without introducing a regression. Report the strongest remaining uncertainty and what was actually tested. Never claim a user test or visual inspection you did not perform.
+
+## Critique with evidence
+
+Start with the human's main task and explicit preferences. Read the pins alongside their sources. A pin for typography does not give permission to reproduce an entire layout. Compare the real interface, the frame and the chosen reference at the same width before wiring interactions. Trace a common baseline and compare the visible hierarchy, whitespace, labels and size of the main action. Look for controls drifting away from their values as the window grows. Try two structural arrangements in visual directions, refine one and inspect the resulting pixels. A passing automated check still needs human judgment. Replay saved decisions and inspect where the first failure occurs.

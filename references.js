@@ -24,8 +24,10 @@ function toggleLibrary(show) {
 function updateLibrary() {
   const count = $('#refs small'),
     refs = doc.references || []
-  count.textContent = refs.length
-  count.hidden = !refs.length
+  const active = refs.filter((r) => r.status !== 'superseded')
+  count.textContent = active.length
+  count.hidden = !active.length
+  $('#refArchive').hidden = active.length === refs.length
   if ($('#library').hidden) return
   const list = $('#refList'),
     scope = $('#refScope'),
@@ -49,7 +51,11 @@ function updateLibrary() {
     doc,
     scope.value === '*' ? '' : scope.value,
     $('#refSearch').value,
-  ).filter((r) => scope.value !== '*' || !E.scopes(r).length)
+  ).filter(
+    (r) =>
+      (r.status !== 'superseded' || $('#showPast').checked) &&
+      (scope.value !== '*' || !E.scopes(r).length),
+  )
   list.innerHTML = matches.length
     ? matches
         .map(
@@ -57,6 +63,8 @@ function updateLibrary() {
  ${r.analysis ? `<div class="pairedThumb"><img loading="lazy" src="${refImage(r)}" alt="Desktop"><img loading="lazy" src="${refImage(r, 'mobile')}" alt="Mobile"></div>` : r.image ? `<img loading="lazy" alt="" src="${refImage(r)}">` : ''}
  <b>${esc(r.name)}</b><small>${esc(
    [
+     r.status === 'superseded' ? 'Superseded' : '',
+     r.role === 'app' ? 'Real app' : '',
      r.analysis ? 'Desktop + mobile' : '',
      r.focus,
      E.scopes(r)
@@ -158,12 +166,47 @@ function editReference(r) {
  <label>Focus<input name="focus" list="aspects" maxlength="200" placeholder="Layout, color, navigation…" value="${esc(r?.focus)}"></label>
  <datalist id="aspects">${['Layout', 'Typography', 'Color', 'Navigation', 'Interaction', 'Imagery', 'Spacing'].map((x) => '<option>' + x + '</option>').join('')}</datalist>
  <label>Guidance for agents<textarea rows="5" name="notes" maxlength="8000" placeholder="Keep the clear hierarchy. Use our own type scale and colors.">${esc(r?.notes)}</textarea></label>
- <label>Source<input name="source" ${r?.analysis ? 'readonly' : ''} type="text" maxlength="2048" placeholder="URL, book or design system" value="${esc(r?.source)}"></label>
+ ${
+   existing
+     ? `<div class="row"><label>Status<select name="status"><option value="active">Active</option><option value="superseded" ${r.status === 'superseded' ? 'selected' : ''}>Superseded</option></select></label>
+ <label>Role<select name="role"><option value="inspiration">Inspiration</option><option value="app" ${r.role === 'app' ? 'selected' : ''}>Real app</option></select></label></div>`
+     : ''
+ }
+ <label>Source<input name="source"  ${r?.analysis ? 'readonly' : ''} type="text" maxlength="2048" placeholder="URL, book or design system" value="${esc(r?.source)}"></label>
  ${r?.origin ? '<small class="refOrigin">' + esc(r.origin) + '</small>' : ''}
+ ${
+   existing && r.status !== 'superseded'
+     ? `<div id="pinnedDetails">${E.preferencesFor(doc)
+         .filter((p) => p.reference === r.id)
+         .map(
+           (p) =>
+             `<p><b>${esc(p.stance)} · ${esc(p.aspect)}</b> ${esc(p.feedback)}</p>`,
+         )
+         .join(
+           '',
+         )}${document.body.dataset.role !== 'viewer' ? '<button id="pinReference" type="button">Pin a detail</button>' : ''}</div>`
+     : ''
+ }
  <div id="refError"  role="alert"></div>
  <div class="row between">${existing ? btn('Trash2', 'Remove reference', 'id="removeRef" type="button"') : '<span></span>'}<button class="primary" type="submit">${existing ? 'Save changes' : 'Add reference'}</button></div></form>`,
   )
   const form = $('#refForm')
+  let dirty = false
+  form.oninput = () => {
+    dirty = true
+  }
+  if ($('#pinReference'))
+    $('#pinReference').onclick = () => {
+      if (dirty) {
+        $('#refError').textContent = 'Save changes before pinning a detail.'
+        return
+      }
+      recordPreference(
+        r,
+        undefined,
+        $('[data-view][aria-pressed="true"]')?.dataset.view,
+      )
+    }
   for (const option of form.elements.frame.options)
     option.selected = E.scopes(r).length
       ? E.scopes(r).includes(option.value)
@@ -213,7 +256,7 @@ function editReference(r) {
   if (existing)
     $('#removeRef').onclick = async () => {
       if (
-        confirm('Remove this reference from the project?') &&
+        confirm('Remove this reference and its pins from the project?') &&
         (await apply([{ op: 'removeReference', id: r.id }]))
       )
         dlg.close()
@@ -287,6 +330,8 @@ function editReference(r) {
 function setupLibrary() {
   $('#refs').onclick = () => toggleLibrary($('#library').hidden)
   $('#hideRefs').onclick = () => toggleLibrary(false)
+  $('#showPast').onchange = updateLibrary
+  $('#compareViews').onclick = () => screenComparison()
   $('#refSearch').oninput = updateLibrary
   $('#refScope').onchange = updateLibrary
   $('#captureUrl').onclick = captureDialog
@@ -379,6 +424,7 @@ function captureDialog() {
     'Capture website',
     `<form id="webCapture">
  <p>Save a desktop and mobile screenshot with typography, color and layout measurements.</p>
+ <label>Role<select name="role"><option value="inspiration">Inspiration</option><option value="app">Real app</option></select></label>
  <label>Website URL<input type="url" name="url" required autocomplete="off" maxlength="2048" placeholder="https://example.com"></label>
  <div class="row"><label>Use for · Ctrl/⌘ for several<select multiple name="frame"><option value="">Whole project</option>${options}</select></label>
  <label>Focus<input name="focus" maxlength="200" placeholder="e.g. Navigation"></label></div>
@@ -431,5 +477,295 @@ function captureDialog() {
     } finally {
       dlg.removeEventListener('close', stop)
     }
+  }
+}
+
+function preferenceList() {
+  const canEdit = document.body.dataset.role !== 'viewer'
+  return (
+    (E.preferenceConflicts(doc).length
+      ? '<p>Review overlapping preferences before drawing. Check the latest direction and frame exceptions.</p>'
+      : '') +
+    E.preferencesFor(doc)
+      .map(
+        (
+          p,
+        ) => `<div class="tastePin"><small>${p.stance === 'keep' ? 'Keep' : 'Avoid'} · ${esc(p.aspect || 'Design')} · ${esc(get(p.frame)?.name || 'Project')}</small>
+ <p>${esc(p.feedback)}</p>
+ ${p.reference ? `<small>${esc(doc.references.find((r) => r.id === p.reference)?.name)}</small>` : ''}
+ ${canEdit ? `<button data-forget="${esc(p.id)}">Forget</button>` : ''}</div>`,
+      )
+      .join('') +
+    (canEdit ? '<button id="addPreference">Save preference</button>' : '')
+  )
+}
+function recordPreference(reference, frame, viewport = 'desktop') {
+  let region
+  const older = (doc.references || []).filter(
+    (r) => r.id !== reference?.id && r.status !== 'superseded',
+  )
+  dlg.classList.remove('comparisonView', 'referenceView')
+  modal(
+    reference ? 'Pin a detail' : 'Save design preference',
+    `<form id="pinDetail">
+ ${
+   reference
+     ? `<b>${esc(reference.name)}</b>${reference.image ? `<div><small>Drag to mark a region · ${viewport}</small><div id="pinArea"><img src="${refImage(reference, viewport)}" alt="Reference to mark" draggable="false"><i hidden></i></div><button type="button" id="clearRegion" hidden>Clear region</button></div>` : ''}
+ ${older.length ? `<label>Replaces<select id="olderSource"><option value="">Keep other sources active</option>${older.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select></label>` : ''}`
+     : ''
+ }
+ <label>Apply to<select name="frame"><option value="">Whole project</option>${doc.nodes
+   .filter((n) => n.type === 'frame')
+   .map(
+     (n) =>
+       `<option value="${esc(n.id)}" ${frame === n.id ? 'selected' : ''}>${esc(n.name || n.id)}</option>`,
+   )
+   .join('')}</select></label>
+ <div class="row"><label>Direction<select name="stance"><option value="keep">Keep</option><option value="avoid">Avoid</option></select></label>
+ <label>Detail<select name="aspect">${['Type scale', 'Spacing', 'Hierarchy', 'Color', 'Motion', 'Interaction', 'Composition', 'Other'].map((s) => '<option>' + s + '</option>').join('')}</select></label></div>
+ <label>What should carry over?<textarea name="feedback" required maxlength="1200" rows="4" placeholder="Keep how the menu opens in place. Use our existing colors."></textarea></label>
+ <button class="primary">Save preference</button></form>`,
+  )
+  const form = $('#pinDetail')
+  const area = $('#pinArea')
+  if (area) {
+    const box = area.querySelector('i')
+    let start
+    function point(e) {
+      const rect = area.getBoundingClientRect()
+      const clamp = (x) => Math.max(0, Math.min(1, x))
+      return {
+        x: clamp((e.clientX - rect.left) / rect.width),
+        y: clamp((e.clientY - rect.top) / rect.height),
+      }
+    }
+    area.onpointerdown = (e) => {
+      start = point(e)
+      area.setPointerCapture(e.pointerId)
+    }
+    area.onpointermove = (e) => {
+      if (!start) return
+      const end = point(e)
+      const x = Math.min(start.x, end.x),
+        y = Math.min(start.y, end.y),
+        w = Math.abs(start.x - end.x),
+        h = Math.abs(start.y - end.y)
+      if (w < 0.01 || h < 0.01) return
+      region = { x, y, w, h, viewport }
+      box.hidden = $('#clearRegion').hidden = false
+      Object.assign(box.style, {
+        left: x * 100 + '%',
+        top: y * 100 + '%',
+        width: w * 100 + '%',
+        height: h * 100 + '%',
+      })
+    }
+    area.onpointerup = area.onpointercancel = () => {
+      start = null
+    }
+    $('#clearRegion').onclick = () => {
+      region = undefined
+      box.hidden = $('#clearRegion').hidden = true
+    }
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    const supersedes = $('#olderSource')?.value
+    if (
+      await apply([
+        {
+          op: 'preference',
+          region,
+          supersedes,
+          id: 'pref_' + crypto.randomUUID(),
+          ...Object.fromEntries(new FormData(form)),
+          ...(reference ? { reference: reference.id } : {}),
+        },
+        ...(supersedes
+          ? [
+              {
+                op: 'editReference',
+                id: supersedes,
+                props: { status: 'superseded' },
+              },
+            ]
+          : []),
+      ])
+    )
+      dlg.close()
+  }
+}
+function screenComparison(blind = false) {
+  const frames = doc.nodes.filter((n) => n.type === 'frame' && !n.hidden)
+  const refs = (doc.references || []).filter(
+    (r) => r.image && r.status !== 'superseded',
+  )
+  const current = frames.find((n) => n.id === target()?.id) || frames[0]
+  if (!current || (!refs.length && (!blind || frames.length < 2)))
+    return notify('Add a frame and an active screenshot to compare.')
+  const options = (list) =>
+    list
+      .map(
+        (n) => `<option value="${esc(n.id)}">${esc(n.name || n.id)}</option>`,
+      )
+      .join('')
+  const reference =
+    refs.find((r) => r.role !== 'app' && E.scopes(r).includes(current.id)) ||
+    refs.find((r) => r.role !== 'app') ||
+    refs[0]
+  const app =
+    refs.find((r) => r.role === 'app' && r.id !== reference?.id) ||
+    refs.find((r) => r.id !== reference?.id)
+  dlg.classList.add('comparisonView')
+  modal(
+    blind ? 'Blind comparison' : 'Compare screens',
+    `<div id="compareTools">
+ ${blind ? '' : `<label>Real app<select id="appSource"><option value="">Local screenshot</option>${options(refs)}</select></label><input type="file" id="localApp" aria-label="Local app screenshot" accept="image/png,image/jpeg,image/webp,image/gif">`}
+ <label>Forma frame<select id="frameSource">${options(frames)}</select></label>
+ <label>${blind ? 'Compare with' : 'Reference'}<select id="refSource">${options(refs)}${blind ? options(frames) : ''}</select></label>
+ <label>Width<input id="screenWidth" type="number" min="240" max="1920" value="390" step="1"></label>
+ <div class="row"><button data-preset="390">Phone</button><button data-preset="1440">Desktop</button></div>
+ ${blind ? '<button class="primary" id="startBlind">Shuffle</button>' : ''}</div>
+ <div id="compareStatus" class="row between"><span role="status"></span><button id="zoomCompare">100%</button></div>
+ <div id="screenStrip"></div><div id="compareChoice" class="row"></div>`,
+  )
+  const tools = $('#compareTools'),
+    strip = $('#screenStrip'),
+    status = $('#compareStatus span'),
+    choice = $('#compareChoice')
+  const width = $('#screenWidth'),
+    source = $('#refSource'),
+    dest = $('#frameSource'),
+    file = $('#localApp'),
+    real = $('#appSource')
+  dest.value = current.id
+  source.value = reference?.id || frames.find((n) => n.id !== current.id).id
+  if (real) real.value = app?.id || ''
+  let tick = 0
+  async function draw() {
+    const ticket = ++tick,
+      w = Number(width.value),
+      h = w <= 650 ? 844 : 900,
+      view = w <= 650 ? 'mobile' : 'desktop'
+    const frame = dest.value,
+      ref = refs.find((r) => r.id === source.value)
+    strip.replaceChildren()
+    choice.replaceChildren()
+    status.textContent = ''
+    if (file) file.hidden = !!real.value
+    if (!Number.isInteger(w) || w < 240 || w > 1920) {
+      status.textContent = 'Use a width from 240 to 1920 px.'
+      return
+    }
+    if (!blind && !real.value && !file.files.length) {
+      status.textContent =
+        'Choose a saved app capture or open a local screenshot. Local files stay in this dialog.'
+      return
+    }
+    if (blind ? frame === source.value : real.value === source.value) {
+      status.textContent = 'Choose different screens.'
+      return
+    }
+    try {
+      status.textContent = 'Rendering…'
+      const assets = await previewAssets()
+      function screen(id) {
+        const prepared = E.layout(doc, { frame: id, width: w, height: h })
+        const svg = E.svg(doc, id, assets, false, prepared).replace(
+          /<foreignObject[\s\S]*?<\/foreignObject>/g,
+          '',
+        )
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+      }
+      const from = (r) => refImage(r, r.analysis ? view : 'desktop')
+      const urls = [screen(frame), ref ? from(ref) : screen(source.value)]
+      const flip = blind && !!(crypto.getRandomValues(new Uint8Array(1))[0] & 1)
+      if (flip) urls.reverse()
+      if (!blind)
+        urls.unshift(
+          real.value
+            ? from(refs.find((r) => r.id === real.value))
+            : (await readReference(file.files[0])).src,
+        )
+      const names = blind
+        ? ['A', 'B']
+        : ['Real app', 'Forma frame', 'Reference']
+      const images = await Promise.all(
+        urls.map(async (src) => {
+          const img = new Image()
+          img.src = src
+          await img.decode()
+          return img
+        }),
+      )
+      if (ticket !== tick || !strip.isConnected) return
+      strip.style.setProperty('--columns', images.length)
+      strip.style.setProperty('--width', w + 'px')
+      strip.style.setProperty('--ratio', w + '/' + h)
+      strip.style.setProperty('--fit', `calc((66dvh - 50px) * ${w / h})`)
+      const mismatch = images.some((img) => img.naturalWidth !== w)
+      status.textContent =
+        w +
+        ' × ' +
+        h +
+        ' px · ' +
+        (mismatch && !blind
+          ? 'Scaled sources marked below. Recapture at matching width for exact type.'
+          : 'Move across the screens to align baselines.')
+      images.forEach((img, i) => {
+        const figure = document.createElement('figure')
+        figure.innerHTML = `<figcaption>${names[i]}${blind ? '' : `<small>${img.naturalWidth} × ${img.naturalHeight}${img.naturalWidth !== w ? ' · scaled' : ''}</small>`}</figcaption><div><i></i></div>`
+        img.alt = names[i]
+        const area = figure.lastElementChild
+        area.append(img)
+        area.onpointermove = (e) => {
+          const y =
+            (e.clientY - area.getBoundingClientRect().top) / area.clientWidth
+          strip.style.setProperty('--guide', (100 * y * w) / h + '%')
+          strip.dataset.y = Math.round(y * w) + ' px'
+          for (const guide of strip.querySelectorAll('i'))
+            guide.textContent = strip.dataset.y
+        }
+        strip.append(figure)
+      })
+      if (blind) {
+        tools.hidden = true
+        choice.innerHTML =
+          '<span>Which is clearer?</span><button>A</button><button>B</button><button>Tie</button>'
+        for (const button of choice.querySelectorAll('button'))
+          button.onclick = () => {
+            tools.hidden = false
+            choice.textContent =
+              'Your pick · ' +
+              button.textContent +
+              '   /   Forma frame · ' +
+              (flip ? 'B' : 'A') +
+              '   /   No preference saved.'
+            if (document.body.dataset.role !== 'viewer') {
+              const pin = document.createElement('button')
+              pin.textContent = 'Save a preference'
+              pin.onclick = () => recordPreference(ref, frame)
+              choice.append(pin)
+            }
+          }
+      }
+    } catch (err) {
+      if (ticket === tick) status.textContent = err.message
+    }
+  }
+  for (const b of tools.querySelectorAll('[data-preset]'))
+    b.onclick = () => {
+      width.value = b.dataset.preset
+      if (!blind) draw()
+    }
+  $('#zoomCompare').onclick = (e) => {
+    e.currentTarget.textContent = strip.classList.toggle('actual')
+      ? 'Fit'
+      : '100%'
+  }
+  if (blind) $('#startBlind').onclick = draw
+  else {
+    tools.onchange = draw
+    draw()
   }
 }

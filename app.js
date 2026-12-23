@@ -635,11 +635,29 @@ function inspector() {
           ' Review playbook</button>',
       ) +
       panel(
+        'Screen comparison',
+        '<button id="reviewScreens">App · Frame · Reference</button><button id="blindScreens">Blind comparison</button><p>' +
+          E.layerBudget(doc).remaining.toLocaleString() +
+          ' of 20,000 expanded layers available</p>',
+      ) +
+      panel('Design preferences', preferenceList()) +
+      panel(
         'Proposals & decisions',
         '<button id="openProposals">Review drafts · ' +
           (doc.proposals || []).filter((p) => p.status === 'draft').length +
           '</button>',
       ) +
+      (doc.flowTests?.length
+        ? panel(
+            'Design decisions',
+            doc.flowTests
+              .map(
+                (t) =>
+                  `<div class="tastePin"><p>${esc(t.decision)}</p><small>${t.stepCount} steps · ${t.auto ? 'Auto on MCP edits' : 'Manual'} · r${t.baseline}</small><details><summary>Replay in MCP</summary><pre>${esc(JSON.stringify({ action: 'replay', id: t.id }, null, 2))}</pre></details></div>`,
+              )
+              .join(''),
+          )
+        : '') +
       panel(
         'Rendered contrast',
         '<button id="pixels" class="primary">Check current frame</button><div id="results"></div>',
@@ -667,6 +685,13 @@ function inspector() {
         'Visual critique',
         '<p>What gets attention first? Is that what the task needs?</p><p>Can someone predict the next step and recover from a mistake?</p><p>Try twice the copy length, then check at actual size.</p>',
       )
+    $('#reviewScreens').onclick = () => screenComparison()
+    $('#blindScreens').onclick = () => screenComparison(true)
+    if ($('#addPreference'))
+      $('#addPreference').onclick = () => recordPreference()
+    for (const button of all('[data-forget]'))
+      button.onclick = () =>
+        apply([{ op: 'forgetPreference', id: button.dataset.forget }])
     $('#openProposals').onclick = () => reviewDrafts()
     $('#pixels').onclick = async () => {
       const out = $('#results'),
@@ -1963,7 +1988,7 @@ $('#close').onclick = () => dlg.close()
 dlg.onclose = () => {
   if (!dlg.open) {
     stopPlay?.()
-    dlg.classList.remove('referenceView', 'player')
+    dlg.classList.remove('referenceView', 'player', 'comparisonView')
     $('#dialogbody').replaceChildren()
   }
 }

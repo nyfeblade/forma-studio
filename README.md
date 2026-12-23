@@ -6,7 +6,7 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 ![Forma's canvas with two editable hiking app frames, a layer list and color tokens](docs/preview.png)
 
-[Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 22 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
+[Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 23 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
 ## Start locally
 
@@ -329,3 +329,24 @@ Read the [contributing guide](CONTRIBUTING.md) and [design system roadmap](ROADM
 The shared layout engine is in `layout.js` and `engine.js`. Editor controls are in `app.js`, `systems.js` and `vector.js`. Draft operations live in `proposals.cjs`. The CLI, loopback HTTP service and stdio adapter are in `studio.cjs`. The [design playbook](coach.md) and [document schema](schema.md) are available to agents through the guide tool. To rebuild the standalone Lab from [its sources](lab/), run `npm ci --ignore-scripts` and `npm run build:lab`.
 
 Original code is available under the [MIT license](LICENSE). Vector geometry uses [Paper.js](Paper-LICENSE). Bundled [Inter](Inter-LICENSE) and [Lucide](Lucide-LICENSE) assets retain their respective licenses. Lab.html includes the unmodified [axe-core 4.14.1](https://github.com/dequelabs/axe-core/tree/v4.14.1) library under MPL 2.0. The two alpine photographs are AI-generated illustrations. The mountain poster was generated procedurally.
+
+## Designing with an agent
+
+Connect through MCP and inspect the target board. The [agent checklist](AGENT-TOOLS.md) and [exact inputs](schema.md) are available through guide. For new work, Forma recommends a short visual study, two private native compositions, a visible refinement and a checked commit. Drafts stay in the current connection. Switching boards discards them. A stale draft cannot overwrite a newer revision. The visual tool enforces its own commit rules. General apply remains available for direct edits. For large edits, add `preflight:true` to apply first. It reports the projected layer cost, remaining capacity and first excess branch without writing.
+
+- **References → Compare screens** places a captured app, responsive frame and active reference together at the same width. Hover to compare baselines, switch viewport or inspect at 100%. Use an authorized screenshot of a private app. A temporary local image stays in the dialog. Save a capture with the Real app role to share it. Public URL capture uses a fresh browser without your session.
+- **Pin a detail** records what to keep or avoid, with project or frame scope. Selecting Superseded and saving pauses the source and its pins. Show superseded restores access to history. Set Active to use it again.
+- **Coach** shows design preferences, comparisons, remaining capacity and saved decisions. A blind vote stays separate from human feedback. With MCP, use `play` action `saveTest` to preserve a decision as an executable flow. Automatic tests run after MCP apply, visual commit, undo or redo. Failures show the saved passing state and the current view at the failing step. A failed replay leaves the edit saved. Use explicit replay for other changes.
+- References, pins, synthetic step inputs and test previews are board data included in backups. They are excluded from design-only exports. Never record secrets. Review the active reference and its scope before adopting a detail.
+
+### Optional visual review
+
+The local reviewer checks rendered pixels, overflow and composition signals. It cannot establish taste, usability or accessibility. The default workflow requires no model service or bundled study imagery. The linked studies are text annotations with source credits. For an anonymous external benchmark, supply an authorized PNG pair such as `checkout-390.png` and `checkout-1440.png` in a local folder named by `FORMA_STUDY_DIR` on the MCP client. Alternatively compare with another frame or a saved screenshot. The [UI UX Pro Max project](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) informed the project defaults and scoped exceptions. Forma does not install or run that package.
+
+To enable independent image review, configure `FORMA_CRITIC_URL` with an OpenAI-compatible chat completions endpoint, `FORMA_CRITIC_MODEL` with a vision model and optionally `FORMA_CRITIC_KEY` in the MCP process environment. Use HTTPS or loopback HTTP. Only enable this for a reviewer authorized to see the work. The client sends the task description and phone and desktop preview pixels, including visible content. Keep credentials out of boards, source control and shared config. No reviewer is contacted by default. A rejection, timeout or malformed result blocks visual commit. Resolve it and refine the draft again. Direct desktop edits and general-purpose MCP tools do not depend on this service.
+
+### Review the task in motion
+
+The [existing review skill](.agents/skills/forma-review/SKILL.md) uses a focused selection adapted from [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/references/quick-reference.md) by Next Level Builder under its [MIT license](ProMax-LICENSE). It runs offline. No second skill, Python environment or third-party installer is required. In an MCP session use review with a frame ID and an optional topic such as form or drawer. The tool suggests observable checks and can group repeated warnings or scan for a first failing width.
+
+Use references with play true for the current interactive state, plus an app screenshot or a named state from a trusted local test adapter. See the [capture contract and examples](schema.md#align-play-and-a-running-implementation). The editor accepts temporary local screenshots and saved app captures. To pin a detail, open an active reference, choose Pin a detail and drag over the relevant region. Mark the aspect and direction. An optional replacement retires the previous reference in the same revision. Check possible conflicts before drawing.

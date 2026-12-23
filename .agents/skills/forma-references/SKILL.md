@@ -5,6 +5,8 @@ description: Capture, analyze, annotate, find and compare website or screenshot 
 
 # Collect evidence in Forma
 
+Shortlist up to three current references for this task. Identify each relevant region and one exact spacing, type, hierarchy or behavior to transfer. Label visual estimates and any guesses about behavior. Separate measured CSS from pixel estimates. Bring forward explicit rejections and exceptions.
+
 On connection, call `inspect` and confirm the intended `boardId`. If a board needs selecting, use `boards` list and open, then inspect again. Pass a frame ID as `frame` for focused guidance. Read workflow tips and choose relevant suggestions. Identical layer IDs can occur in different boards.
 
 For a shared project, check `collaborate` for current work and use `guide` with topic `team` for frame reservations and handoffs.
@@ -32,3 +34,9 @@ Use `apply` with the latest revision and an `editReference` operation to add evi
 To compare a revision, call `references` with `id`, `compareTo` set to the design frame ID, and the corresponding viewport. Identify one design choice to retain, adjust or reject and explain why it helps the user's task.
 
 Attach existing reference IDs to a `proposals` draft and describe the observed hierarchy or interaction in reason. Compare the responsive design at the original reference widths using `snapshot` with width and height. Check that the references, notes and proposal history stay out of distributed artwork and library files.
+
+## Compare at the intended width
+
+Mark implementation captures with `role:"app"`. Use `references {"id":"inspirationID","app":"appID","compareTo":"frameID","width":390}` before spending time on behavior. Repeat at 1440. Use `appFile` for a screenshot in the local inbox, or `draft:"A"` for an uncommitted direction. Compare the first baseline, gutters, type scale, visual order and primary action. Check scale and crop flags. A resized desktop screenshot cannot demonstrate mobile reflow.
+
+Save only human-specified details with `visual {"action":"remember","revision":1,"reference":"inspirationID","aspect":"Interaction","stance":"keep","feedback":"Open the menu in place"}`. Omit frame for the project, or name one frame. Search includes active sources by default. With authorization, mark obsolete references using `apply` and `{"op":"editReference","id":"inspirationID","props":{"status":"superseded"}}`. Use `includeSuperseded:true` for history. Restore with status `active`. Preserve notes and source.

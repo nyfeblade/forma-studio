@@ -1,0 +1,42 @@
+[
+  {
+    "id": "checkout",
+    "title": "Keep the decision beside the total",
+    "source": "Bootstrap Authors · Checkout",
+    "url": "https://getbootstrap.com/docs/5.3/examples/checkout/",
+    "topics": "checkout form shop cart order bag billing shipping commerce payments",
+    "observe": "Prices end on one axis. Fine rules separate items and a single subtotal has more emphasis than the supporting copy. On a phone the summary precedes the longer form.",
+    "adapt": "Choose an order for narrow screens before splitting the wide layout. Keep the units, changing quantity and subtotal visually related.",
+    "avoid": "Avoid generic demo styling, repeated cards and new checkout steps outside the brief."
+  },
+  {
+    "id": "data",
+    "title": "Use density deliberately",
+    "source": "shadcn/ui · Dashboard 01",
+    "url": "https://ui.shadcn.com/view/new-york-v4/dashboard-01",
+    "topics": "data dashboard saas analytics reporting finance charts list settings admin tools",
+    "observe": "Metric labels recede. Large values share a baseline and use a consistent precision. The chart receives the broadest uninterrupted surface. Narrow screens drop persistent navigation.",
+    "adapt": "Reserve one dominant region for the question the reader must answer. Align comparable numbers and use fewer separators at small sizes.",
+    "avoid": "Do not force every statistic into a card. Verify missing, empty and unusually large values."
+  },
+  {
+    "id": "focus",
+    "title": "Reduce a form to its decision",
+    "source": "shadcn/ui · Login 03",
+    "url": "https://ui.shadcn.com/view/new-york-v4/login-03",
+    "topics": "form authentication sign in signup onboarding login password registration account",
+    "observe": "A narrow column keeps every control within one scan. Alternative paths share a subdued outline. The submit action has the only large dark fill.",
+    "adapt": "Make reading order and keyboard order agree. Keep recovery near the point of failure. Give fields persistent labels.",
+    "avoid": "Avoid unnecessary third-party buttons, extra decoration or placeholder text as the only label."
+  },
+  {
+    "id": "publication",
+    "title": "Set a reading rhythm",
+    "source": "Bootstrap Authors · Blog",
+    "url": "https://getbootstrap.com/docs/5.3/examples/blog/",
+    "topics": "editorial reading blog stories news article magazine publishing letter letters essay evidence reader documentation",
+    "observe": "Serif display text, compact navigation and plain body copy have distinct jobs. A consistent left edge links modules of different weights.",
+    "adapt": "Use a clear lead story, a smaller counterpoint and generous outer margins. Check the longest headline on a phone.",
+    "avoid": "Skip decorative placeholders. Do not shrink desktop navigation until it becomes illegible."
+  }
+]

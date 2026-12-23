@@ -11,6 +11,8 @@ for (const sample of [
   if (
     sample.references?.length ||
     sample.comments?.length ||
+    sample.flowTests?.length ||
+    sample.preferences?.length ||
     sample.proposals?.length ||
     sample.nodes.some((n) => n.type === 'html')
   )

@@ -15,6 +15,9 @@ const conditions = {
   h: int,
   frame: str,
   overlay: bool,
+  underlay: str,
+  scrollY: int,
+  scrollX: int,
   error: str,
   focus: str,
   visible: bool,
@@ -65,11 +68,34 @@ const props = {
   ...stepProps,
   action: {
     ...str,
-    enum: ['start', 'state', 'audit', 'run', 'screenshot', 'stop', ...actions],
+    enum: [
+      'saveTest',
+      'tests',
+      'replay',
+      'removeTest',
+      'start',
+      'state',
+      'audit',
+      'run',
+      'screenshot',
+      'stop',
+      ...actions,
+    ],
   },
   frame: { ...str, description: 'Starting frame ID. Required on start.' },
   revision: int,
+  decision: {
+    ...str,
+    description:
+      'Design intent behind the test. saveTest stores a passing flow, synthetic inputs and per-step previews on this board.',
+  },
+  id: { ...str, description: 'Saved test ID for replay or removeTest.' },
+  auto: { ...bool, description: 'Replay after MCP edits. Defaults to true.' },
 
+  reducedMotion: {
+    ...bool,
+    description: 'Emulate reduced motion on start. Defaults to true.',
+  },
   manualTime: {
     ...bool,
     description: 'On start, freeze native timers until advance.',
@@ -92,7 +118,7 @@ const props = {
   },
 }
 const tool = [
-  'Interact with native prototypes in a private browser. Start with frame ID, optionally revision, width, height, manualTime and steps. Use resize with width and height to reflow the same session. Assert width, height, overflow or target x/y/w/h. Inspect state for layer IDs and keyboard order. Use audit to check active artwork with axe-core. Use click, doubleClick, hover or drag with x/y deltas, enter values, scroll, or press keys. Perform one action per call or run steps. Assert or wait with expect. Failures stop the batch and include the observed state. Use synthetic inputs. Play does not edit artwork. After a fix start on the latest revision. See guide topic schema.',
+  'Interact with native prototypes in a private browser. Start with frame ID, optionally revision, width, height, manualTime and steps. Use resize with width and height to reflow the same session. Assert width, height, overflow or target x/y/w/h. Inspect state for layer IDs and keyboard order. Use audit to check active artwork with axe-core. Use click, doubleClick, hover or drag with x/y deltas, enter values, scroll, or press keys. Perform one action per call or run steps. Assert or wait with expect. Failures stop the batch and include the observed state. Use synthetic inputs. Use saveTest with revision, decision, frame, steps and assertions to persist a verified design decision. tests lists saved checks, replay runs one by id, removeTest deletes it. Assert scrollY and underlay to check reading position and overlays. After a fix start on the latest revision. See guide topic schema.',
   props,
   ['action'],
 ]
@@ -286,7 +312,7 @@ async function start(design, a, boardId) {
       offline: true,
       serviceWorkers: 'block',
       acceptDownloads: false,
-      reducedMotion: 'reduce',
+      reducedMotion: a.reducedMotion === false ? 'no-preference' : 'reduce',
     })
     const origin = 'https://play.forma.invalid/'
     const scripts = [
@@ -365,13 +391,18 @@ async function observe(page, s = {}) {
 }
 function mismatch(state, expect) {
   for (const [key, wanted] of Object.entries(expect)) {
-    const actual = ['x', 'y', 'w', 'h'].includes(key)
-      ? (state.target?.layout || state.target?.bounds)?.[key]
-      : key === 'visible'
-        ? !!state.target
-        : ['text', 'value', 'checked', 'inView', 'invalid'].includes(key)
-          ? state.target?.[key]
-          : state[key]
+    const actual =
+      key === 'scrollY' || key === 'scrollX'
+        ? (state.target ? state.target.scroll : state.scroll)?.[
+            key === 'scrollY' ? 'y' : 'x'
+          ]
+        : ['x', 'y', 'w', 'h'].includes(key)
+          ? (state.target?.layout || state.target?.bounds)?.[key]
+          : key === 'visible'
+            ? !!state.target
+            : ['text', 'value', 'checked', 'inView', 'invalid'].includes(key)
+              ? state.target?.[key]
+              : state[key]
     if (
       key === 'text'
         ? typeof actual !== 'string' || !actual.includes(wanted)
@@ -508,7 +539,7 @@ async function perform(page, s) {
     }
   }
 }
-async function playback(a, { read, boardId }) {
+async function playback(a, { read, boardId, onStep }) {
   validate(a, props)
   if (a.action === 'stop') {
     await close()
@@ -523,6 +554,7 @@ async function playback(a, { read, boardId }) {
     width,
     height,
     manualTime,
+    reducedMotion,
     screenshot,
     steps,
     ...rest
@@ -533,6 +565,7 @@ async function playback(a, { read, boardId }) {
       [
         ...(action === 'resize' ? [] : [width, height]),
         manualTime,
+        reducedMotion,
         frame,
       ].every((x) => x == null),
       'Set frame and clock on start. Use resize to change viewport.',
@@ -608,7 +641,20 @@ async function playback(a, { read, boardId }) {
       try {
         check(Date.now() < deadline, 'Flow elapsed time exceeded 30 seconds.')
         await perform(page, s)
-        item.frame = await page.evaluate(() => readPlay().current.frame.id)
+        Object.assign(
+          item,
+          await page.evaluate(() => {
+            const focus = document.activeElement.closest('[data-play-id]')
+            const scroll = regionInfo(scrollContainer())
+            return {
+              frame: readPlay().current.frame.id,
+              focus: focus?.dataset.playId || null,
+              focusInView: focus ? inView(controlFor(focus)) : undefined,
+              scrollY: scroll.y,
+            }
+          }),
+        )
+        if (onStep) await onStep(page, index)
         trace.push(item)
       } catch (e) {
         const reason = e.message.split('\n')[0].replace(/^.*?Error: /, '')
@@ -711,7 +757,7 @@ async function playback(a, { read, boardId }) {
       state,
     }
     const content = [{ type: 'text', text: JSON.stringify(result) }]
-    if (screenshot || action === 'screenshot') {
+    if (screenshot || action === 'screenshot' || (failure && onStep)) {
       const png = await page
         .locator('dialog')
         .screenshot({ animations: 'disabled', timeout: 5000 })
@@ -732,4 +778,95 @@ async function playback(a, { read, boardId }) {
     if (session) idle = setTimeout(close, 300000).unref()
   }
 }
-module.exports = { tool, playback, close }
+// Requests on one stdio connection are serialized. Preserve the agent's
+// interactive browser while tests run in fresh contexts.
+async function isolated(fn) {
+  clearTimeout(idle)
+  const previous = session
+  session = null
+  try {
+    return await fn()
+  } finally {
+    await close()
+    session = previous
+    if (session) idle = setTimeout(close, 300000).unref()
+  }
+}
+module.exports = { tool, playback, close, isolated }
+
+// Capture only the running prototype viewport at 1 CSS px per pixel, without
+// the transport toolbar. Preserve native validation feedback under the artwork.
+async function captureState({
+  revision,
+  boardId,
+  frame,
+  width,
+  height,
+  anchor,
+}) {
+  check(
+    session && session.revision === revision && session.boardId === boardId,
+    'Start Play on this board revision before comparing.',
+  )
+  const { page } = session
+  const info = await page.evaluate((anchor) => {
+    const state = playState()
+    const rect = $('#dialogbody').getBoundingClientRect()
+    const target = anchor ? activeLayer(anchor) : null
+    const y = target
+      ? Math.round(target.getBoundingClientRect().top - rect.top)
+      : null
+    const feedback = $('#playFeedback')
+    return {
+      frame: state.frame,
+      underlay: state.underlay,
+      overlay: state.overlay,
+      width: state.width,
+      height: state.height,
+      renderedWidth: Math.round(rect.width),
+      focus: state.focus,
+      scroll: state.scroll,
+      hasError: !!state.error,
+      anchorY: y,
+      anchorInView: target && inView(target),
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      fonts: document.fonts.status,
+      feedback: !feedback.hidden,
+      zoom: devicePixelRatio,
+    }
+  }, anchor)
+  check(info.frame === frame, 'Use the active Play frame ID as compareTo.')
+  check(
+    info.width === width &&
+      info.height === height &&
+      info.renderedWidth === width,
+    'Resize Play to the same width and height first. Check frame min/max width.',
+  )
+  check(
+    !anchor || info.anchorInView,
+    'Scroll the anchor into view before comparing.',
+  )
+  const png = await page
+    .locator('#dialogbody')
+    .screenshot({ animations: 'disabled', timeout: 5000 })
+  const feedback = info.feedback
+    ? await page
+        .locator('#playFeedback')
+        .screenshot({ animations: 'disabled', timeout: 5000 })
+    : null
+  const latest = await observe(page)
+  check(
+    latest.frame === frame &&
+      latest.focus === info.focus &&
+      !!latest.error === info.hasError,
+    'Play state changed during capture. Use manualTime to freeze timers.',
+  )
+  return {
+    src: 'data:image/png;base64,' + png.toString('base64'),
+    feedback: feedback
+      ? 'data:image/png;base64,' + feedback.toString('base64')
+      : null,
+    info,
+  }
+}
+module.exports.captureState = captureState

@@ -60,3 +60,12 @@ Acceptance for the invitation example includes all of the following.
 ## Open development
 
 Keep the document schema, tests, examples and migration fixtures in the repository. Publish versioned releases with compatibility notes, an upgrade path and a rollback exercise. Use a short public proposal for format or interaction changes. Invite small contributions such as a keyboard regression test, an alternative theme, a localization fixture or a clearer failure message. Each should improve a real task.
+
+## Evidence-led review
+
+The 1.12 milestone adds targeted review guidance to the six existing skills, reference regions and supersession, private composition trials, matched Play comparisons, saved assertions with per-step baseline previews, responsive width scans and layer preflight. The following are evaluation candidates. Existing tools provide partial evidence for some of them.
+
+- **Reference precision** — region-level type and grid estimates, licensed project font matching and fallback detection, hierarchy thumbnails, optical alignment overlays, volatile masks and semantic visual differences. Evaluate isolated density and motion alternatives against curated project crops.
+- **Behavior** — state coverage and exceptions, repeatable content stress fixtures, focus and scroll timelines, interruption simulation, motion scrubbing, journeys traced from real steps, semantic comparisons against the implementation and customer comprehension checks.
+- **Implementation** — bulk project variant comparisons, component-to-code mappings, token drift both ways, reproducible redacted capture manifests, cross-revision diagnostic deltas and deep links from comments into replay evidence.
+- **Evaluation** — compare anonymous revisions on a matched task. Measure task completion and recovery separately from preference. Repeat the same task, references and viewport with and without targeted review. Count only confirmed useful corrections and track time and missed defects. An independent human must verify usability, keyboard and screen-reader behavior.

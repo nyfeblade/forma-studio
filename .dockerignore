@@ -62,3 +62,10 @@
 !play-probe.js
 
 !.agents/skills/forma-*/SKILL.md
+
+!ux-review.cjs
+!visual.cjs
+!visual-critic.cjs
+!decisions.cjs
+!studies/catalog.json
+!app-capture.cjs

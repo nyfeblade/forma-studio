@@ -43,6 +43,8 @@
     'origin',
     'analysis',
     'mobileSrc',
+    'status',
+    'role',
   ])
   function validateReferences(d, ids) {
     if (d.references === undefined) return
@@ -57,8 +59,21 @@
         keys.has(r.id) ||
         ids.has(r.id)
       )
-        throw Error('Invalid or duplicate reference ID')
+        throw Error(
+          ids.has(r?.id)
+            ? 'Layer ID ' +
+                r.id +
+                ' is already used by a reference. Rename the new layer and its links.'
+            : 'Invalid or duplicate reference ID',
+        )
       keys.add(r.id)
+      if (r.role !== undefined && !['app', 'inspiration'].includes(r.role))
+        throw Error('Choose app or inspiration.')
+      if (
+        r.status !== undefined &&
+        !['active', 'superseded'].includes(r.status)
+      )
+        throw Error('Choose active or superseded for reference status.')
       for (const [k, v] of Object.entries(r)) {
         if (k === 'analysis') continue
         if (k === 'frames') {
@@ -238,9 +253,75 @@
         image: !!(src || meta.image),
       }))
   }
+  function preferencesFor(d, frame) {
+    const active = new Set(
+      (d.references || [])
+        .filter((r) => r.status !== 'superseded')
+        .map((r) => r.id),
+    )
+    return (d.preferences || [])
+      .slice()
+      .reverse()
+      .filter(
+        (p) =>
+          (!p.reference || active.has(p.reference)) &&
+          (!frame || !p.frame || p.frame === frame),
+      )
+  }
+  function preferenceConflicts(d, frame) {
+    const newest = preferencesFor(d, frame)
+    const conflicts = []
+    for (const [i, a] of newest.entries()) {
+      if (!a.aspect) continue
+      for (const b of newest.slice(i + 1)) {
+        if (
+          (a.frame && b.frame && a.frame !== b.frame) ||
+          a.aspect.toLowerCase() !== b.aspect?.toLowerCase() ||
+          (a.feedback === b.feedback && a.stance === b.stance)
+        )
+          continue
+        conflicts.push({
+          aspect: a.aspect,
+          newer: a.id,
+          older: b.id,
+          scope: a.frame || b.frame || 'project',
+          check:
+            'Compare the intended details before drawing. A frame exception takes priority within its scope.',
+        })
+        if (conflicts.length === 8) return conflicts
+      }
+    }
+    return conflicts
+  }
+  function validRegion(region, reference) {
+    return !!(
+      region &&
+      reference?.src &&
+      ['desktop', 'mobile'].includes(region.viewport) &&
+      (region.viewport !== 'mobile' || reference.mobileSrc) &&
+      ['x', 'y', 'w', 'h'].every(
+        (k) => Number.isFinite(region[k]) && region[k] >= 0 && region[k] <= 1,
+      ) &&
+      region.w > 0 &&
+      region.h > 0 &&
+      region.x + region.w <= 1.000001 &&
+      region.y + region.h <= 1.000001
+    )
+  }
   function exportDesign(doc) {
-    const { references, comments, proposals, handoffs, workflow, ...design } =
-      doc
+    const {
+      references,
+      preferences,
+      flowTests,
+      budget,
+      supersededReferenceCount,
+      preferenceConflicts: ignoredConflicts,
+      comments,
+      proposals,
+      handoffs,
+      workflow,
+      ...design
+    } = doc
     if (design.libraries)
       design.libraries = Object.fromEntries(
         Object.entries(design.libraries).map(([k, { baseline, ...rest }]) => [
@@ -636,7 +717,7 @@
     }
     return el + ' transform="' + t + '"/>'
   }
-  function validate(d) {
+  function validate(d, metrics) {
     if (d.formatVersion !== undefined && d.formatVersion !== 1)
       throw Error(
         'Unsupported project format. Update Forma to open this file. No changes saved.',
@@ -827,6 +908,86 @@
         !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src)
       )
         throw Error('Invalid shared image ' + id)
+    if (d.flowTests !== undefined) {
+      const seen = new Set()
+      let bytes = 0
+      if (
+        !Array.isArray(d.flowTests) ||
+        d.flowTests.length > 20 ||
+        d.flowTests.filter((t) => t?.auto).length > 3
+      )
+        throw Error('Save up to 20 tests, with up to 3 automatic replays.')
+      for (const t of d.flowTests) {
+        if (
+          !t ||
+          typeof t.id !== 'string' ||
+          !/^test_[a-zA-Z0-9_-]{1,90}$/.test(t.id) ||
+          seen.has(t.id) ||
+          typeof t.decision !== 'string' ||
+          !t.decision.trim() ||
+          t.decision.length > 600 ||
+          typeof t.auto !== 'boolean' ||
+          !Number.isSafeInteger(t.baseline) ||
+          typeof t.frame !== 'string' ||
+          !Array.isArray(t.steps) ||
+          t.steps.length < 1 ||
+          t.steps.length > 30 ||
+          !Array.isArray(t.shots) ||
+          t.shots.length !== t.steps.length ||
+          !Array.isArray(t.images) ||
+          t.images.length > t.steps.length ||
+          t.shots.some(
+            (i) => !Number.isInteger(i) || i < 0 || i >= t.images.length,
+          ) ||
+          t.images.some(
+            (img) =>
+              typeof img !== 'string' ||
+              !/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(img),
+          )
+        )
+          throw Error('Invalid decision test.')
+        bytes += JSON.stringify(t).length
+        seen.add(t.id)
+      }
+      if (bytes > 8000000)
+        throw Error(
+          'Decision previews exceed 8 MB. Shorten the flow or remove an obsolete test.',
+        )
+    }
+    if (d.preferences !== undefined) {
+      const seen = new Set()
+      if (!Array.isArray(d.preferences) || d.preferences.length > 80)
+        throw Error('Keep up to 80 board preferences.')
+      for (const p of d.preferences) {
+        if (
+          !p ||
+          typeof p.id !== 'string' ||
+          !/^[a-zA-Z][\w-]{0,99}$/.test(p.id) ||
+          seen.has(p.id) ||
+          !['keep', 'avoid'].includes(p.stance) ||
+          typeof p.feedback !== 'string' ||
+          !p.feedback.trim() ||
+          p.feedback.length > 1200 ||
+          (p.reference !== undefined &&
+            !(d.references || []).some((r) => r.id === p.reference)) ||
+          (p.region !== undefined &&
+            !validRegion(
+              p.region,
+              d.references?.find((r) => r.id === p.reference),
+            )) ||
+          (p.supersedes !== undefined &&
+            (typeof p.supersedes !== 'string' ||
+              p.supersedes === p.reference)) ||
+          (p.aspect !== undefined &&
+            (typeof p.aspect !== 'string' ||
+              !p.aspect.trim() ||
+              p.aspect.length > 80)) ||
+          (p.frame !== undefined && ids.get(p.frame)?.type !== 'frame')
+        )
+          throw Error('Invalid design preference.')
+        seen.add(p.id)
+      }
+    }
     const done = new Set(),
       path = new Set()
     function visit(n) {
@@ -838,27 +999,144 @@
       done.add(n)
     }
     d.nodes.forEach(visit)
-    done.clear()
-    let count = 0
-    function walk(n, inherited) {
-      if (path.has(n) || ++count > 20000)
-        throw Error('Circular component or more than 20,000 expanded nodes')
+    const budget = layerBudget(d, metrics?.ops, ids)
+    if (metrics) metrics.budget = budget
+    if (!budget.fits) {
+      const b = budget.crossing
+      const detail =
+        (b.component ? ' in component ' + b.component : '') +
+        (b.instance ? ' via instance ' + b.instance : '') +
+        (b.operation ? ' at batch op ' + b.operation : '')
+      const contributor = budget.contributors[0]
+      const err = Error(
+        'Expanded layer limit exceeded. ' +
+          (budget.truncated ? 'At least ' : '') +
+          budget.expanded +
+          ' of ' +
+          budget.limit +
+          ' layers (' +
+          budget.over +
+          ' over' +
+          (budget.truncated ? ' or more' : '') +
+          '). First excess layer ' +
+          b.layer +
+          detail +
+          '. Path ' +
+          b.path.join(' > ') +
+          '.' +
+          (contributor
+            ? ' Largest affected branch in batch: op ' +
+              contributor.operation +
+              ' ' +
+              contributor.id +
+              ' (' +
+              contributor.expanded +
+              ' expanded layers).'
+            : ''),
+      )
+      err.budget = budget
+      throw err
+    }
+    return d
+  }
+  // This is the validator's actual expansion walk, including inactive variants
+  // and inherited swaps. Stop pathological fan-out even during a dry run.
+  function layerBudget(
+    d,
+    ops = [],
+    ids = new Map(d.nodes.map((n) => [n.id, n])),
+  ) {
+    const limit = 20000,
+      cap = 100000,
+      path = new Set(),
+      affected = new Map()
+    ops.forEach((op, i) => {
+      if (
+        op.op === 'add' ||
+        (op.op === 'set' &&
+          ['parent', 'variants', 'swaps', 'ref'].some((k) =>
+            Object.hasOwn(op.props, k),
+          ))
+      ) {
+        const id = op.node?.id || op.id
+        affected.set(id, { id, operation: i + 1, expanded: 0 })
+      }
+    })
+    const components = new Map()
+    let expanded = 0,
+      crossing,
+      truncated = false
+    function walk(n, inherited, owner) {
+      if (path.has(n))
+        throw Error(
+          'Circular component: ' + [...path, n].map((v) => v.id).join(' > '),
+        )
+      if (expanded >= cap) {
+        truncated = true
+        return
+      }
       path.add(n)
+      const entered = expanded
+      owner = owner || affected.get(n.id)
+      if (owner) owner.expanded++
+      if (++expanded === limit + 1) {
+        const branch = [...path]
+        const component = branch.findLast((v) => v.type === 'component')
+        const instance = branch.findLast((v) => v.type === 'instance')
+        crossing = {
+          layer: n.id,
+          component: component?.id,
+          componentName: component?.name,
+          instance: instance?.id,
+          operation: owner?.operation,
+          path: branch.map((v) => v.id),
+        }
+      }
       if (n.type === 'instance') {
         const swaps = n.swaps ? { ...n.swaps, ...inherited } : inherited
         const refs =
           inherited && Object.hasOwn(inherited, n.id)
             ? [inherited[n.id]]
             : [n.ref, ...Object.values(n.variants || {})]
-        for (const ref of new Set(refs)) walk(ids.get(ref), swaps)
+        for (const ref of new Set(refs)) {
+          walk(ids.get(ref), swaps, owner)
+          if (truncated) break
+        }
       }
-      for (const child of children(d, n.id)) walk(child, inherited)
+      for (const child of children(d, n.id)) {
+        if (truncated) break
+        walk(child, inherited, owner)
+      }
+      if (n.type === 'component') {
+        const total = components.get(n.id) || { id: n.id, uses: 0, expanded: 0 }
+        total.uses++
+        total.expanded += expanded - entered
+        components.set(n.id, total)
+      }
       path.delete(n)
     }
-    index(d)
-    for (const n of d.nodes) if (n.type === 'page') walk(n)
-    indices.delete(d)
-    return d
+    const indexed = indices.has(d)
+    if (!indexed) index(d)
+    try {
+      for (const n of d.nodes) if (n.type === 'page' && !truncated) walk(n)
+    } finally {
+      if (!indexed) indices.delete(d)
+    }
+    return {
+      limit,
+      expanded,
+      remaining: Math.max(0, limit - expanded),
+      over: Math.max(0, expanded - limit),
+      fits: expanded <= limit,
+      ...(truncated ? { truncated } : {}),
+      crossing,
+      components: [...components.values()].sort(
+        (a, b) => b.expanded - a.expanded,
+      ),
+      contributors: [...affected.values()]
+        .sort((a, b) => b.expanded - a.expanded)
+        .slice(0, 5),
+    }
   }
   function remapActions(rules, keys) {
     return rules?.map((rule) => {
@@ -986,7 +1264,7 @@
       delete n[k]
     n.type = 'group'
   }
-  function apply(doc, ops) {
+  function apply(doc, ops, metrics) {
     const d = {
       ...doc,
       nodes: doc.nodes.map((n) =>
@@ -1000,6 +1278,7 @@
         : { ...doc.libraries }
     if (doc.handoffs) d.handoffs = { ...doc.handoffs }
     if (doc.comments) d.comments = doc.comments.map((c) => ({ ...c }))
+    if (doc.preferences) d.preferences = [...doc.preferences]
     if (doc.references) d.references = doc.references.map((r) => ({ ...r }))
     for (const o of ops) {
       const n = o.id ? d.nodes.find((n) => n.id === o.id) : null
@@ -1042,14 +1321,37 @@
         ;(d.assets ??= {})[o.id] = o.src
       } else if (o.op === 'tokens') d.tokens = { ...d.tokens, ...o.values }
       else if (o.op === 'brief') d.brief = o.value
-      else if (o.op === 'addReference') {
+      else if (o.op === 'saveFlowTest')
+        d.flowTests = [...(d.flowTests || []), o.test]
+      else if (o.op === 'removeFlowTest') {
+        if (!d.flowTests?.some((t) => t.id === o.id))
+          throw Error('Unknown saved test.')
+        d.flowTests = d.flowTests.filter((t) => t.id !== o.id)
+      } else if (o.op === 'preference') {
+        ;(d.preferences ??= []).push({
+          id: o.id,
+          stance: o.stance,
+          feedback: o.feedback,
+          ...(o.aspect ? { aspect: o.aspect } : {}),
+          ...(o.region ? { region: o.region } : {}),
+          ...(o.supersedes ? { supersedes: o.supersedes } : {}),
+          ...(o.reference ? { reference: o.reference } : {}),
+          ...(o.frame ? { frame: o.frame } : {}),
+        })
+      } else if (o.op === 'forgetPreference') {
+        if (!d.preferences?.some((p) => p.id === o.id))
+          throw Error('Unknown design preference.')
+        d.preferences = d.preferences.filter((p) => p.id !== o.id)
+      } else if (o.op === 'addReference') {
         ;(d.references ??= []).push({ ...o.reference })
       } else if (o.op === 'editReference' || o.op === 'removeReference') {
         const r = d.references?.find((r) => r.id === o.id)
         if (!r) throw Error('Unknown reference ' + o.id)
-        if (o.op === 'removeReference')
+        if (o.op === 'removeReference') {
           d.references = d.references.filter((v) => v !== r)
-        else {
+          if (d.preferences)
+            d.preferences = d.preferences.filter((p) => p.reference !== o.id)
+        } else {
           if (
             !o.props ||
             ['id', 'src', 'mobileSrc', 'analysis', 'origin'].some(
@@ -1106,6 +1408,8 @@
           if (ids.has(ref.frame)) ref.frame = ''
           if (ref.frames) ref.frames = ref.frames.filter((id) => !ids.has(id))
         }
+        if (d.preferences)
+          d.preferences = d.preferences.filter((p) => !ids.has(p.frame))
         if (d.handoffs) for (const id of ids) delete d.handoffs[id]
         if (d.comments) d.comments = d.comments.filter((c) => !ids.has(c.frame))
         d.nodes = d.nodes.filter((c) => !ids.has(c.id))
@@ -1144,7 +1448,7 @@
         node.asset = id
         delete node.src
       }
-    return validate(d)
+    return validate(d, metrics)
   }
   function checkLocks(doc, next, body) {
     const locked = doc.nodes.filter((n) => n.type === 'page' && n.locked)
@@ -1179,6 +1483,8 @@
           children(prepared.d, page.id).map((n) =>
             svg(d, n.id, {}, false, prepared),
           ),
+          (d.flowTests || []).filter((t) => ids.has(t.frame)),
+          (d.preferences || []).filter((p) => ids.has(p.frame)),
           (d.references || []).filter((r) => scopes(r).some((f) => ids.has(f))),
         ])
       }
@@ -1197,6 +1503,8 @@
         ...doc,
         nodes: T.resolve(doc, {}, true, cache).map((n) => ({ ...n })),
         references: undefined,
+        preferences: undefined,
+        flowTests: undefined,
         proposals: undefined,
         comments: undefined,
       }),
@@ -2214,6 +2522,9 @@
     checkLocks,
     scopes,
     exportDesign,
+    layerBudget,
+    preferencesFor,
+    preferenceConflicts,
     imageBox,
     fieldTypes,
     playTargets,

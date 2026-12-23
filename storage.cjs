@@ -196,7 +196,10 @@ function storage(paths = locations(), version = release) {
   }
   function save(current, next, replacing) {
     const bytes = Buffer.from(JSON.stringify(next, null, 2))
-    if (next.references?.length && bytes.length > 29990000)
+    if (
+      (next.references?.length || next.flowTests?.length) &&
+      bytes.length > 29990000
+    )
       throw Error('Document exceeds 30 MB. Use smaller images.')
     return locked(() => {
       const old = ensureCurrent()

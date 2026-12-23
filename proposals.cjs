@@ -207,7 +207,16 @@ function request(doc, a, actor) {
               JSON.stringify(summary(v)).toLowerCase().includes(t),
             ),
         )
-        .map(summary),
+        .map((v) => {
+          const item = summary(v)
+          if (a.action === 'guidance' && item.references)
+            item.references = item.references.filter((id) =>
+              doc.references?.some(
+                (r) => r.id === id && r.status !== 'superseded',
+              ),
+            )
+          return item
+        }),
     }
   }
   if (a.action === 'inspect' && p)
@@ -245,7 +254,9 @@ function request(doc, a, actor) {
       entries.forEach((s) => text(s, k, true))
     }
     for (const id of a.references || [])
-      if (!doc.references?.some((r) => r.id === id))
+      if (
+        !doc.references?.some((r) => r.id === id && r.status !== 'superseded')
+      )
         throw Error('Unknown reference ' + id)
     const draft = E.apply(doc, a.ops)
     E.checkLocks(doc, draft, {})
@@ -254,6 +265,7 @@ function request(doc, a, actor) {
         throw Error('Unknown frame ' + id)
     if (
       !eq(doc.references, draft.references) ||
+      !eq(doc.preferences, draft.preferences) ||
       !eq(doc.comments, draft.comments) ||
       !eq(doc.assets, draft.assets)
     )

@@ -3490,3 +3490,718 @@ test('Review suggests matching artwork by group ID without sharing copy or rewri
   label.playAction = 'back'
   assert.equal(guidance.reuseCandidates(board), undefined)
 })
+
+test('expanded-layer preflight distinguishes overflow from recursion and never saves', async (t) => {
+  const { client, env } = await temporaryWorkspace(t)
+  const rect = (id, parent, type = 'rect', props = {}) => ({
+    id,
+    name: id,
+    parent,
+    type,
+    x: 0,
+    y: 0,
+    w: 20,
+    h: 20,
+    ...props,
+  })
+  const instance = (i) =>
+    rect('row' + i, 'list', 'instance', { ref: 'rowMaster' })
+  const doc = {
+    revision: 1,
+    name: 'Limit',
+    tokens: {},
+    nodes: [
+      { id: 'main', name: 'Main', type: 'page' },
+      rect('rowMaster', 'main', 'component'),
+      ...Array.from({ length: 50 }, (_, i) => rect('rule' + i, 'rowMaster')),
+      rect('list', 'main', 'frame'),
+      ...Array.from({ length: 42 }, (_, i) => rect('fixed' + i, 'list')),
+      ...Array.from({ length: 361 }, (_, i) => instance(i)),
+    ],
+  }
+  const bytes = JSON.stringify(doc)
+  fs.writeFileSync(env.FORMA_PROJECT, bytes)
+  const c = client()
+  await c.init()
+  const inspect = await c.tool('inspect')
+  assert.equal(inspect.budget.expanded, 18867)
+  const ops = Array.from({ length: 22 }, (_, i) => ({
+    op: 'add',
+    node: instance(361 + i),
+  }))
+  const { budget } = await c.tool('apply', {
+    revision: 1,
+    ops,
+    preflight: true,
+  })
+  assert.deepEqual(
+    [
+      budget.before,
+      budget.remainingBefore,
+      budget.delta,
+      budget.expanded,
+      budget.over,
+      budget.remaining,
+    ],
+    [18867, 1133, 1144, 20011, 11, 0],
+  )
+  assert.equal(budget.crossing.component, 'rowMaster')
+  assert.equal(budget.crossing.instance, 'row382')
+  assert.equal(budget.contributors[0].expanded, 52)
+  const rejected = await c.request('tools/call', {
+    name: 'apply',
+    arguments: { revision: 1, ops },
+  })
+  assert.equal(rejected.isError, true)
+  assert.equal(rejected.structuredContent.budget.over, 11)
+  assert.doesNotMatch(rejected.content[0].text, /circular/i)
+  await assert.rejects(
+    c.tool('apply', {
+      revision: 1,
+      preflight: true,
+      ops: [{ op: 'add', node: { ...instance(500), parent: 'rowMaster' } }],
+    }),
+    /Circular component.*rowMaster.*row500.*rowMaster/,
+  )
+  const valid = ops.slice(0, 21)
+  const preview = await c.tool('apply', {
+    revision: 1,
+    ops: valid,
+    preflight: true,
+  })
+  assert.equal(preview.budget.remaining, 41)
+  assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
+  const saved = await c.tool('apply', { revision: 1, ops: valid })
+  assert.equal(saved.budget.remaining, 41)
+  await assert.rejects(
+    c.tool('apply', { revision: 1, preflight: true, ops: [] }),
+    /conflict/,
+  )
+  assert.deepEqual(
+    (await c.tool('inspect')).nodes.slice(0, doc.nodes.length),
+    doc.nodes,
+  )
+  await c.close()
+})
+const renderChecks = {
+  skip: process.env.FORMA_RENDER_TESTS !== '1',
+  timeout: 80000,
+}
+test(
+  'saved design decision checks a scrollable letter, evidence overlay, and Back across revisions',
+  renderChecks,
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const doc = playFixture()
+    Object.assign(
+      doc.nodes.find((n) => n.id === 'Next'),
+      { playAction: 'overlay', link: 'Done' },
+    )
+    fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(doc))
+    const c = client()
+    await c.init()
+    const steps = [
+      { action: 'scroll', target: 'List', y: 280 },
+      { action: 'assert', target: 'List', expect: { scrollY: 280 } },
+      { action: 'click', target: 'Next' },
+      {
+        action: 'assert',
+        expect: { frame: 'Done', underlay: 'Profile', overlay: true },
+      },
+      { action: 'back' },
+      {
+        action: 'assert',
+        target: 'List',
+        expect: { scrollY: 280, frame: 'Profile', overlay: false },
+      },
+      { action: 'assert', target: 'Next', expect: { inView: true } },
+    ]
+    const args = {
+      action: 'saveTest',
+      revision: 1,
+      decision:
+        'Keep the letter under evidence and return to the same sentence.',
+      frame: 'Profile',
+      steps,
+    }
+    await assert.rejects(
+      c.tool('play', {
+        ...args,
+        steps: [{ action: 'assert', expect: { frame: 'Done' } }],
+      }),
+      /saved.*false/,
+    )
+    const { test } = await c.tool('play', args)
+    assert.equal(test.auto, true)
+    const board = await c.tool('inspect')
+    assert.equal(board.flowTests[0].stepCount, steps.length)
+    assert.equal(board.flowTests[0].images, undefined)
+    assert.equal(
+      E.exportDesign(await c.tool('inspect', { full: true })).flowTests,
+      undefined,
+    )
+    await c.close()
+    const b = client()
+    await b.init()
+    assert.equal(
+      (await b.tool('play', { action: 'tests' })).tests[0].id,
+      test.id,
+    )
+    assert.equal(
+      (await b.tool('play', { action: 'replay', id: test.id })).allPassed,
+      true,
+    )
+    const broken = await b.request('tools/call', {
+      name: 'apply',
+      arguments: {
+        revision: 2,
+        ops: [{ op: 'set', id: 'Next', props: { link: 'Wait' } }],
+      },
+    })
+    const result = JSON.parse(broken.content[0].text)
+    assert.equal(result.saved, true)
+    assert.equal(result.allPassed, false)
+    assert.equal(result.tests[0].failure.step, 4)
+    assert.equal(broken.content.filter((x) => x.type === 'image').length, 2)
+    assert.notEqual(broken.content[2].data, broken.content[3].data)
+    const repair = await b.tool('undo', { revision: 3 })
+    assert.equal(repair.allPassed, true)
+    await b.tool('play', { action: 'removeTest', id: test.id, revision: 4 })
+    assert.equal((await b.tool('play', { action: 'tests' })).tests.length, 0)
+    await b.close()
+  },
+)
+test('reference pins survive reopen, retire with the source, and stay out of exports', async (t) => {
+  const { client, env } = await temporaryWorkspace(t)
+  const doc = playFixture()
+  doc.references = [
+    {
+      id: 'old',
+      name: 'Night sky',
+      notes: 'Original source',
+      source: 'Brand brief',
+      frame: 'Profile',
+    },
+  ]
+  fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(doc))
+  const c = client()
+  await c.init()
+  const pin = await c.tool('visual', {
+    action: 'remember',
+    revision: 1,
+    reference: 'old',
+    aspect: 'Type scale',
+    feedback: 'Only carry the hierarchy',
+    stance: 'keep',
+  })
+  await c.close()
+  const b = client()
+  await b.init()
+  assert.equal(
+    (await b.tool('visual', { action: 'start', frame: 'Done' })).preferences[0]
+      .reference,
+    'old',
+  )
+  assert.equal(
+    (await b.tool('references', { id: 'old' })).reference.pins[0].aspect,
+    'Type scale',
+  )
+  const saved = await b.tool('apply', {
+    revision: 2,
+    ops: [{ op: 'editReference', id: 'old', props: { status: 'superseded' } }],
+  })
+  const d = await b.tool('inspect', { frame: 'Profile' })
+  assert.doesNotMatch(
+    JSON.stringify([saved.workflow, d.workflow, d.preferences, d.references]),
+    /Night sky|"old"|Only carry/,
+  )
+  assert.equal((await b.tool('references')).references.length, 0)
+  assert.equal(
+    (await b.tool('references', { includeSuperseded: true })).references[0]
+      .source,
+    'Brand brief',
+  )
+  assert.equal(
+    (await b.tool('visual', { action: 'start' })).preferences.length,
+    0,
+  )
+  assert.equal((await b.tool('review')).referenceCount, 0)
+  assert.doesNotMatch(
+    JSON.stringify(E.exportDesign(await b.tool('inspect', { full: true }))),
+    /Night sky|Only carry/,
+  )
+  await b.tool('undo', { revision: 3 })
+  assert.equal(
+    (await b.tool('visual', { action: 'start' })).preferences.length,
+    1,
+  )
+  await b.tool('visual', {
+    action: 'forget',
+    revision: 4,
+    id: pin.preferences[0].id,
+  })
+  assert.equal((await b.tool('inspect')).preferences.length, 0)
+  await b.close()
+})
+test(
+  'private art direction, real app comparison, blind review, and revision safety',
+  renderChecks,
+  async (t) => {
+    const { client, env, dir } = await temporaryWorkspace(t)
+    const { PNG } = require('pngjs')
+    const swatch = (r, g, b) => {
+      const p = new PNG({ width: 390, height: 844 })
+      for (let i = 0; i < p.data.length; i += 4) p.data.set([r, g, b, 255], i)
+      return 'data:image/png;base64,' + PNG.sync.write(p).toString('base64')
+    }
+    const doc = {
+      revision: 1,
+      name: 'Study',
+      tokens: {},
+      nodes: [
+        { id: 'main', type: 'page', name: 'Page' },
+        {
+          type: 'frame',
+          id: 'screen',
+          name: 'Screen',
+          parent: 'main',
+          x: 0,
+          y: 0,
+          w: 390,
+          h: 844,
+          fill: '#ffffff',
+        },
+        {
+          type: 'rect',
+          id: 'panel',
+          name: 'Panel',
+          parent: 'screen',
+          x: 10,
+          y: 10,
+          w: 250,
+          h: 280,
+          fill: '#3264ff',
+        },
+      ],
+      references: [
+        { id: 'app', role: 'app', name: 'App', src: swatch(100, 100, 100) },
+        { id: 'goal', name: 'Goal', src: swatch(192, 0, 40) },
+      ],
+    }
+    const bytes = JSON.stringify(doc)
+    fs.writeFileSync(env.FORMA_PROJECT, bytes)
+    env.FORMA_REFERENCE_DIR = dir
+    fs.writeFileSync(
+      path.join(dir, 'app.png'),
+      Buffer.from(doc.references[0].src.split(',')[1], 'base64'),
+    )
+    delete env.FORMA_CRITIC_URL
+    const c = client()
+    await c.init()
+    const info = await c.tool('inspect', { frame: 'screen' })
+    assert.deepEqual(
+      info.workflow.suggestions
+        .filter((x) => x.arguments.app)
+        .map((x) => x.arguments.width),
+      [390, 1440],
+    )
+    const visual = (args) => c.tool('visual', args)
+    const start = await visual({ action: 'start', frame: 'screen' })
+    assert.ok(start.system.type.display.letterSpacing < 0)
+    const direction = {
+      name: 'Top',
+      composition: 'Upper left',
+      typography: 'Quiet',
+      imagery: 'Solid',
+      ops: [],
+    }
+    const plan = {
+      action: 'directions',
+      goal: 'Test',
+      frame: 'screen',
+      revision: 1,
+      directions: [direction, direction],
+    }
+    await assert.rejects(visual(plan), /too similar/)
+    const set = (props) => ({ op: 'set', id: 'panel', props })
+    plan.directions[1] = {
+      ...direction,
+      name: 'Bottom',
+      ops: [set({ y: 438 })],
+    }
+    const result = await visual(plan)
+    assert.equal(result.candidates.length, 2)
+    const decision = { revision: 1, id: 'B', reason: 'Better balance' }
+    await assert.rejects(visual({ action: 'commit', ...decision }), /Refine/)
+    await assert.rejects(
+      visual({ action: 'refine', ...decision, ops: [set({ y: 438 })] }),
+      /material/,
+    )
+    const compare = async (args) =>
+      c.request('tools/call', {
+        name: 'references',
+        arguments: { id: 'goal', compareTo: 'screen', width: 390, ...args },
+      })
+    const image = await compare({ app: 'app', draft: 'B' })
+    const png = PNG.sync.read(Buffer.from(image.content[1].data, 'base64'))
+    assert.deepEqual([png.width, png.height], [1194, 880])
+    const pixel = (x, y) => [
+      ...png.data.slice((png.width * y + x) * 4, (png.width * y + x) * 4 + 3),
+    ]
+    assert.deepEqual(pixel(60, 88), [100, 100, 100])
+    assert.deepEqual(pixel(462, 88), [255, 255, 255])
+    assert.deepEqual(pixel(462, 568), [50, 100, 255])
+    assert.deepEqual(pixel(864, 88), [192, 0, 40])
+    assert.equal((await compare({ appFile: 'app.png' })).content.length, 2)
+    assert.ok((await compare({ appFile: '../app.png' })).isError)
+    const blind = await visual({
+      action: 'blind',
+      frame: 'screen',
+      reference: 'goal',
+    })
+    assert.equal(blind.design, undefined)
+    const answer = await visual({
+      action: 'reveal',
+      id: blind.id,
+      choice: 'tie',
+      reason: 'Comparable',
+    })
+    assert.equal(answer.won, null)
+    const updated = await visual({
+      action: 'refine',
+      ...decision,
+      ops: [set({ w: 320 })],
+    })
+    assert.equal(updated.candidates[0].verdict, 'revise')
+    assert.match(JSON.stringify(updated.candidates[0].views), /320 × 640/)
+    const repair = await visual({
+      action: 'refine',
+      ...decision,
+      ops: [set({ w: 290, y: 316 })],
+    })
+    assert.equal(repair.candidates[0].verdict, 'pass')
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
+    const b = client()
+    await b.init()
+    await assert.rejects(
+      b.tool('visual', { action: 'commit', ...decision }),
+      /directions/,
+    )
+    await b.tool('apply', { revision: 1, ops: [set({ x: 15 })] })
+    await assert.rejects(
+      visual({ action: 'commit', ...decision }),
+      /current revision/,
+    )
+    await visual({ ...plan, revision: 2 })
+    await visual({
+      action: 'refine',
+      ...decision,
+      revision: 2,
+      ops: [set({ w: 290, y: 316 })],
+    })
+    assert.equal(
+      (await visual({ action: 'commit', ...decision, revision: 2 })).revision,
+      3,
+    )
+    assert.equal((await b.tool('inspect')).nodes[2].w, 290)
+    await b.close()
+    await c.close()
+  },
+)
+test('configured rejection or outage blocks visual commit and identical drafts cannot advance', async () => {
+  const { createVisual } = require('../visual.cjs')
+  const { PNG } = require('pngjs')
+  const doc = playFixture()
+  doc.nodes.find((n) => n.id === 'First').w = 240
+  const changes = []
+  let verdict = 'revise'
+  const editor = createVisual({
+    api: async (path, body) => {
+      if (body) {
+        changes.push(body)
+        return { ...E.apply(doc, body.ops), revision: 2 }
+      }
+      return doc
+    },
+    render: async (d) => {
+      const png = new PNG({ width: 40, height: 40 })
+      const pos = d.nodes.find((n) => n.id === 'Name').x
+      for (let i = 0; i < 1600; i++)
+        png.data.set([i % 40 >= pos ? 255 : 0, 255, 255, 255], i * 4)
+      return PNG.sync.write(png)
+    },
+    review: async (items) => {
+      if (verdict === 'error') throw Error('private service details')
+      return items.map(() => ({ verdict, findings: ['Check alignment.'] }))
+    },
+  })
+  const move = (x) => ({ op: 'set', id: 'Name', props: { x } })
+  const item = {
+    name: 'Narrow',
+    composition: 'Axis',
+    typography: 'Editorial',
+    imagery: 'None',
+    ops: [],
+  }
+  const paired = {
+    action: 'directions',
+    frame: 'Profile',
+    revision: 1,
+    goal: 'Edit profile',
+    directions: [item, { ...item, ops: [move(26)] }],
+  }
+  await editor.run(paired)
+  const commit = {
+    action: 'commit',
+    id: 'A',
+    revision: 1,
+    reason: 'Stronger group',
+  }
+  const refine = (x) =>
+    editor.run({ ...commit, action: 'refine', ops: [move(x)] })
+  await refine(18)
+  await assert.rejects(editor.run(commit), /blockers/)
+  verdict = 'error'
+  const offline = await refine(21)
+  assert.match(offline.content[0].text, /unavailable/)
+  assert.doesNotMatch(offline.content[0].text, /private service details/)
+  await assert.rejects(editor.run(commit), /blockers/)
+  assert.equal(changes.length, 0)
+  verdict = 'pass'
+  await refine(24)
+  await editor.run(commit)
+  assert.equal(changes.length, 1)
+  assert.equal(changes[0].exactRevision, true)
+  assert.equal(changes[0].ops.length, 3)
+})
+
+test('targeted UX checks find the first single-letter wrap, group causes and avoid category styling by default', async (t) => {
+  const { env, client } = await temporaryWorkspace(t)
+  const doc = playFixture()
+  doc.nodes.push(
+    {
+      id: 'article',
+      parent: 'main',
+      type: 'frame',
+      x: 0,
+      y: 0,
+      w: 900,
+      h: 900,
+      fill: '#ffffff',
+    },
+    {
+      id: 'header',
+      parent: 'article',
+      type: 'text',
+      x: 0,
+      y: 0,
+      w: 280,
+      h: 400,
+      text: 'Department',
+      heightMode: 'hug',
+      size: 20,
+      breakpoints: [{ maxWidth: 719, set: { w: 15 } }],
+    },
+  )
+  fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(doc))
+  const c = client()
+  await c.init()
+  const guidance = await c.tool('guide', { topic: 'review' })
+  assert.match(guidance, /UI UX Pro Max/)
+  const review = await c.tool('review', {
+    frame: 'article',
+    topic: 'drawer',
+    scan: true,
+    from: 730,
+    to: 700,
+    grouped: true,
+  })
+  assert.equal(review.scan.firstWidth, 719)
+  assert.equal(review.scan.problems[0].reason, 'extreme wrapping')
+  assert.ok(review.ux.checks.every((x) => x.topic === 'drawer'))
+  assert.equal(
+    (await c.tool('visual', { action: 'start', frame: 'article' })).system
+      .palette.suggestedRoles,
+    undefined,
+  )
+  const opt = await c.tool('visual', {
+    action: 'start',
+    frame: 'article',
+    categorySuggestions: true,
+  })
+  assert.ok(opt.system.palette.suggestedRoles)
+  const groups = require('../ux-review.cjs').groups(
+    Array.from({ length: 140 }, (_, i) => ({
+      id: 'item' + i,
+      title: 'Check text against artwork',
+      level: 'review',
+      fix: 'Inspect',
+    })),
+  )
+  assert.equal(groups[0].count, 140)
+  assert.equal(groups[0].samples.length, 3)
+  await c.close()
+})
+test(
+  'reference region, supersession, keyboard validation, live implementation and Play at matching widths',
+  renderChecks,
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+    })
+    t.after(() => browser.close())
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    })
+    await page.setContent(`<style>body{font:16px Arial;margin:28px}input,button{font:inherit;display:block;margin:8px 0 18px;padding:10px}#error{color:#a00}</style>
+ <h1>Checkout</h1><form novalidate><label>Name<input id="name"></label><label>Email<input type=email id="email" required></label><button>Continue</button><div role=alert id="error"></div></form>
+ <script>document.querySelector('form').onsubmit=e=>{e.preventDefault();const email=document.getElementById('email'); document.getElementById('error').textContent=email.validity.valid?'Complete':'Enter a valid email';if(!email.validity.valid)email.focus()}</script>`)
+    const src =
+      'data:image/png;base64,' + (await page.screenshot()).toString('base64')
+    const doc = structuredClone(require('../signup.json'))
+    doc.references = [
+      { id: 'firstDirection', name: 'Old', src },
+      { id: 'newDirection', name: 'Form', src },
+    ]
+    fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(doc))
+    const requests = []
+    const server = require('node:http')
+      .createServer(async (req, res) => {
+        try {
+          let body = ''
+          for await (const part of req) body += part
+          const info = JSON.parse(body)
+          requests.push(info)
+          await page.setViewportSize({ width: info.width, height: info.height })
+          await page.fill('#name', 'Ada')
+          await page.fill('#email', '')
+          await page.press('#email', 'Enter')
+          assert.equal(await page.textContent('#error'), 'Enter a valid email')
+          assert.equal(
+            await page.evaluate(() => document.activeElement.id),
+            'email',
+          )
+          assert.equal(await page.inputValue('#name'), 'Ada')
+          res.writeHead(200, {
+            'Content-Type': 'image/png',
+            'X-Forma-State': 'invalidEmail',
+            'X-Forma-Anchor-Y': String(
+              (await page.locator('#email').boundingBox()).y,
+            ),
+          })
+          res.end(await page.screenshot())
+        } catch (e) {
+          res.writeHead(500)
+          res.end()
+        }
+      })
+      .listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => server.close())
+    env.FORMA_APP_CAPTURE_URL =
+      'http://127.0.0.1:' + server.address().port + '/capture'
+    const c = client()
+    await c.init()
+    const decision = {
+      action: 'remember',
+      reference: 'newDirection',
+      aspect: 'Type scale',
+      feedback: 'Keep the header rhythm',
+      stance: 'keep',
+      revision: 1,
+      supersedes: 'firstDirection',
+      region: { x: 0, y: 0, w: 1, h: 0.25, viewport: 'desktop' },
+    }
+    const pin = (await c.tool('visual', decision)).preferences[0]
+    const crop = await c.request('tools/call', {
+      name: 'references',
+      arguments: { id: 'newDirection', pin: pin.id },
+    })
+    assert.equal(JSON.parse(crop.content[0].text).bounds.h, 211)
+    assert.equal(crop.content[1].type, 'image')
+    assert.equal((await c.tool('references')).references.length, 1)
+    await c.tool('visual', {
+      action: 'remember',
+      revision: 2,
+      reference: 'newDirection',
+      aspect: 'Type scale',
+      stance: 'avoid',
+      feedback: 'Avoid the header scale on this view.',
+      frame: 'signup',
+    })
+    assert.equal(
+      (await c.tool('visual', { action: 'start', frame: 'signup' }))
+        .possibleConflicts.length,
+      1,
+    )
+    assert.equal(
+      (await c.tool('visual', { action: 'start', frame: 'personal' }))
+        .possibleConflicts.length,
+      0,
+    )
+    const play = (a) => c.tool('play', a)
+    const review = await c.tool('review', { frame: 'signup', topic: 'form' })
+    assert.ok(review.ux.checks.some((r) => r.id === 'error-recovery'))
+    for (const width of [390, 1440]) {
+      const height = width === 390 ? 844 : 900
+      const start = await play({
+        action: 'start',
+        frame: 'signup',
+        width,
+        height,
+        steps: [
+          { action: 'fill', target: 'firstName', value: 'Ada' },
+          { action: 'press', target: 'email', key: 'Enter' },
+          {
+            action: 'assert',
+            target: 'email',
+            expect: { focus: 'email', inView: true, invalid: true },
+          },
+          { action: 'assert', target: 'firstName', expect: { value: 'Ada' } },
+        ],
+      })
+      assert.equal(start.trace[1].focus, 'email')
+      const compare = {
+        id: 'newDirection',
+        compareTo: 'signup',
+        appState: 'invalidEmail',
+        play: true,
+        anchor: 'email',
+        referenceY: 200,
+        width,
+        height,
+      }
+      const result = await c.request('tools/call', {
+        name: 'references',
+        arguments: compare,
+      })
+      assert.ok(!result.isError, result.content[0].text)
+      const evidence = JSON.parse(result.content[0].text)
+      assert.equal(evidence.play.hasError, true)
+      assert.equal(evidence.play.width, width)
+      assert.equal(evidence.columns[1].scale, 1)
+      assert.equal(evidence.columns[0].scale, 1)
+      assert.equal(result.content.length, 3)
+      await assert.rejects(
+        c.tool('references', { ...compare, width: width - 1 }),
+        /Resize Play/,
+      )
+      await play({
+        action: 'run',
+        steps: [
+          { action: 'fill', target: 'email', value: 'ada@example.com' },
+          { action: 'select', target: 'plan', value: 'Personal' },
+          { action: 'press', target: 'email', key: 'Enter' },
+          { action: 'assert', expect: { frame: 'personal' } },
+        ],
+      })
+      await page.fill('#email', 'ada@example.com')
+      await page.press('#email', 'Enter')
+      assert.equal(await page.textContent('#error'), 'Complete')
+    }
+    assert.equal(requests.length, 2)
+    assert.doesNotMatch(JSON.stringify(requests), /Ada|signup|newDirection/)
+    await c.close()
+  },
+)

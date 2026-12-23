@@ -5,6 +5,26 @@ description: Critique or QA a Forma Studio design against its brief, linked fram
 
 # Review a Forma design
 
+Start with the customer, action and expected result in one sentence. Name the most likely mistake and how the customer should recover. Write an observable acceptance test before judging the design. Preserve the latest human direction, applicable pins and approved components. Prefer a frame-specific exception to a general preference. Surface conflicting directions before editing. Keep typography-led, restrained or monochrome work that way when the brief calls for it.
+
+## Targeted UX review
+
+Use the [UI UX Pro Max web quick reference](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/references/quick-reference.md) as a source of specific usability questions. This skill includes an offline selection adapted from Next Level Builder under the [MIT license](../../../ProMax-LICENSE). Use `review {"frame":"FRAME_ID","grouped":true}` for a short selection. Focus it with `topic` if needed. Do not install a dependency, send board data to a search service, apply an industry palette or generate a replacement design system. Product-category direction requires explicit opt-in.
+
+Pick the two or three checks most likely to change the outcome. Exercise the same state in Play and the authorized implementation. Report evidence from each independently. Never infer keyboard behavior or interaction state from a still screenshot.
+
+| Change | What to try | Evidence to keep |
+| --- | --- | --- |
+| Form or checkout | Enter one valid synthetic value. Omit a required field and activate submit by keyboard. Correct it, retry, then try rapid activation. | Focus reaches the summary or offending field, remains visible and has an associated actionable error. Other values survive. The message clears and completion occurs once. Verify status announcements with a human. |
+| Drawer or menu | Open from a scrolled passage. Tab forward and backward. Resize while open. Escape or go Back. | Check the underlying screen, focus containment, obscured targets, readable column width, and return to the same sentence, focus and scroll offset. |
+| Navigation | Complete with keyboard alone. Interrupt the task, return, and try another branch. | Confirm a visible current step, escape route, retained choices and accurate outcome. Distinguish submitted, pending verification and confirmed. |
+| Motion | Use Play start with reducedMotion false and true. Interrupt a transition. | The same state, focus and feedback remain reachable. Verify timing in the implementation. Manual time controls prototype timers, not browser animation frames. |
+| Layout | Run the width scan below, try a long name, URL, translation, zoom and a narrow screen with a panel open. | Check words breaking into individual letters, clipped text, keyboard targets, tap areas and controls covered by sticky content. Verify in the real browser. |
+| Data | Filter to empty, retry a failed load and restore results. | Verify counts, status announcements, a clear next action and stable focus. |
+
+Use `review {"frame":"FRAME_ID","scan":true,"from":1440,"to":320,"height":844,"grouped":true}`. Check `scan.firstWidth`, then run Play at that width and the preceding pixel. Continue from `scan.resume` when present. Repeat at 320 × 640 and 390 × 844. Check the active error state at matching sizes with `references` and `play:true`. Compare the still frame separately. Group repeated warnings by cause, inspect representative layers and distinguish confirmed defects, unverified estimates and aesthetic preferences. For an authorized repair, repeat the identical test and record the result. Count a suggestion as useful only after observing improvement. Leave human keyboard, screen-reader and task-comprehension checks explicit.
+
+
 On connection, call `inspect` and confirm the intended `boardId`. If a board needs selecting, use `boards` list and open, then inspect again. Pass a frame ID as `frame` for focused guidance. Read workflow tips and choose relevant suggestions. Identical layer IDs can occur in different boards.
 
 Use the `play` tool for native interactions. Read `guide` topic `play` for assertions, timed steps and retesting fixes on a fresh revision.
@@ -27,3 +47,7 @@ Use `layout` for the narrowest width, a tablet, desktop and one pixel on each si
 ## Check implementation details
 
 Use handoff action inspect with a layer ID and viewport width. Compare gaps with compareTo, confirm the effective mode, review any implementation mapping and compare to a checkpoint. Treat CSS as a starting point. Recheck wrapping, paint effects and focus in the implementation. Report unresolved issues in the original comment thread. Mark ready only when authorized and the acceptance criteria have been verified.
+
+## Compare the work
+
+Before interactions, use the real app capture, current frame and selected reference at the same viewport. Compare spacing and type at actual size. Use `visual` action `critique` at the end. Identify which observations are offline signals and which come from a configured reviewer. A pass leaves aesthetic judgment to the person using the design. Use `blind` with a matching UI screenshot and `reveal` with choice and reason. Never turn a model vote into a human preference. Replay the relevant saved decisions using `play` actions `tests` and `replay`. If automatic checks report a regression, the edit has already saved. Compare the matching before and after views and repair with the current revision.

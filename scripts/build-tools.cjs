@@ -34,6 +34,7 @@ const examples = {
     url: 'https://example.com/',
   },
   library: { action: 'list' },
+  visual: { action: 'start', frame: 'journal' },
   apply: {
     revision: 1,
     ops: [{ op: 'set', id: 'title', props: { text: 'Into the Alps' } }],

@@ -54,6 +54,8 @@
     'hidden',
     'size',
     'lineHeight',
+    'letterSpacing',
+    'weight',
   ])
   allowed.delete('breakpoints')
   function validate(n) {
@@ -103,6 +105,11 @@
         )
           fail('breakpoint range')
         for (const [key, v] of Object.entries(rule.set)) {
+          if (
+            (key === 'letterSpacing' && !Number.isFinite(v)) ||
+            (key === 'weight' && (!Number.isFinite(v) || v < 1 || v > 1000))
+          )
+            fail(key)
           if (!allowed.has(key)) fail('breakpoint field ' + key)
           if (['hidden', 'stretch'].includes(key) && typeof v !== 'boolean')
             fail(key)

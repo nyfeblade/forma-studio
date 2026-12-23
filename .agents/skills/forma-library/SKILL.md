@@ -5,6 +5,8 @@ description: Use, create and share reusable Forma component libraries, typed des
 
 # Reuse a design system in Forma
 
+Before drawing a new component, search the installed masters and variants by purpose, state and size. Preview the closest match with real content. Explain why it fits or identify the specific missing state or constraint. Preserve approved component styling.
+
 On connection, call `inspect` and confirm the intended `boardId`. If a board needs selecting, use `boards` list and open, then inspect again. Pass a frame ID as `frame` for focused guidance. Read workflow tips and choose relevant suggestions. Identical layer IDs can occur in different boards.
 
 Start with `inspect`, `collaborate` and `library` with `{"action":"list"}`. Check which sets are installed and whether another contributor owns the tokens. Use `comments` for the target frame. Checkpoint before a broad theme or library change.

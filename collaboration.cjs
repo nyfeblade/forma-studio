@@ -143,6 +143,10 @@ function createTeam(now = Date.now) {
           'comment',
           'resolveComment',
           'reply',
+          'preference',
+          'forgetPreference',
+          'saveFlowTest',
+          'removeFlowTest',
         ].includes(o.op)
       ) {
         strict = true
