@@ -1,6 +1,10 @@
 # From design canvas to open design system
 
-This is a proposal. The [README](README.md) describes the tools available today.
+## Available in 1.3
+
+Forma ships editable token libraries, a versioned local catalog, five Essentials components, light and dark themes, CSS export and a working invitation example. Two projects can install independent copies. Start with the [library guide](.agents/skills/forma-library/SKILL.md) and [supported token types](schema.md#tokens-and-components). The browser tests exercise keyboard confirmation, error recovery and retry at phone and desktop widths.
+
+The following milestones describe the broader goals. Open work includes wider token interchange, component state coverage, localization, screen reader verification, visual comparison and team review.
 
 ## Start with a task someone can finish
 
@@ -8,7 +12,7 @@ Make the first reference implementation a **team invitation flow**. Someone ente
 
 The task puts important design decisions in view. Which information survives on a phone? How does keyboard focus return to an invalid row? Can the user see who received an invitation? What happens to already-entered information when the service fails?
 
-## Build in this order
+## Milestones
 
 1. **Portable design tokens.** Define a versioned JSON format compatible with the Design Tokens Community Group format. Preserve aliases from primitives to semantic roles and component values. Support color, typography, spacing, radius, focus rings and motion. Start with CSS custom properties and a framework-independent example. Test importing, editing and re-exporting both light and dark themes. An unresolved alias should point to the offending token.
 2. **Components with behavior.** Start with Button, Text field, Select, Dialog and Status message. Each entry needs an editable canvas component, working HTML, keyboard behavior, supported states, content guidance and examples of misuse. Give agents a way to discover when to use each component and which alternatives exist. A component is ready when its examples work with long labels, narrow layouts, zoom, keyboard navigation, reduced motion and assistive technology.

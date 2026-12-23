@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Invite teammates · Forma Essentials</title>
+  <style>
+    /*THEME*/
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--ui-color-subtle);
+      color: var(--ui-color-text);
+      font: var(--ui-type-body-font-weight)
+        var(--ui-type-body-font-size)/var(--ui-type-body-line-height)
+        var(--ui-type-body-font-family);
+      letter-spacing: var(--ui-type-body-letter-spacing);
+      display: grid;
+      min-height: 100svh;
+      place-items: center;
+      padding: var(--ui-space-md);
+    }
+    main,
+    dialog {
+      background: var(--ui-color-surface);
+      color: inherit;
+      border: 0;
+      border-radius: var(--ui-radius-panel);
+      padding: clamp(20px, 5vw, 44px);
+      width: min(100%, 670px);
+      box-shadow: 0 12px 48px #1c16350d;
+    }
+    header,
+    footer,
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--ui-space-sm);
+      flex-wrap: wrap;
+    }
+    header {
+      margin-block-end: var(--ui-space-lg);
+      font-weight: 700;
+    }
+    header span {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    svg {
+      color: var(--ui-color-action);
+      width: 28px;
+    }
+    h1,
+    h2 {
+      font: var(--ui-type-title-font-weight)
+        var(--ui-type-title-font-size)/var(--ui-type-title-line-height)
+        var(--ui-type-title-font-family);
+      letter-spacing: var(--ui-type-title-letter-spacing);
+      margin: 0;
+    }
+    p {
+      color: var(--ui-color-muted);
+      margin: 6px 0 26px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      background: var(--ui-color-surface);
+      color: inherit;
+      border: 1px solid var(--ui-color-border);
+      border-radius: var(--ui-radius-control);
+      padding: 10px 14px;
+      min-height: 46px;
+      max-width: 100%;
+      transition: background-color var(--ui-motion-fast) var(--ui-motion-ease);
+    }
+    button,
+    label {
+      font: var(--ui-type-label-font-weight)
+        var(--ui-type-label-font-size)/var(--ui-type-label-line-height)
+        var(--ui-type-label-font-family);
+      letter-spacing: var(--ui-type-label-letter-spacing);
+    }
+    button {
+      cursor: pointer;
+      border: 0;
+      color: var(--ui-color-action);
+    }
+    button:hover {
+      background: var(--ui-color-subtle);
+    }
+    button.primary {
+      background: var(--ui-button-background);
+      color: var(--ui-button-label);
+      border-radius: var(--ui-button-radius);
+      padding-inline: 22px;
+    }
+    button.primary:hover {
+      filter: brightness(0.9);
+    }
+    :focus-visible {
+      outline: var(--ui-focus-width) solid var(--ui-focus-color);
+      outline-offset: var(--ui-focus-offset);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    input,
+    select {
+      width: 100%;
+      display: block;
+      margin-block-start: 6px;
+      font-weight: 430;
+    }
+    .entry {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(128px, 28%) auto;
+      gap: 12px;
+      margin-block: var(--ui-space-md);
+      align-items: start;
+    }
+    .entry button {
+      margin-top: 25px;
+      color: var(--ui-color-muted);
+      width: 44px;
+      font-size: 18px;
+    }
+    .error,
+    [aria-invalid='true'] {
+      color: var(--ui-color-danger);
+      border-color: currentColor;
+    }
+    .error,
+    .done {
+      font-weight: 500;
+      margin-top: 5px;
+      display: block;
+    }
+    .done {
+      color: var(--ui-color-success);
+    }
+    footer {
+      border-top: 1px solid var(--ui-color-subtle);
+      margin-top: 24px;
+      padding-top: 20px;
+    }
+    footer small {
+      max-width: 32ch;
+      color: var(--ui-color-muted);
+    }
+    dialog {
+      max-width: min(430px, 92vw);
+      padding: var(--ui-space-lg);
+    }
+    dialog::backdrop {
+      background: #11142566;
+    }
+    li {
+      overflow-wrap: anywhere;
+      margin-block: 8px;
+    }
+    #status:not(:empty) {
+      padding: var(--ui-space-md);
+      background: var(--ui-color-subtle);
+      border-radius: var(--ui-radius-control);
+      margin-top: var(--ui-space-md);
+    }
+    @media (max-width: 560px) {
+      .entry {
+        grid-template-columns: minmax(0, 1fr) 44px;
+      }
+      .entry label:nth-child(2) {
+        grid-row: 2;
+      }
+      .entry button {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      footer button {
+        width: 100%;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <span
+        ><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor">
+          <path
+            d="M1 9 16 1l15 8-15 8zM1 16l5-2.7 10 5.4 10-5.4 5 2.7-15 8zM1 23l5-2.7 10 5.4 10-5.4 5 2.7-15 8z"
+          /></svg
+        >Forma Essentials</span
+      ><button id="theme">Switch theme</button>
+    </header>
+    <h1>Invite teammates</h1>
+    <p>
+      Choose a role for each person. Editors can change designs. Viewers can
+      review and comment.
+    </p>
+    <form novalidate>
+      <div id="rows"></div>
+      <button type="button" id="add">＋ Add another person</button>
+      <div id="status" role="status" aria-live="polite"></div>
+      <footer>
+        <small
+          >Local demo. No email is sent. Use a second address to try a failed
+          delivery.</small
+        ><button class="primary" id="review">Review invitations</button>
+      </footer>
+    </form>
+  </main>
+  <dialog aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Send invitations?</h2>
+    <ul></ul>
+    <div class="actions">
+      <button id="cancel" autofocus>Cancel</button
+      ><button class="primary" id="send">Send invitations</button>
+    </div>
+  </dialog>
+  <script>
+    const $ = (s) => document.querySelector(s)
+    let count = 0,
+      attempt = 0
+    const entries = () => [...document.querySelectorAll('.entry')]
+    const pending = () => entries().filter((row) => !row.dataset.sent)
+    function add(focus = true) {
+      const row = document.createElement('div')
+      row.className = 'entry'
+      const id = 'error' + ++count
+      row.innerHTML =
+        '<label>Email address<input type="email" autocomplete="off" required aria-describedby="' +
+        id +
+        '" placeholder="alex@example.org"><span id="' +
+        id +
+        '"></span></label><label>Role<select><option>Viewer</option><option>Editor</option></select></label><button type="button" aria-label="Remove person ' +
+        count +
+        '">×</button>'
+      $('#rows').append(row)
+      row.querySelector('button').onclick = () => {
+        if (entries().length > 1) row.remove()
+        else row.querySelector('input').value = ''
+        $('#add').focus()
+        sync()
+      }
+      if (focus) row.querySelector('input').focus()
+      sync()
+    }
+    function sync() {
+      $('#review').disabled = !pending().length
+      $('#review').textContent = attempt
+        ? 'Review unsent invitations'
+        : 'Review invitations'
+    }
+    function message(row, text, failed) {
+      const span = row.querySelector('span')
+      span.textContent = text
+      span.className = failed ? 'error' : 'done'
+      row.querySelector('input').setAttribute('aria-invalid', String(!!failed))
+    }
+    $('#theme').onclick = () => {
+      const el = document.documentElement
+      el.dataset.theme =
+        (el.dataset.theme || '/*DEFAULT*/') === 'dark' ? 'light' : 'dark'
+    }
+    $('#add').onclick = () => add()
+    $('form').onsubmit = (e) => {
+      e.preventDefault()
+      const seen = new Set(
+        entries()
+          .filter((r) => r.dataset.sent)
+          .map((r) => r.dataset.sent),
+      )
+      let first
+      $('ul').replaceChildren()
+      for (const row of pending()) {
+        const input = row.querySelector('input'),
+          email = input.value.trim().toLowerCase()
+        const problem = !input.validity.valid
+          ? 'Enter a valid email address.'
+          : seen.has(email)
+            ? 'This address is already on the list.'
+            : ''
+        message(row, problem, !!problem)
+        if (problem) first ??= input
+        seen.add(email)
+        const item = document.createElement('li')
+        item.textContent =
+          input.value + ' · ' + row.querySelector('select').value
+        $('ul').append(item)
+      }
+      if (first) {
+        first.focus()
+        return
+      }
+      if (pending().length) $('dialog').showModal()
+    }
+    $('#cancel').onclick = () => $('dialog').close()
+    $('#send').onclick = async () => {
+      $('dialog').close()
+      const batch = pending()
+      $('#status').textContent = 'Sending invitations…'
+      const controls = [...document.querySelectorAll('form :enabled')]
+      controls.forEach((c) => (c.disabled = true))
+      await new Promise((done) => setTimeout(done, 350))
+      controls.forEach((c) => (c.disabled = false))
+      for (const [i, row] of batch.entries()) {
+        if (i === 1 && !attempt) {
+          message(row, 'Delivery failed. Retry this invitation.', true)
+          continue
+        }
+        row.dataset.sent = row.querySelector('input').value.toLowerCase()
+        row
+          .querySelectorAll('button,input,select')
+          .forEach((c) => (c.disabled = true))
+        message(row, 'Sent', false)
+      }
+      attempt++
+      sync()
+      $('#status').textContent = pending().length
+        ? 'One invitation failed. Only unsent invitations will be retried.'
+        : 'All invitations sent.'
+      if (pending().length) {
+        $('#review').textContent = 'Retry failed invitation'
+        $('#review').focus()
+      } else $('#add').focus()
+    }
+    add(false)
+  </script>
+</html>

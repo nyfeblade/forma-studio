@@ -11,7 +11,7 @@ Use the Forma MCP tools. Call `inspect` for the current revision and frame IDs. 
 
 ## Choose the input
 
-- For a public website call `capture_url` with the supplied URL. One call stores desktop and mobile screenshots, style measurements, changes and design suggestions. The only required field is `url`. Include `revision` when coordinating edits. A `frame` scopes the entry, otherwise it is project-wide.
+- For a public website call `capture_url` with the supplied URL. One call stores desktop and mobile screenshots, style measurements, changes and design suggestions. The only required field is `url`. Include `revision` when coordinating edits. Use `frame` for one target or `frames` for several. Omit both for project scope. The same applies to screenshots and notes. Update `frames` through editReference with the full target list to preserve other associations.
 - For an existing screenshot call `record_reference` with `revision`, `name`, and either `filename` from the configured inbox or `src` as an image data URL. Provide `source`, `focus` and `notes` as available. Use `capture` with an existing frame ID for a frozen baseline. For a citation alone use `source` without an image. A citation does not visit the site.
 - If the website needs a login or presents a challenge, ask for a screenshot or use an authorized one already supplied. Capture sessions start clean. Keep credentials, signed links and unrelated private data out of the project.
 

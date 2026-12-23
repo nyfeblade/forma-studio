@@ -5,7 +5,7 @@ description: Coordinate multiple MCP clients editing the same Forma Studio proje
 
 # Coordinate work on a shared Forma canvas
 
-Use one local studio per project, with one stdio connection per agent. For a long session, start `node studio.cjs serve` before attaching clients so the shared history survives an agent exit. All clients need the same project path and port.
+Use one local studio per project, with one stdio connection per agent. For a long session, start `node studio.cjs serve` before attaching clients so the shared history survives an agent exit. All clients need the same project path and port. Use a different stable FORMA_AGENT_ID for each author to resume personal undo and redo across restarts. Only recent history is reconstructed. Use checkpoint before broad edits. Respect locked pages and coordinate before unlocking. Read unresolved comments for your target frame.
 
 - Before major changes or a handoff, use `checkpoint` with the latest revision to keep a complete project version. Include the version ID in the handoff. An on-disk conflict requires reopening and reconciling the current file. Preserve the existing project and its history when updating Forma.
 - Call `collaborate` with a short name and task to see active agents, reservations and recent changes. Inspect the design before choosing a scope. Agree on the owner of shared color tokens, masters and brief changes. These may affect other frames.

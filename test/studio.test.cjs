@@ -22,6 +22,8 @@ async function temporaryWorkspace(t) {
     ...process.env,
     FORMA_PROJECT: path.join(dir, 'my project.json'),
     FORMA_PORT: port,
+    FORMA_LIBRARY_DIR: path.join(dir, 'libraries'),
+    FORMA_AGENT_ID: '',
   }
   const children = new Set()
   t.after(async () => {
@@ -102,7 +104,7 @@ test(
     assert.equal(cfg.env.FORMA_PORT, env.FORMA_PORT)
     const c = client()
     await c.init()
-    assert.equal((await c.request('tools/list')).tools.length, 12)
+    assert.equal((await c.request('tools/list')).tools.length, 17)
     assert.match(await c.tool('guide'), /critique/i)
     assert.match(await (await fetch(base)).text(), /Forma Studio/)
     const doc = await c.tool('inspect')
@@ -390,7 +392,13 @@ test('built-in skills work as MCP prompts, topic guides and portable files', asy
   const { prompts } = await c.request('prompts/list')
   assert.deepEqual(
     prompts.map((p) => p.name),
-    ['forma-references', 'forma-design', 'forma-review', 'forma-team'],
+    [
+      'forma-references',
+      'forma-design',
+      'forma-review',
+      'forma-team',
+      'forma-library',
+    ],
   )
   execFileSync(process.execPath, [studio, 'install-skills', dir])
   for (const { name } of prompts) {
@@ -898,3 +906,313 @@ test(
     }
   },
 )
+
+test('independent projects publish and use versioned kits, overrides and themed exports', async (t) => {
+  const a = await temporaryWorkspace(t),
+    b = await temporaryWorkspace(t)
+  b.env.FORMA_LIBRARY_DIR = a.env.FORMA_LIBRARY_DIR
+  const one = a.client(),
+    two = b.client()
+  await Promise.all([one.init(), two.init()])
+  const lib = (c, action, args = {}) => c.tool('library', { action, ...args })
+  assert.equal((await lib(one, 'list')).available[0].components.length, 5)
+  const installed = await lib(one, 'install', {
+    name: 'essentials',
+    namespace: 'ui',
+    revision: 1,
+  })
+  assert.equal(installed.revision, 2)
+  const change = {
+    op: 'setToken',
+    namespace: 'ui',
+    path: 'primitive.brand',
+    value: { colorSpace: 'srgb', components: [0, 0.2, 0.4] },
+  }
+  await one.tool('apply', { revision: 2, ops: [change] })
+  const request = {
+    name: 'team',
+    namespace: 'ui',
+    version: '1.0.0',
+    revision: 3,
+  }
+  await lib(one, 'publish', request)
+  await assert.rejects(lib(one, 'publish', request), /exists/)
+  await one.close()
+  assert.equal((await lib(two, 'list')).available.length, 2)
+  const kit = await lib(two, 'install', {
+    name: 'team',
+    version: '1.0.0',
+    namespace: 'kit',
+    revision: 1,
+  })
+  assert.ok(kit.components.includes('kit_button'))
+  const { revision } = await lib(two, 'place', {
+    component: 'kit_button',
+    slots: { label: 'Join group' },
+    parent: 'detail',
+    x: 15,
+    y: 34,
+    revision: 2,
+  })
+  assert.equal(revision, 3)
+  assert.match(
+    await (await fetch(b.base + '/svg?id=detail')).text(),
+    /Join group/,
+  )
+  const css = await lib(two, 'export', { namespace: 'kit', format: 'css' })
+  assert.match(css.data, /--kit-primitive-brand: #003366/)
+  await two.tool('apply', {
+    revision,
+    ops: [{ op: 'theme', namespace: 'kit', theme: 'dark' }],
+  })
+  const tokens = await lib(two, 'export', {
+    namespace: 'kit',
+    format: 'tokens',
+  })
+  assert.equal(tokens.data.button.background.$value, '{color.action}')
+  const d = await two.tool('inspect')
+  assert.equal(d.libraries.kit.theme, 'dark')
+  const copy = await lib(two, 'export', { namespace: 'kit' })
+  assert.equal(copy.data.nodes.length, 18)
+  await assert.rejects(
+    lib(two, 'install', {
+      namespace: 'kit',
+      bundle: copy.data,
+      revision: d.revision,
+    }),
+    /unused/,
+  )
+  await two.close()
+  fs.rmSync(a.env.FORMA_LIBRARY_DIR, { recursive: true })
+  const restarted = b.client()
+  await restarted.init()
+  assert.match(
+    await (await fetch(b.base + '/svg?id=detail')).text(),
+    /Join group/,
+  )
+  assert.equal((await restarted.tool('inspect')).libraries.kit.theme, 'dark')
+  await restarted.close()
+})
+
+test('personal undo survives restart, preserves concurrent work and respects page locks', async (t) => {
+  const { client, env, base } = await temporaryWorkspace(t)
+  env.FORMA_AGENT_ID = 'writer-a'
+  const a = client()
+  await a.init()
+  env.FORMA_AGENT_ID = 'writer-b'
+  const b = client()
+  await b.init()
+  const edit = (c, revision, id, props) =>
+    c.tool('apply', { revision, ops: [{ op: 'set', id, props }] })
+  await edit(a, 1, 'intro', { text: 'Written by A' })
+  await edit(b, 2, 'intro', { weight: 880 })
+  await a.tool('undo', { revision: 3 })
+  let d = await b.tool('inspect')
+  const first = (d) => d.nodes.find((n) => n.id === 'intro')
+  assert.equal(first(d).weight, 880)
+  assert.notEqual(first(d).text, 'Written by A')
+  await b.close()
+  await a.close()
+  env.FORMA_AGENT_ID = 'writer-a'
+  const next = client()
+  await next.init()
+  await next.tool('redo', { revision: 4 })
+  assert.equal(first(await next.tool('inspect')).text, 'Written by A')
+  const alt = await fetch(base + '/doc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      revision: 5,
+      ops: [{ op: 'set', id: 'intro', props: { text: 'Edited by editor' } }],
+    }),
+  })
+  assert.equal(alt.status, 200)
+  await assert.rejects(next.tool('undo', { revision: 6 }), /safely/)
+  await edit(next, 6, 'main', { locked: true })
+  await assert.rejects(edit(next, 7, 'intro', { text: 'blocked' }), /locked/)
+  await assert.rejects(
+    next.tool('apply', { revision: 7, ops: [{ op: 'remove', id: 'main' }] }),
+    /locked/,
+  )
+  await assert.rejects(
+    next.tool('apply', {
+      revision: 7,
+      ops: [{ op: 'tokens', values: { paper: '#000000' } }],
+    }),
+    /locked/,
+  )
+  const { comment } = await next.tool('comments', {
+    action: 'add',
+    frame: 'discover',
+    text: 'Too dark',
+    x: 50,
+    y: 80,
+    revision: 7,
+  })
+  assert.equal(comment.text, 'Too dark')
+  await edit(next, 8, 'main', { locked: false })
+  await next.close()
+  env.FORMA_AGENT_ID = 'writer-b'
+  const last = client()
+  await last.init()
+  assert.equal(first(await last.tool('inspect')).text, 'Edited by editor')
+  assert.equal(
+    (await last.tool('comments', { frame: 'discover' })).comments[0].id,
+    comment.id,
+  )
+  await last.tool('comments', {
+    action: 'resolve',
+    revision: 9,
+    id: comment.id,
+  })
+  assert.equal(
+    (await last.tool('comments', { resolved: false })).comments.length,
+    0,
+  )
+  await last.tool('undo', { revision: 10 })
+  await last.tool('undo', { revision: 11 })
+  d = await last.tool('inspect')
+  assert.notEqual(first(d).weight, 880)
+  assert.equal(first(d).text, 'Edited by editor')
+  await last.close()
+})
+
+test('multi-frame reference survives one target deletion and private data stays out of HTML', async (t) => {
+  const { client, base } = await temporaryWorkspace(t)
+  const c = client()
+  await c.init()
+  await c.tool('apply', {
+    revision: 1,
+    ops: [
+      {
+        op: 'add',
+        node: {
+          type: 'frame',
+          id: 'extra',
+          parent: 'main',
+          x: 0,
+          y: 0,
+          w: 160,
+          h: 120,
+        },
+      },
+    ],
+  })
+  const { reference } = await c.tool('record_reference', {
+    revision: 2,
+    name: 'Shared mood',
+    source: 'Photo archive',
+    notes: 'Keep private',
+    frames: ['detail', 'discover'],
+  })
+  for (const frame of ['discover', 'detail', 'extra'])
+    assert.equal(
+      (await c.tool('references', { frame })).references.length,
+      frame === 'extra' ? 0 : 1,
+    )
+  await c.tool('apply', { revision: 3, ops: [{ op: 'remove', id: 'detail' }] })
+  const record = (await c.tool('references', { frame: 'discover' }))
+    .references[0]
+  assert.equal(record.id, reference.id)
+  assert.deepEqual(record.frames, ['discover'])
+  assert.equal(
+    (await c.tool('references', { frame: 'extra' })).references.length,
+    0,
+  )
+  assert.ok(
+    (await (await fetch(base + '/versions')).json()).versions.some(
+      (v) => v.kind === 'replace' && v.revision === 3,
+    ),
+  )
+  await c.tool('undo', { revision: 4 })
+  assert.deepEqual(
+    (await c.tool('references', { frame: 'detail' })).references[0].frames,
+    reference.frames,
+  )
+  await c.tool('comments', {
+    action: 'add',
+    frame: 'discover',
+    x: 9,
+    y: 9,
+    text: 'Private pin',
+    revision: 5,
+  })
+  const { html } = await c.tool('export_html', { id: 'discover' })
+  assert.match(html, /The Dolomites/)
+  assert.doesNotMatch(html, /Private pin|Keep private|Shared mood/)
+  await c.close()
+})
+
+test(
+  'import viewport as editable layers, export standalone HTML and verify 2× snapshot',
+  { timeout: 65000, skip: process.env.FORMA_RENDER_TESTS !== '1' },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const site = require('node:http').createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' })
+      res.end(
+        '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Example studio</title><style>body{margin:24px}h1{font:800 38px Arial;letter-spacing:-1.5px;color:#2353ea}article{color:white;padding:14px;background:#26292b;border-radius:18px}</style><h1>Editable title</h1><article>Good morning</article><svg width="90" height="90"><circle cx="30" cy="30" r="25" fill="red"/></svg><script>window.externalSecret=true</script>',
+      )
+    })
+    site.listen(0, '127.0.0.1')
+    await once(site, 'listening')
+    t.after(() => site.close())
+    const url = (env.FORMA_DEV_ORIGIN =
+      'http://127.0.0.1:' + site.address().port)
+    const c = client()
+    await c.init()
+    const result = await c.tool('import_url', {
+      url,
+      parent: 'main',
+      revision: 1,
+      viewport: 'mobile',
+    })
+    const d = await c.tool('inspect')
+    const layers = E.children(d, result.frame)
+    assert.ok(layers.some((n) => n.type === 'image' && n.asset))
+    assert.ok(layers.some((n) => n.type === 'rect' && n.radius === 18))
+    const title = layers.find((n) => n.text === 'Editable title')
+    assert.equal(title.letterSpacing, -1.5)
+    assert.equal(title.weight, 800)
+    await c.tool('apply', {
+      revision: 2,
+      ops: [{ op: 'set', id: title.id, props: { text: 'Changed by user' } }],
+    })
+    const { html } = await c.tool('export_html', { id: result.frame })
+    assert.match(html, /Changed by user/)
+    assert.doesNotMatch(html, /externalSecret|<script/)
+    const bytes = await c.tool('snapshot', { id: result.frame, scale: 2 })
+    assert.deepEqual(
+      [bytes.readUInt32BE(16), bytes.readUInt32BE(20)],
+      [780, 1688],
+    )
+    await c.close()
+  },
+)
+
+test('page lock toggles preserve the previous personal undo and replacement retires it', async (t) => {
+  const { client, base } = await temporaryWorkspace(t)
+  const a = client()
+  await a.init()
+  const edit = (revision, id, props) =>
+    a.tool('apply', { revision, ops: [{ op: 'set', id, props }] })
+  await edit(1, 'intro', { text: 'Keep until undo' })
+  await edit(2, 'main', { locked: true })
+  await assert.rejects(a.tool('undo', { revision: 3 }), /locked/)
+  await edit(3, 'main', { locked: false })
+  await a.tool('undo', { revision: 4 })
+  const doc = await a.tool('inspect', { full: true })
+  assert.notEqual(
+    doc.nodes.find((n) => n.id === 'intro').text,
+    'Keep until undo',
+  )
+  await edit(5, 'intro', { text: 'This is another document' })
+  const res = await fetch(base + '/doc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision: 6, document: doc }),
+  })
+  assert.equal(res.status, 200)
+  await assert.rejects(a.tool('undo', { revision: 7 }), /No personal/)
+  await a.close()
+})

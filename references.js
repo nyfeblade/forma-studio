@@ -47,13 +47,23 @@ function updateLibrary() {
     doc,
     scope.value === '*' ? '' : scope.value,
     $('#refSearch').value,
-  ).filter((r) => scope.value !== '*' || !r.frame)
+  ).filter((r) => scope.value !== '*' || !E.scopes(r).length)
   list.innerHTML = matches.length
     ? matches
         .map(
           (r) => `<button class="refCard" data-reference="${esc(r.id)}">
  ${r.analysis ? `<div class="pairedThumb"><img loading="lazy" src="${refImage(r)}" alt="Desktop"><img loading="lazy" src="${refImage(r, 'mobile')}" alt="Mobile"></div>` : r.image ? `<img loading="lazy" alt="" src="${refImage(r)}">` : ''}
- <b>${esc(r.name)}</b><small>${esc([r.analysis ? 'Desktop + mobile' : '', r.focus, get(r.frame)?.name || 'Project'].filter(Boolean).join(' · '))}</small>
+ <b>${esc(r.name)}</b><small>${esc(
+   [
+     r.analysis ? 'Desktop + mobile' : '',
+     r.focus,
+     E.scopes(r)
+       .map((f) => get(f)?.name)
+       .join(', ') || 'Project',
+   ]
+     .filter(Boolean)
+     .join(' · '),
+ )}</small>
  ${r.notes ? '<span>' + esc(r.notes) + '</span>' : ''}</button>`,
         )
         .join('')
@@ -123,7 +133,7 @@ function editReference(r) {
     )
     .join('')
   const compare = !!r?.image && frames.length > 0
-  const current = r?.frame || target()?.id
+  const current = E.scopes(r)[0] || target()?.id
   const existing = !!r
   const preview = r?.image
     ? `<section id="referenceArt">
@@ -142,7 +152,7 @@ function editReference(r) {
     existing ? 'Design reference' : 'Add link or note',
     `${preview}<form id="refForm">
  <label>Name<input name="name" required maxlength="200" placeholder="e.g. Checkout summary" value="${esc(r?.name)}"></label>
- <label>Use for<select name="frame"><option value="">Whole project</option>${options}</select></label>
+ <label>Use for · Ctrl/⌘ for several<select multiple name="frame"><option value="">Whole project</option>${options}</select></label>
  <label>Focus<input name="focus" list="aspects" maxlength="200" placeholder="Layout, color, navigation…" value="${esc(r?.focus)}"></label>
  <datalist id="aspects">${['Layout', 'Typography', 'Color', 'Navigation', 'Interaction', 'Imagery', 'Spacing'].map((x) => '<option>' + x + '</option>').join('')}</datalist>
  <label>Guidance for agents<textarea rows="5" name="notes" maxlength="8000" placeholder="Keep the clear hierarchy. Use our own type scale and colors.">${esc(r?.notes)}</textarea></label>
@@ -152,12 +162,17 @@ function editReference(r) {
  <div class="row between">${existing ? btn('Trash2', 'Remove reference', 'id="removeRef" type="button"') : '<span></span>'}<button class="primary" type="submit">${existing ? 'Save changes' : 'Add reference'}</button></div></form>`,
   )
   const form = $('#refForm')
-  form.elements.frame.value = r?.frame || ''
+  for (const option of form.elements.frame.options)
+    option.selected = E.scopes(r).length
+      ? E.scopes(r).includes(option.value)
+      : !option.value
   form.onsubmit = async (e) => {
     e.preventDefault()
     const props = Object.fromEntries(
       [...new FormData(form)].map(([k, v]) => [k, v.trim()]),
     )
+    Object.assign(props, referenceScope(form))
+    if (props.frames) delete props.frame
     const op = existing
       ? { op: 'editReference', id: r.id, props }
       : {
@@ -167,7 +182,7 @@ function editReference(r) {
     // Rebase on unrelated agent edits while protecting changes to this reference.
     let latest
     try {
-      latest = await (await studioFetch('/doc?compact')).json()
+      latest = await compactDoc('/doc?compact')
     } catch (err) {
       $('#refError').textContent = err.message
       return
@@ -340,6 +355,12 @@ function describeWebsite(a, view) {
  <b>Ideas to test</b>${a.ideas.map((c) => '<p>' + esc(c) + '</p>').join('')}
  <small>Estimated from visible styles in the first viewport. Verify these patterns against the screenshots.</small></details>`
 }
+function referenceScope(f) {
+  const selected = new FormData(f).getAll('frame').filter(Boolean)
+  return selected.length > 1
+    ? { frames: selected }
+    : { frame: selected[0] || '' }
+}
 function captureDialog() {
   const options = doc.nodes
     .filter((n) => n.type === 'frame')
@@ -357,7 +378,7 @@ function captureDialog() {
     `<form id="webCapture">
  <p>Save a desktop and mobile screenshot with typography, color and layout measurements.</p>
  <label>Website URL<input type="url" name="url" required autocomplete="off" maxlength="2048" placeholder="https://example.com"></label>
- <div class="row"><label>Use for<select name="frame"><option value="">Whole project</option>${options}</select></label>
+ <div class="row"><label>Use for · Ctrl/⌘ for several<select multiple name="frame"><option value="">Whole project</option>${options}</select></label>
  <label>Focus<input name="focus" maxlength="200" placeholder="e.g. Navigation"></label></div>
  <label>Guidance for agents<textarea name="notes" maxlength="8000" rows="3" placeholder="What should carry over to your design?"></textarea></label>
  <small>Use a public URL without credentials. Both visits use fresh browser sessions.</small>
@@ -373,8 +394,10 @@ function captureDialog() {
     if (button.disabled) return
     const payload = {
       ...Object.fromEntries(new FormData(f)),
+      ...referenceScope(f),
       revision: doc.revision,
     }
+    if (payload.frames) delete payload.frame
     button.disabled = true
     status.textContent = 'Loading both views and measuring visible styles…'
     button.textContent = 'Capturing…'
@@ -390,7 +413,7 @@ function captureDialog() {
       })
       const result = await response.json()
       if (!response.ok) throw Error(result.error)
-      const current = await (await studioFetch('/doc?compact')).json()
+      const current = await compactDoc('/doc?compact')
       if (!f.isConnected || !dlg.open) return
       doc = current
       $('#refScope').value = ''

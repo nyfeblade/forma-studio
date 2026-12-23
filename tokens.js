@@ -1,0 +1,289 @@
+// Forma's supported DTCG 2025.10 subset. Store authored values, resolve only for rendering.
+;(function (root) {
+  const fields = {
+    fontFamily: 'fontFamily',
+    fontSize: 'dimension',
+    fontWeight: 'fontWeight',
+    letterSpacing: 'dimension',
+    lineHeight: 'number',
+  }
+  const bindings = {
+    fill: 'color',
+    stroke: 'color',
+    gap: 'dimension',
+    pad: 'dimension',
+    radius: 'dimension',
+    size: 'dimension',
+    strokeWidth: 'dimension',
+    lineHeight: 'dimension',
+    weight: 'fontWeight',
+    letterSpacing: 'dimension',
+    typography: 'typography',
+    opacity: 'number',
+  }
+  const valid = (k) =>
+    typeof k === 'string' &&
+    /^[\w-]{1,64}$/.test(k) &&
+    !Object.hasOwn(Object.prototype, k) &&
+    k !== 'prototype'
+  const obj = (x) => x && typeof x === 'object' && !Array.isArray(x)
+  const alias = (v) => typeof v === 'string' && v.match(/^\{([^{}]+)\}$/)?.[1]
+  const px = (v) => v.value * (v.unit === 'rem' ? 16 : 1)
+  const colour = (v) =>
+    '#' +
+    [...v.components, ...(v.alpha < 1 ? [v.alpha] : [])]
+      .map((x) =>
+        Math.round(x * 255)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  function compile(tree) {
+    const raw = new Map(),
+      resolved = new Map(),
+      stack = new Set(),
+      names = new Set()
+    function visit(item, path = '', type) {
+      if (!obj(item)) throw Error('Expected token group at ' + path)
+      type = item.$type ?? type
+      if (Object.hasOwn(item, '$value')) {
+        if (!path) throw Error('A token needs a name')
+        const key = path.replaceAll('.', '-')
+        if (names.has(key)) throw Error('CSS variable collision at ' + path)
+        names.add(key)
+        raw.set(path, { ...item, $type: type })
+        return
+      }
+      for (const [key, v] of Object.entries(item)) {
+        if (
+          [
+            '$type',
+            '$description',
+            '$extensions',
+            '$deprecated',
+            '$schema',
+          ].includes(key)
+        )
+          continue
+        if (!valid(key))
+          throw Error('Unsupported token key ' + key + ' in ' + path)
+        visit(v, path ? path + '.' + key : key, type)
+      }
+    }
+    visit(tree)
+    const unit = (v, units) =>
+      obj(v) && Number.isFinite(v.value) && units.includes(v.unit)
+    const channel = (x) => Number.isFinite(x) && x >= 0 && x <= 1
+    function value(t, v, path) {
+      const ref = alias(v)
+      if (ref) {
+        const r = get(ref, path)
+        if (t && t !== r.type)
+          throw Error('Type mismatch at ' + path + ' → ' + ref)
+        return r.value
+      }
+      if (t === 'typography' && obj(v)) {
+        const style = Object.fromEntries(
+          Object.entries(fields).map(([k, type]) => [
+            k,
+            value(type, v[k], path + '.' + k),
+          ]),
+        )
+        if (style.lineHeight <= 0 || px(style.fontSize) <= 0)
+          throw Error('Invalid type scale at ' + path)
+        return style
+      }
+      if (
+        (t === 'color' &&
+          v?.colorSpace === 'srgb' &&
+          Array.isArray(v.components) &&
+          v.components.length === 3 &&
+          v.components.every(channel) &&
+          (v.alpha === undefined || channel(v.alpha))) ||
+        (t === 'dimension' && unit(v, ['px', 'rem'])) ||
+        (t === 'duration' && unit(v, ['s', 'ms']) && v.value >= 0) ||
+        (t === 'fontFamily' &&
+          [v].flat().length &&
+          [v]
+            .flat()
+            .every((s) => typeof s === 'string' && /^[\w -]{1,80}$/.test(s))) ||
+        (t === 'number' && Number.isFinite(v)) ||
+        (t === 'fontWeight' && Number.isFinite(v) && v >= 1 && v <= 1000) ||
+        (t === 'cubicBezier' &&
+          Array.isArray(v) &&
+          v.length === 4 &&
+          v.every(Number.isFinite) &&
+          channel(v[0]) &&
+          channel(v[2]))
+      )
+        return v
+      throw Error(
+        'Invalid or unsupported ' + (t || 'token type') + ' at ' + path,
+      )
+    }
+    function get(path, source) {
+      if (resolved.has(path)) return resolved.get(path)
+      if (!raw.has(path))
+        throw Error('Missing token ' + path + ' referenced by ' + source)
+      if (stack.has(path))
+        throw Error('Circular token alias ' + [...stack, path].join(' → '))
+      stack.add(path)
+      const item = raw.get(path),
+        ref = alias(item.$value)
+      const type = item.$type || (ref && get(ref, path).type)
+      const result = {
+        type,
+        value: value(type, item.$value, path),
+        raw: item.$value,
+        description: item.$description,
+      }
+      resolved.set(path, result)
+      stack.delete(path)
+      return result
+    }
+    for (const path of raw.keys()) get(path)
+    return resolved
+  }
+  function check(lib) {
+    if (
+      !obj(lib.themes) ||
+      !valid(lib.theme) ||
+      !Object.hasOwn(lib.themes, lib.theme)
+    )
+      throw Error('Select an existing library theme.')
+    const active = compile(lib.themes[lib.theme])
+    for (const [name, tree] of Object.entries(lib.themes)) {
+      if (!valid(name)) throw Error('Invalid theme ' + name)
+      if (name === lib.theme) continue
+      const other = compile(tree)
+      for (const k of new Set([...active.keys(), ...other.keys()]))
+        if (other.get(k)?.type !== active.get(k)?.type)
+          throw Error(
+            'Theme ' + name + ' has missing or incompatible token ' + k,
+          )
+    }
+    return active
+  }
+  function resolve(d) {
+    if (!d.libraries && !d.nodes.some((n) => n.bindings)) return d.nodes
+    const libs = new Map(
+      Object.entries(d.libraries || {}).map(([k, v]) => {
+        if (!valid(k)) throw Error('Invalid namespace')
+        return [k, check(v)]
+      }),
+    )
+    const out = []
+    for (const n of d.nodes) {
+      if (!n.bindings) {
+        out.push(n)
+        continue
+      }
+      const props = {}
+      for (const [field, path] of Object.entries(n.bindings)) {
+        const [ns, ...keys] = String(path).split('.')
+        const t = libs.get(ns)?.get(keys.join('.'))
+        if (!t || t.type !== bindings[field])
+          throw Error(
+            'Expected ' +
+              (bindings[field] || 'supported binding') +
+              ' for ' +
+              n.id +
+              '.' +
+              field +
+              ' at ' +
+              path,
+          )
+        const v = t.value
+        if (field === 'typography') {
+          if (n.type !== 'text')
+            throw Error('Typography requires text on ' + n.id)
+          Object.assign(props, {
+            fontFamily: [v.fontFamily].flat().join(','),
+            weight: v.fontWeight,
+            size: px(v.fontSize),
+            letterSpacing: px(v.letterSpacing),
+            lineHeight: px(v.fontSize) * v.lineHeight,
+          })
+        } else
+          props[field] =
+            t.type === 'color' ? colour(v) : t.type === 'dimension' ? px(v) : v
+      }
+      out.push({ ...n, ...props })
+    }
+    return out
+  }
+  function edit(d, o) {
+    if (!valid(o.namespace) || !d.libraries?.[o.namespace])
+      throw Error('Choose an installed library.')
+    const lib = d.libraries[o.namespace]
+    if (o.op === 'theme') {
+      lib.theme = o.theme
+      return
+    }
+    const parts = o.path.split('.')
+    if (!parts.every(valid)) throw Error('Invalid token path')
+    const themes = o.theme ? [o.theme] : [lib.theme]
+    for (const t of themes) {
+      if (!valid(t) || !lib.themes[t]) throw Error('Unknown theme')
+      let item = lib.themes[t]
+      for (const key of parts) item = item?.[key]
+      if (!item || !Object.hasOwn(item, '$value'))
+        throw Error('Unknown token ' + o.path)
+      item.$value = structuredClone(o.value)
+    }
+  }
+  function css(lib, ns = 'forma') {
+    check(lib)
+    if (!valid(ns)) throw Error('Invalid CSS prefix')
+    const name = (k) => '--' + ns + '-' + k.replaceAll('.', '-')
+    const string = (t, v) =>
+      t === 'color'
+        ? colour(v)
+        : t === 'fontFamily'
+          ? [v].flat().join(', ')
+          : t === 'cubicBezier'
+            ? 'cubic-bezier(' + v.join(', ') + ')'
+            : obj(v)
+              ? v.value + v.unit
+              : String(v)
+    return Object.entries(lib.themes)
+      .map(([theme, tree]) => {
+        const declarations = new Map()
+        function add(k, v) {
+          if (declarations.has(k)) throw Error('CSS variable collision at ' + k)
+          declarations.set(k, '  ' + k + ': ' + v + ';')
+        }
+        for (const [k, { type, raw, value }] of compile(tree)) {
+          const ref = alias(raw)
+          if (type === 'typography') {
+            for (const [prop, t] of Object.entries(fields)) {
+              const suffix =
+                '-' + prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+              const source = alias(raw[prop])
+              add(
+                name(k) + suffix,
+                ref
+                  ? 'var(' + name(ref) + suffix + ')'
+                  : source
+                    ? 'var(' + name(source) + ')'
+                    : string(t, value[prop]),
+              )
+            }
+          } else
+            add(name(k), ref ? 'var(' + name(ref) + ')' : string(type, value))
+        }
+        return (
+          (theme === lib.theme ? ':root, ' : '') +
+          '[data-theme="' +
+          theme +
+          '"] {\n' +
+          [...declarations.values()].join('\n') +
+          '\n}'
+        )
+      })
+      .join('\n')
+  }
+  const api = { compile, check, resolve, css, edit, bindings, valid, colour }
+  if (typeof module !== 'undefined') module.exports = api
+  else root.FormaTokens = api
+})(globalThis)

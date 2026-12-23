@@ -1,0 +1,863 @@
+{
+  "format": "forma-library",
+  "schemaVersion": 1,
+  "name": "essentials",
+  "version": "1.0.0",
+  "theme": "light",
+  "themes": {
+    "light": {
+      "primitive": {
+        "brand": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.3254901960784314,
+              0.20392156862745098,
+              0.8
+            ]
+          }
+        },
+        "ink": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.10196078431372549,
+              0.10588235294117647,
+              0.1411764705882353
+            ]
+          }
+        },
+        "paper": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "color": {
+        "action": {
+          "$value": "{primitive.brand}"
+        },
+        "onAction": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "text": {
+          "$value": "{primitive.ink}"
+        },
+        "surface": {
+          "$value": "{primitive.paper}"
+        },
+        "subtle": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.9607843137254902,
+              0.9568627450980393,
+              0.9803921568627451
+            ]
+          }
+        },
+        "muted": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.33725490196078434,
+              0.33725490196078434,
+              0.403921568627451
+            ]
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.5058823529411764,
+              0.4980392156862745,
+              0.5529411764705883
+            ]
+          }
+        },
+        "success": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.03529411764705882,
+              0.403921568627451,
+              0.27450980392156865
+            ]
+          }
+        },
+        "danger": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.6901960784313725,
+              0.13333333333333333,
+              0.25882352941176473
+            ]
+          }
+        }
+      },
+      "space": {
+        "sm": {
+          "$type": "dimension",
+          "$value": {
+            "value": 8,
+            "unit": "px"
+          }
+        },
+        "md": {
+          "$type": "dimension",
+          "$value": {
+            "value": 16,
+            "unit": "px"
+          }
+        },
+        "lg": {
+          "$type": "dimension",
+          "$value": {
+            "value": 24,
+            "unit": "px"
+          }
+        }
+      },
+      "radius": {
+        "control": {
+          "$type": "dimension",
+          "$value": {
+            "value": 8,
+            "unit": "px"
+          }
+        },
+        "panel": {
+          "$type": "dimension",
+          "$value": {
+            "value": 16,
+            "unit": "px"
+          }
+        }
+      },
+      "font": {
+        "ui": {
+          "$type": "fontFamily",
+          "$value": [
+            "Inter",
+            "Arial",
+            "sans-serif"
+          ]
+        }
+      },
+      "type": {
+        "label": {
+          "$type": "typography",
+          "$value": {
+            "fontFamily": "{font.ui}",
+            "fontSize": {
+              "value": 14,
+              "unit": "px"
+            },
+            "fontWeight": 600,
+            "letterSpacing": {
+              "value": -0.2,
+              "unit": "px"
+            },
+            "lineHeight": 1.4
+          }
+        },
+        "body": {
+          "$type": "typography",
+          "$value": {
+            "fontFamily": "{font.ui}",
+            "fontSize": {
+              "value": 15,
+              "unit": "px"
+            },
+            "fontWeight": 430,
+            "letterSpacing": {
+              "value": 0,
+              "unit": "px"
+            },
+            "lineHeight": 1.4
+          }
+        },
+        "title": {
+          "$type": "typography",
+          "$value": {
+            "fontFamily": "{font.ui}",
+            "fontSize": {
+              "value": 24,
+              "unit": "px"
+            },
+            "fontWeight": 760,
+            "letterSpacing": {
+              "value": -0.8,
+              "unit": "px"
+            },
+            "lineHeight": 1.4
+          }
+        }
+      },
+      "focus": {
+        "color": {
+          "$value": "{color.action}"
+        },
+        "width": {
+          "$type": "dimension",
+          "$value": {
+            "value": 3,
+            "unit": "px"
+          }
+        },
+        "offset": {
+          "$type": "dimension",
+          "$value": {
+            "value": 3,
+            "unit": "px"
+          }
+        }
+      },
+      "motion": {
+        "fast": {
+          "$type": "duration",
+          "$value": {
+            "value": 150,
+            "unit": "ms"
+          }
+        },
+        "ease": {
+          "$type": "cubicBezier",
+          "$value": [
+            0.2,
+            0,
+            0.2,
+            1
+          ]
+        }
+      },
+      "button": {
+        "background": {
+          "$value": "{color.action}"
+        },
+        "label": {
+          "$value": "{color.onAction}"
+        },
+        "radius": {
+          "$value": "{radius.control}"
+        }
+      }
+    },
+    "dark": {
+      "primitive": {
+        "brand": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.7176470588235294,
+              0.6549019607843137,
+              1
+            ]
+          }
+        },
+        "ink": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.9686274509803922,
+              0.9725490196078431,
+              0.9803921568627451
+            ]
+          }
+        },
+        "paper": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.10980392156862745,
+              0.10980392156862745,
+              0.1411764705882353
+            ]
+          }
+        }
+      },
+      "color": {
+        "action": {
+          "$value": "{primitive.brand}"
+        },
+        "onAction": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.10980392156862745,
+              0.07058823529411765,
+              0.22745098039215686
+            ]
+          }
+        },
+        "text": {
+          "$value": "{primitive.ink}"
+        },
+        "surface": {
+          "$value": "{primitive.paper}"
+        },
+        "subtle": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.16470588235294117,
+              0.1607843137254902,
+              0.21568627450980393
+            ]
+          }
+        },
+        "muted": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.7686274509803922,
+              0.7647058823529411,
+              0.803921568627451
+            ]
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.592156862745098,
+              0.5843137254901961,
+              0.6549019607843137
+            ]
+          }
+        },
+        "success": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.5372549019607843,
+              0.8862745098039215,
+              0.7568627450980392
+            ]
+          }
+        },
+        "danger": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1,
+              0.6431372549019608,
+              0.7098039215686275
+            ]
+          }
+        }
+      },
+      "space": {
+        "sm": {
+          "$type": "dimension",
+          "$value": {
+            "value": 8,
+            "unit": "px"
+          }
+        },
+        "md": {
+          "$type": "dimension",
+          "$value": {
+            "value": 16,
+            "unit": "px"
+          }
+        },
+        "lg": {
+          "$type": "dimension",
+          "$value": {
+            "value": 24,
+            "unit": "px"
+          }
+        }
+      },
+      "radius": {
+        "control": {
+          "$type": "dimension",
+          "$value": {
+            "value": 8,
+            "unit": "px"
+          }
+        },
+        "panel": {
+          "$type": "dimension",
+          "$value": {
+            "value": 16,
+            "unit": "px"
+          }
+        }
+      },
+      "font": {
+        "ui": {
+          "$type": "fontFamily",
+          "$value": [
+            "Inter",
+            "Arial",
+            "sans-serif"
+          ]
+        }
+      },
+      "type": {
+        "label": {
+          "$type": "typography",
+          "$value": {
+            "fontFamily": "{font.ui}",
+            "fontSize": {
+              "value": 14,
+              "unit": "px"
+            },
+            "fontWeight": 600,
+            "letterSpacing": {
+              "value": -0.2,
+              "unit": "px"
+            },
+            "lineHeight": 1.4
+          }
+        },
+        "body": {
+          "$type": "typography",
+          "$value": {
+            "fontFamily": "{font.ui}",
+            "fontSize": {
+              "value": 15,
+              "unit": "px"
+            },
+            "fontWeight": 430,
+            "letterSpacing": {
+              "value": 0,
+              "unit": "px"
+            },
+            "lineHeight": 1.4
+          }
+        },
+        "title": {
+          "$type": "typography",
+          "$value": {
+            "fontFamily": "{font.ui}",
+            "fontSize": {
+              "value": 24,
+              "unit": "px"
+            },
+            "fontWeight": 760,
+            "letterSpacing": {
+              "value": -0.8,
+              "unit": "px"
+            },
+            "lineHeight": 1.4
+          }
+        }
+      },
+      "focus": {
+        "color": {
+          "$value": "{color.action}"
+        },
+        "width": {
+          "$type": "dimension",
+          "$value": {
+            "value": 3,
+            "unit": "px"
+          }
+        },
+        "offset": {
+          "$type": "dimension",
+          "$value": {
+            "value": 3,
+            "unit": "px"
+          }
+        }
+      },
+      "motion": {
+        "fast": {
+          "$type": "duration",
+          "$value": {
+            "value": 150,
+            "unit": "ms"
+          }
+        },
+        "ease": {
+          "$type": "cubicBezier",
+          "$value": [
+            0.2,
+            0,
+            0.2,
+            1
+          ]
+        }
+      },
+      "button": {
+        "background": {
+          "$value": "{color.action}"
+        },
+        "label": {
+          "$value": "{color.onAction}"
+        },
+        "radius": {
+          "$value": "{radius.control}"
+        }
+      }
+    }
+  },
+  "nodes": [
+    {
+      "type": "component",
+      "id": "button",
+      "name": "Button",
+      "x": 0,
+      "y": 0,
+      "w": 184,
+      "h": 46,
+      "bindings": {
+        "fill": "button.background",
+        "radius": "button.radius"
+      },
+      "guide": {
+        "use": "Name the action and its object.",
+        "avoid": "Avoid competing primary buttons.",
+        "keys": "Enter or Space activates.",
+        "states": [
+          "default",
+          "hover",
+          "focus",
+          "busy",
+          "disabled"
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "parent": "button",
+      "id": "button_label",
+      "slot": "label",
+      "name": "label",
+      "x": 6,
+      "y": 15,
+      "w": 172,
+      "h": 22,
+      "text": "Send invitations",
+      "align": "center",
+      "bindings": {
+        "typography": "type.label",
+        "fill": "button.label"
+      }
+    },
+    {
+      "type": "component",
+      "id": "field",
+      "name": "Text field",
+      "x": 0,
+      "y": 72,
+      "w": 300,
+      "h": 84,
+      "bindings": {},
+      "guide": {
+        "use": "Collect an email with a persistent label. ",
+        "avoid": "Keep labels when replacing placeholder text.",
+        "keys": "Tab moves to the next field.",
+        "states": [
+          "default",
+          "focus",
+          "invalid",
+          "disabled"
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "parent": "field",
+      "id": "field_label",
+      "slot": "label",
+      "name": "label",
+      "x": 0,
+      "y": 0,
+      "w": 288,
+      "h": 22,
+      "text": "Email address",
+      "align": "left",
+      "bindings": {
+        "typography": "type.label",
+        "fill": "color.text"
+      }
+    },
+    {
+      "id": "field_box",
+      "parent": "field",
+      "type": "rect",
+      "name": "Control",
+      "x": 1,
+      "y": 27,
+      "w": 298,
+      "h": 46,
+      "bindings": {
+        "fill": "color.surface",
+        "stroke": "color.border",
+        "radius": "radius.control"
+      }
+    },
+    {
+      "type": "text",
+      "parent": "field",
+      "id": "field_value",
+      "slot": "value",
+      "name": "value",
+      "x": 14,
+      "y": 43,
+      "w": 250,
+      "h": 22,
+      "text": "alex@example.org",
+      "align": "left",
+      "bindings": {
+        "typography": "type.body",
+        "fill": "color.text"
+      }
+    },
+    {
+      "type": "component",
+      "id": "select",
+      "name": "Select",
+      "x": 0,
+      "y": 188,
+      "w": 300,
+      "h": 84,
+      "bindings": {},
+      "guide": {
+        "use": "Choose one role from a short list.",
+        "avoid": "Avoid long option lists.",
+        "keys": "Arrow keys change the choice.",
+        "states": [
+          "default",
+          "focus",
+          "invalid",
+          "disabled"
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "parent": "select",
+      "id": "select_label",
+      "slot": "label",
+      "name": "label",
+      "x": 0,
+      "y": 0,
+      "w": 288,
+      "h": 22,
+      "text": "Role",
+      "align": "left",
+      "bindings": {
+        "typography": "type.label",
+        "fill": "color.text"
+      }
+    },
+    {
+      "id": "select_box",
+      "parent": "select",
+      "type": "rect",
+      "name": "Control",
+      "x": 1,
+      "y": 27,
+      "w": 298,
+      "h": 46,
+      "bindings": {
+        "fill": "color.surface",
+        "stroke": "color.border",
+        "radius": "radius.control"
+      }
+    },
+    {
+      "type": "text",
+      "parent": "select",
+      "id": "select_value",
+      "slot": "value",
+      "name": "value",
+      "x": 14,
+      "y": 43,
+      "w": 250,
+      "h": 22,
+      "text": "Member",
+      "align": "left",
+      "bindings": {
+        "typography": "type.body",
+        "fill": "color.text"
+      }
+    },
+    {
+      "id": "chevron",
+      "parent": "select",
+      "type": "path",
+      "name": "Expand",
+      "x": 265,
+      "y": 40,
+      "w": 20,
+      "h": 20,
+      "path": "M6 9l6 6 6-6",
+      "strokeWidth": 2,
+      "bindings": {
+        "stroke": "color.text"
+      }
+    },
+    {
+      "type": "component",
+      "id": "dialog",
+      "name": "Dialog",
+      "x": 352,
+      "y": 0,
+      "w": 340,
+      "h": 176,
+      "bindings": {
+        "fill": "color.surface",
+        "radius": "radius.panel"
+      },
+      "guide": {
+        "use": "Confirm the recipient count before sending.",
+        "avoid": "Avoid interrupting routine input.",
+        "keys": "Escape closes and returns focus. Tab stays in the dialog.",
+        "states": [
+          "closed",
+          "open",
+          "confirmed",
+          "dismissed"
+        ]
+      },
+      "shadow": {
+        "x": 0,
+        "y": 8,
+        "blur": 32,
+        "color": "#18133324"
+      }
+    },
+    {
+      "type": "text",
+      "parent": "dialog",
+      "id": "dialog_title",
+      "slot": "title",
+      "name": "title",
+      "x": 22,
+      "y": 20,
+      "w": 294,
+      "h": 35,
+      "text": "Send invitations?",
+      "align": "left",
+      "bindings": {
+        "typography": "type.title",
+        "fill": "color.text"
+      }
+    },
+    {
+      "type": "text",
+      "parent": "dialog",
+      "id": "dialog_body",
+      "slot": "body",
+      "name": "body",
+      "x": 22,
+      "y": 64,
+      "w": 300,
+      "h": 22,
+      "text": "Review each role before sending.",
+      "align": "left",
+      "bindings": {
+        "typography": "type.body",
+        "fill": "color.muted"
+      }
+    },
+    {
+      "type": "text",
+      "parent": "dialog",
+      "id": "dialog_cancel",
+      "slot": "cancel",
+      "name": "cancel",
+      "x": 22,
+      "y": 123,
+      "w": 85,
+      "h": 22,
+      "text": "Cancel",
+      "align": "left",
+      "bindings": {
+        "typography": "type.label",
+        "fill": "color.text"
+      }
+    },
+    {
+      "type": "instance",
+      "id": "confirm",
+      "ref": "button",
+      "parent": "dialog",
+      "name": "Confirm",
+      "x": 134,
+      "y": 108,
+      "w": 184,
+      "h": 46
+    },
+    {
+      "type": "component",
+      "id": "status",
+      "name": "Status message",
+      "x": 352,
+      "y": 206,
+      "w": 340,
+      "h": 52,
+      "bindings": {
+        "fill": "color.subtle",
+        "radius": "radius.control"
+      },
+      "guide": {
+        "use": "Announce the result and how to recover.",
+        "avoid": "Avoid communicating status with color alone.",
+        "keys": "Read aloud with a live region. Do not steal focus.",
+        "states": [
+          "idle",
+          "sending",
+          "success",
+          "partial failure"
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "parent": "status",
+      "id": "status_message",
+      "slot": "message",
+      "name": "message",
+      "x": 16,
+      "y": 18,
+      "w": 308,
+      "h": 22,
+      "text": "Invitations sent",
+      "align": "left",
+      "bindings": {
+        "typography": "type.label",
+        "fill": "color.success"
+      }
+    }
+  ]
+}

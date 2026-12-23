@@ -11,7 +11,7 @@ const sizes = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 },
 }
-async function capturePage(browser, url, device, resolve) {
+async function capturePage(browser, url, device, resolve, editable = false) {
   const context = await browser.newContext({
     viewport: sizes[device],
     screen: sizes[device],
@@ -98,6 +98,15 @@ async function capturePage(browser, url, device, resolve) {
     )
   )
     throw Error('The website requires human verification.')
+  if (editable) {
+    const result = await require('./web-layers.cjs').layers(page, sizes[device])
+    if (page.url() !== final.href) throw Error('Page changed during import.')
+    return {
+      ...result,
+      ...sizes[device],
+      title: layout.title || final.hostname,
+    }
+  }
   const bytes = await page.screenshot({
     type: 'jpeg',
     quality: 90,
@@ -112,7 +121,7 @@ async function capturePage(browser, url, device, resolve) {
     layout: { ...layout, url: final.href },
   }
 }
-async function captureUrl(value, port) {
+async function captureUrl(value, port, viewport) {
   const start = webUrl(value)
   const resolve = destinationPolicy(start, process.env.FORMA_DEV_ORIGIN, port)
   await resolve(start)
@@ -134,6 +143,14 @@ async function captureUrl(value, port) {
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(Error('Page capture timed out.')), 40000)
     })
+    if (viewport) {
+      if (!['desktop', 'mobile'].includes(viewport))
+        throw Error('Choose desktop or mobile.')
+      return await Promise.race([
+        capturePage(browser, start.href, viewport, resolve, true),
+        timeout,
+      ])
+    }
     const [desktop, mobile] = await Promise.race([
       Promise.all(
         ['desktop', 'mobile'].map((device) =>

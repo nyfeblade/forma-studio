@@ -10,7 +10,7 @@ A local design canvas and [Model Context Protocol](https://modelcontextprotocol.
 
 ## Start locally
 
-Use Node.js 20 or newer on Windows, macOS or Linux. Install the locked dependencies for website capture. This uses an existing browser and downloads no browser binaries. The core editor works without the npm install step.
+Use Node.js 20 or newer on Windows, macOS or Linux. Install the locked dependencies for website capture, layer import, snapshots and contrast. This uses an existing browser and downloads no browser binaries. The core editor works without the npm install step.
 
 ```sh
 git clone https://github.com/nyfeblade/forma-studio.git
@@ -36,7 +36,11 @@ node studio.cjs config
 | `review` | Locate likely layout, interaction and readability issues |
 | `snapshot` | Render a frame to PNG for visual critique |
 | `contrast` | Estimate contrast behind text from a rendered frame |
-| `undo` | Reverse the latest change if this MCP session made it |
+| `library` | Discover, install, place, export or publish versioned components and tokens |
+| `comments` | Read, add, resolve and reopen frame feedback |
+| `import_url` | Recreate a visible web viewport as editable layers |
+| `export_html` | Return a standalone static frame with embedded CSS and images |
+| `undo` / `redo` | Reverse or replay your own edits, preserving independent changes |
 
 Rendering tools use a local Chromium browser. Forma looks for Chrome, Chromium or Edge. Set `FORMA_BROWSER` to an absolute executable path for other installations. The editor, design operations and SVG export work without headless browser software.
 
@@ -49,6 +53,14 @@ Start **one** `node studio.cjs serve` per project before connecting a team. Give
 3. Send small `apply` batches with the revision from your latest read. Disjoint changes can merge. On `merged: true`, inspect the combined result. On a conflict, reread and reconcile the operations. Replacing the revision alone can overwrite someone else's intent.
 4. Share the verified revision, frame IDs, reference IDs and any open issue. Release using `{"action":"release","frame":"discover","task":""}`. Normal disconnect releases claims. A silent session expires after about a minute.
 
+### Authors and page locks
+
+Give each MCP client a distinct, stable `FORMA_AGENT_ID` in its environment to continue personal undo across restarts. Without this setting, reconnecting starts a new identity. `FORMA_AGENT_NAME` is a display name. The browser uses a local ID per profile and origin. CLI commands share a separate CLI identity. These local identifiers and locks coordinate trusted clients. They provide no authentication.
+
+Undo and redo need the current revision. Forma checks each affected field against the expected value. A change by someone else to a different field can survive your undo. A conflict stops the operation. The running server retains up to 80 undo entries per author. Restart reconstructs a maximum of 12 recent actions **across the project**, using verified saved versions and the activity log. A whole-document replacement starts a new history. Older work is available through saved versions.
+
+Toggle the lock beside a page name to protect it. The server also checks changes to shared masters and colors that would alter the locked artwork. Anyone in this trusted studio can unlock the page explicitly. Lock toggles stay outside personal undo. Press **C** and click a frame to pin a comment, including on a locked page. Select a frame to review or reopen its comments. Agents can read open notes with `comments` and `{"frame":"discover","resolved":false}`.
+
 ### Bundled skills
 
 Each [skill](.agents/skills) ships as a SKILL.md file and an MCP prompt with an optional `task`. A client without prompt support can use the `guide` tool with the corresponding topic. No separate model or account is required by Forma.
@@ -58,9 +70,20 @@ Each [skill](.agents/skills) ships as a SKILL.md file and an MCP prompt with an 
 | [forma-references](.agents/skills/forma-references/SKILL.md) | `references` | Collect evidence, distinguish observations from guesses and share a reference |
 | [forma-design](.agents/skills/forma-design/SKILL.md) | `design` | Translate a brief and references into editable, linked frames |
 | [forma-review](.agents/skills/forma-review/SKILL.md) | `review` | Critique a render, prioritize fixes and verify the result |
+| [forma-library](.agents/skills/forma-library/SKILL.md) | `library` | Reuse components, bind semantic tokens and share versioned kits |
 | [forma-team](.agents/skills/forma-team/SKILL.md) | `team` | Coordinate ownership, reconcile edits and hand off work |
 
 Run `node studio.cjs skills` to list them and `node studio.cjs guide team` to read one. To copy them into another existing checkout, run `node studio.cjs install-skills "/path/to/project"`. Existing skill folders are preserved. This copies files under `.agents/skills`. Connect the MCP server separately.
+
+## Share a design system between projects
+
+Open **Libraries** and install **essentials** in a new namespace such as `ui`. Each project gets an editable copy of 29 typed tokens, light and dark themes and five masters. Insert an instance, change its label, switch themes and export the kit. The **HTML demo** is a self-contained invitation form with validation, keyboard confirmation and simulated partial delivery. It sends no messages.
+
+With MCP, follow [forma-library](.agents/skills/forma-library/SKILL.md) or call `guide` with `{"topic":"library"}`. With the CLI, run `node studio.cjs library` to list installed and available sets. Save a request such as `{"action":"export","name":"essentials","format":"library"}` and run `node studio.cjs library request.json kit.forma-library.json`.
+
+- **Library JSON** keeps master dependencies, text overrides and token aliases. **Import JSON** accepts a kit or one tree of supported [DTCG tokens](https://www.designtokens.org/tr/2025.10/format/). **Theme JSON** exports a single token tree. **CSS** includes the default theme and `[data-theme]` selectors. See the [supported subset](schema.md#tokens-and-components).
+- **Publish** writes a new, immutable version to the local catalog under the application data directory. Set `FORMA_LIBRARY_DIR` on the server to choose another folder. Back this folder up with the project. Transfer JSON to share across machines. Install a new version under a fresh namespace to try it without changing previous instances.
+- Portable masters support text, shapes, vectors and nested components. Keep images, HTML and frame links out of packages. Review master copy and token descriptions before sharing. References and comments stay in the project.
 
 ## Use design references
 
@@ -82,7 +105,7 @@ From a second terminal with the studio running, use `node studio.cjs capture-url
 
 ### Attach images and notes
 
-Open **References** in the toolbar. Drop or paste screenshots, upload several files, or add a link or note. Select a card to name it, choose a frame or the whole project, and record the source, focus and guidance. A screenshot is saved immediately. Save the form to attach your annotations. A link saved through **Add link or note** is a citation. Use **Capture website** to visit it.
+Open **References** in the toolbar. Drop or paste screenshots, upload several files, or add a link or note. Select a card to name it, choose one or more frames or the whole project, and record the source, focus and guidance. A screenshot is saved immediately. Save the form to attach your annotations. A link saved through **Add link or note** is a citation. Use **Capture website** to visit it.
 
 Search by name, source, filename, frame, focus or notes. Each search word must occur somewhere in the metadata. Frame filters include project-wide references. Choose **Compare** to see an example beside a frame or **Overlay** to adjust its opacity. **100%** in the original view opens the image at native size. A comparison fits each image to the viewing area and preserves aspect ratios.
 
@@ -91,7 +114,7 @@ Search by name, source, filename, frame, focus or notes. Each search word must o
 ### Agent handoff
 
 1. Read `inspect` for the current revision and frame IDs. Save a screenshot in `reference-inbox` next to studio.cjs. Create this folder if necessary, or set `FORMA_REFERENCE_DIR` before starting the MCP client. Only place images there that connected agents may access.
-2. Call `record_reference` with a file name, an embedded image data URL in `src`, or an existing frame ID in `capture`. You can also save a source or notes without an image. Omit `frame` for the whole project. The server returns a permanent reference ID and a new revision.
+2. Call `record_reference` with a file name, an embedded image data URL in `src`, or an existing frame ID in `capture`. You can also save a source or notes without an image. Use `frames` with an array of IDs to share one entry across frames. Omit both scope fields for the whole project. The server returns a permanent reference ID and a new revision.
 
 ```json
 {
@@ -115,9 +138,9 @@ node studio.cjs add-reference landing.png "Use the title hierarchy" discover
 node studio.cjs references discover "title"
 ```
 
-**Storage and exports.** Forma embeds copies in the saved project file. Moving or deleting an original file leaves the saved copy intact. PNG, SVG, design JSON and the exported review report omit the library. A normal image layer is part of the design and will export. Use Version history to download a private backup. Anyone who can read that file or connect to the local studio can access the references. Avoid private credentials in URLs, notes or screenshots.
+**Storage and exports.** Forma embeds copies in the saved project file. Moving or deleting an original file leaves the saved copy intact. PNG, SVG, static HTML, design JSON and the review report omit references and pinned comments. A normal image layer is part of the design and will export. Use Version history to download a private backup. Anyone who can read that file or connect to the local studio can access the references. Avoid private credentials in URLs, notes or screenshots.
 
-PNG, JPEG, WebP and GIF files are supported up to 6 MiB per image, about 20 MB of images per library and 30 MB for the serialized project. A reference targets one frame or the entire project. Deleting its target frame preserves the reference at project scope. Frame capture and rendered comparison require a Chromium browser. Embedded HTML needs live inspection.
+PNG, JPEG, WebP and GIF files are supported up to 6 MiB per image, about 20 MB of images per library and 30 MB for the serialized project. Deleting a target keeps other frame associations. Removing the last target preserves the entry at project scope. Frame capture and rendered comparison require a Chromium browser. Embedded HTML needs live inspection.
 
 ## Update without losing projects
 
@@ -135,8 +158,8 @@ Forma copies an older project.json from the checkout on first use, retaining the
 
 **Forma → Version history** lists saved versions. Restore saves the current project first and creates a new revision visible to everyone. Agents can call `checkpoint` with the latest revision before significant edits. Restore stays in the editor. A conflicting restore requires a fresh read.
 
-- Before changing a saved file, Forma checks for changes on disk and verifies a recovery copy. A temporary file is flushed and renamed into place. The last 12 ordinary pre-edit snapshots are retained alongside pinned checkpoints, first-open copies of existing projects for each release and pre-replacement copies. These pinned copies do not expire automatically.
-- The adjacent `.forma-history` directory contains private project data, including previously removed references. Backups are full copies and can use substantial disk space. These local copies cannot protect against losing the drive. Version history covers saved canvas work. The in-memory undo stack, active agent sessions, unsubmitted forms, browser-local Lab and unrelated files are separate.
+- Before changing a saved file, Forma checks for changes on disk and verifies a recovery copy. A temporary file is flushed and renamed into place. The last 12 ordinary pre-edit snapshots are retained alongside pinned checkpoints, first-open copies of existing projects for each release and copies before document replacement or deletion of a page, frame or reference. These pinned copies do not expire automatically.
+- The adjacent `.forma-history` directory contains private project data, including previously removed references. Backups are full copies and can use substantial disk space. These local copies cannot protect against losing the drive. Version history covers saved canvas work. Active agent sessions, unsubmitted forms, browser-local Lab and unrelated files are separate.
 - With the editor running, `node studio.cjs checkpoint` saves a version. Offline, list versions with `node studio.cjs backups`. Use `node studio.cjs recover BACKUP_ID recovered.forma-backup.json` to verify a version and write a **new** file. Recovery refuses to overwrite existing files. Point `FORMA_PROJECT` at the new file to inspect it independently.
 - An interrupted save may leave a `saving.lock` file in the project's history directory. Stop every process using that project, keep a copy of the project and history, then move the stale lock aside. Reopen the studio and verify the most recent revision. If the file is damaged, recover to a new path.
 
@@ -148,12 +171,20 @@ Set `FORMA_PROJECT` to an absolute JSON file path outside the checkout to choose
 
 ## Work on the canvas
 
-- Use **Forma → New document** for a clean file. Use **Export → Design only** to share artwork. Copy your saved project file to keep the references before switching projects. The running studio has one shared document. The first edit or checkpoint saves a new project. The server keeps up to 80 undo steps in memory. Restarting clears the in-memory undo stack. Saved versions persist. Leave project.json alone while running.
+- Use **Forma → New document** for a clean file. Use **Export → Design only** to share artwork. Copy your saved project file to keep the references before switching projects. The running studio has one shared document. The first edit or checkpoint saves a new project. See [personal undo](#authors-and-page-locks) and [version recovery](#recover-a-version). Leave project.json alone while running.
 - Drag on empty canvas to select top-level objects. Shift-click layers for multiple selection. Group, align or create a component. Pick the component in the right panel with no selection to place an instance. Change Parent to move a layer into a frame. Rows and columns calculate child positions from padding, gap and order. Use the arrows in the inspector to reorder.
 - Draw a frame with F, text with T, rectangle with R, ellipse with O and freehand path with P. Select with V, pan with Space and drag, zoom with pinch or Ctrl-wheel. Shift+1 fits the page. Tab hides both panels. Double-click text to edit. Select a layer and use Prototype to assign its destination. Play starts from the selected top-level object.
 - **Coach** stores the brief, lists findings and measures contrast on a selected frame. Inspect the rendered result, revise it, and run the checks again. The sample illustrates a two-screen editorial flow. Travel data and generated landscapes are illustrative.
 - **HTML Lab** runs self-contained pages with a source editor, responsive viewport controls and axe-core checks. Lab projects are browser-local. Export a page, then use the code icon on the canvas to embed it. Play to interact with the embedded page. Treat HTML as executable code. Only use trusted inputs. The iframe isolates scripts from the parent but is not a secure container for hostile code. Standalone HTML exports run outside that sandbox.
 - Export uses the selected layer or first top-level frame. SVG and PNG preserve the drawn design. Use JSON for editable projects and interactive links. Embedded HTML requires live playback. For multiple HTML harnesses, run `node forma.mjs review.html one.html two.html` to bundle them with the Lab.
+
+### Text, images and web handoff
+
+- Use negative letter spacing in pixels for tighter headlines. Bundled Inter supports real weights from 100 to 900 in the canvas, SVG, PNG and HTML. The font covers Latin. Other scripts or custom font families may fall back to installed fonts.
+- Use the inspector for linear or radial gradients, shadow, layer blur and background blur. In SVG, background blur samples preceding siblings within the same container. Check complex layering in both formats.
+- Reused image data is stored once as a shared project asset. Each placement has independent zoom and horizontal and vertical focal positions. The default is centered. Full backups retain unused assets. Design JSON includes only used assets.
+- **Forma → Import website as layers** takes the initial desktop or phone viewport. Use only material you can reuse. Text and boxes become editable layers, while images and icons are raster crops. The importer limits the page to 450 layers, 24 image crops and 24,000 scanned characters. Stacking order, transforms, type and effects can differ. The same network rules as website capture apply.
+- **Export → HTML + CSS** produces a single fixed-size HTML file with inline CSS and assets. It omits comments and references. It cannot reconstruct application logic or responsive layout. Use Lab separately for embedded HTML. Use **Capture website** when the website should remain private reference material.
 
 ## Agent workflow
 
@@ -167,10 +198,12 @@ Give the agent this task instruction.
 | `node studio.cjs inspect` | Current nodes, brief, tokens and revision |
 | `node studio.cjs apply edits.json` | Apply a batch with revision checking |
 | `node studio.cjs review` | Layout findings, links and critique questions |
-| `node studio.cjs snapshot discover cover.png` | Render the example cover |
+| `node studio.cjs snapshot discover cover.png 2` | Render the example cover at double resolution |
+| `node studio.cjs html discover frame.html` | Export HTML and CSS |
+| `node studio.cjs import-url https://example.com/ main mobile` | Add an editable viewport to the main page |
 | `node studio.cjs contrast discover` | Estimate contrast under text on the cover |
 | `node studio.cjs svg detail detail.svg` | Standalone vector export |
-| `node studio.cjs undo 2` | Undo the most recent edit if revision is still 2 |
+| `node studio.cjs undo 2` | Undo the latest CLI edit at revision 2 |
 
 For example, save this as edits.json with the current revision from inspect.
 
@@ -178,7 +211,7 @@ For example, save this as edits.json with the current revision from inspect.
 {"revision":1,"ops":[{"op":"set","id":"intro","props":{"text":"A ridge walk above the valleys of South Tyrol."}}]}
 ```
 
-If another editor writes first, inspect again and reconcile the change. MCP undo is limited to the latest edit by the same session. Editor and CLI undo operate on shared history. The snapshot and contrast tools require Chrome, Chromium or Edge. Set FORMA_BROWSER to a Chromium executable if detection fails. Set FORMA_PORT consistently across processes to use another port.
+If another editor writes first, inspect again and reconcile the change. The snapshot and contrast tools require Chrome, Chromium or Edge. Set FORMA_BROWSER to a Chromium executable if detection fails. Set FORMA_PORT consistently across processes to use another port.
 
 ## Scope and verification
 
@@ -188,9 +221,13 @@ Review is heuristic. Contrast compares text fill against sampled backgrounds und
 
 The canvas uses Inter and Lucide. License files are included. The HTML Lab embeds these plus axe-core with notices in Lab.html.
 
+## Benchmark the editor
+
+Run `npm run benchmark` with a supported Chromium browser. It creates a temporary 48-frame project with 1,969 layers and reports six samples per operation for redraw, selection, saved edits and warm 2× PNG rendering. Redraw forces browser layout. Saved edit includes a local HTTP request, verified version write and editor refresh. Renderer timings exclude MCP transfer. The first render includes browser startup. MCP reuses its offline rendering page for 30 seconds between calls. Website capture uses a separate fresh session. Results depend on your hardware, storage and project content.
+
 ## Development and licenses
 
-Read the [contributing guide](CONTRIBUTING.md) and [proposed design system roadmap](ROADMAP.md). Run `npm ci --ignore-scripts` and `npm test` for the core tests. Set `FORMA_RENDER_TESTS=1` to include browser rendering. The CI workflow runs both on Windows, macOS and Linux. Tests use temporary projects and local ports.
+Read the [contributing guide](CONTRIBUTING.md) and [design system roadmap](ROADMAP.md). Run `npm ci --ignore-scripts` and `npm test` for the core tests. Set `FORMA_RENDER_TESTS=1` to include browser rendering. The CI workflow runs both on Windows, macOS and Linux. Tests use temporary projects and local ports.
 
 The editor source is in `app.js`, `engine.js` and `pixel.js`. The CLI, loopback HTTP service and stdio adapter are in `studio.cjs`. The [design playbook](coach.md) and [document schema](schema.md) are available to agents through the guide tool. To rebuild the standalone Lab from [its sources](lab/), run `npm ci --ignore-scripts` and `npm run build:lab`.
 

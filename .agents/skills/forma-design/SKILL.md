@@ -15,10 +15,12 @@ Use `references` with a frame ID or search query. Open useful results by ID. For
 
 Choose a distinct, measurable design decision. For example, a reference might replace a three-column picker with a single list on mobile. Test whether the user's choices still fit at a readable size. Create separate compact and wide frames when both matter. Forma's single-axis layout does not generate breakpoints.
 
+Use `guide` with topic `library` to find reusable controls and semantic tokens. Keep headlines as editable text with signed letterSpacing and Inter weights from 100 through 900. Share image assets and choose a focal point per placement. Use `import_url` only for content that should become exportable layers. Use `export_html` to inspect a static frame in a browser.
+
 ## Edit safely
 
 - Before major changes or a handoff, use `checkpoint` with the latest revision to keep a complete project version. Include the version ID in the handoff. An on-disk conflict requires reopening and reconciling the current file. Preserve the existing project and its history when updating Forma.
-- Apply related changes together through `apply` with the revision from the last read or write. A conflict means another client edited the design. Read again and reconcile. Undo changes the shared document and is limited to your own latest edit at the tip of history.
+- Apply related changes together through `apply` with the revision from the last read or write. A conflict means another client edited the design. Read again and reconcile. Undo checks your own most recent edit against the current state. Respect locks and read comments on the frame before changing it.
 - Use new unique IDs, local coordinates, named frames and editable text. Preserve unrelated nodes. Reuse component masters intentionally. Editing a master affects its instances.
 - Prefer a parent row or column with padding and gap when content should flow. Use free layout for intentional overlap. Assign links to the entire interactive target and include a way back.
 - Keep imported reference images in the library. Use proper design layers for delivered artwork. Never write abbreviated image or HTML placeholders from `inspect` into the document.

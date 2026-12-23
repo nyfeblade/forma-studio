@@ -200,12 +200,11 @@ function storage(paths = locations(), version = release) {
       throw Error('Document exceeds 30 MB. Use smaller images.')
     return locked(() => {
       const old = ensureCurrent()
-      if (old || replacing)
-        snapshot(
-          replacing ? 'replace' : 'edit',
-          old || Buffer.from(JSON.stringify(current, null, 2)),
-          current.revision,
-        )
+      const previous = snapshot(
+        replacing ? 'replace' : 'edit',
+        old || Buffer.from(JSON.stringify(current, null, 2)),
+        current.revision,
+      )
       atomicWrite(project, bytes, ensureCurrent)
       expected = hash(bytes)
       // Pinned checkpoints, upgrades and pre-replacement copies never roll off.
@@ -217,6 +216,7 @@ function storage(paths = locations(), version = release) {
       } catch (e) {
         console.error('Could not trim old versions: ' + e.message)
       }
+      return previous
     })
   }
   return { paths, open, save, checkpoint, recover, list }

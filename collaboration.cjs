@@ -7,7 +7,6 @@ function createTeam(now = Date.now) {
     claims = new Map(),
     activity = [],
     journal = []
-  let undoOwner = null
   function clean(doc) {
     const frames = new Set(
       doc.nodes.filter((n) => n.type === 'frame').map((n) => n.id),
@@ -94,7 +93,19 @@ function createTeam(now = Date.now) {
     if (!Array.isArray(body.ops) || body.action || body.document)
       return { barrier: true, writes, reads, nodes, strict: true }
     for (const o of body.ops) {
-      if (o.op === 'tokens') {
+      if (
+        [
+          'installLibrary',
+          'theme',
+          'setToken',
+          'asset',
+          'comment',
+          'resolveComment',
+        ].includes(o.op)
+      ) {
+        strict = true
+        writes.add(o.op + ':' + (o.namespace || o.id))
+      } else if (o.op === 'tokens') {
         for (const k of Object.keys(o.values)) writes.add('token:' + k)
       } else if (o.op === 'brief') writes.add('brief')
       else if (
@@ -105,6 +116,8 @@ function createTeam(now = Date.now) {
         )
         const f = o.op === 'addReference' ? o.reference.frame : o.props?.frame
         if (f) reads.add('exists:' + f)
+        for (const frame of o.props?.frames || o.reference?.frames || [])
+          reads.add('exists:' + frame)
         if (o.op === 'removeReference') strict = true
       } else {
         const target = o.op === 'add' ? o.node.id : o.id
@@ -178,10 +191,6 @@ function createTeam(now = Date.now) {
             )
       }
     }
-    if (id && body.action === 'undo' && undoOwner !== id)
-      throw Error(
-        'The latest change belongs to another session. Undo would affect their work. Apply a targeted correction instead.',
-      )
     return change
   }
   function guard(doc, next, body, id, entry) {
@@ -197,7 +206,10 @@ function createTeam(now = Date.now) {
       if (!before.has(k)) entry.writes.add('exists:' + k)
     if (body.ops?.some((o) => o.op === 'remove')) {
       for (const r of doc.references || [])
-        if (r.frame && !after.has(r.frame))
+        if (
+          (r.frame && !after.has(r.frame)) ||
+          r.frames?.some((f) => !after.has(f))
+        )
           entry.writes.add('reference:' + r.id)
       for (const n of before.values())
         if (n.link && !after.has(n.link)) {
@@ -230,7 +242,7 @@ function createTeam(now = Date.now) {
       }
     }
   }
-  function commit(doc, body, id, entry, previousOwner) {
+  function commit(doc, body, id, entry) {
     if (body.document) {
       claims.clear()
       activity.length = 0
@@ -239,10 +251,13 @@ function createTeam(now = Date.now) {
     journal.push({
       revision: doc.revision,
       writes: entry.writes,
-      barrier: entry.barrier,
+      barrier:
+        entry.barrier ||
+        body.ops?.some((o) =>
+          ['installLibrary', 'theme', 'setToken'].includes(o.op),
+        ),
     })
     if (journal.length > historyLimit) journal.shift()
-    undoOwner = body.action ? previousOwner : id
     activity.push({
       revision: doc.revision,
       by: agents.get(id)?.name || 'Editor / CLI',
@@ -269,9 +284,6 @@ function createTeam(now = Date.now) {
     check,
     guard,
     commit,
-    get owner() {
-      return undoOwner
-    },
   }
 }
 module.exports = { createTeam }

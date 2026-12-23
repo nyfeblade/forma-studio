@@ -1,4 +1,6 @@
 ;(function (root) {
+  const T =
+    typeof module !== 'undefined' ? require('./tokens') : root.FormaTokens
   const clone = structuredClone,
     escape = (s) =>
       String(s ?? '')
@@ -10,7 +12,22 @@
     'page frame group rect ellipse text path image component instance html'.split(
       ' ',
     )
-  const children = (d, id) => d.nodes.filter((n) => n.parent === id)
+  // Only index immutable reads and materialized layouts. Mutable edit batches
+  // build their own fresh index once validation starts.
+  const indices = new WeakMap()
+  const children = (d, id) =>
+    indices.has(d)
+      ? indices.get(d).get(id) || []
+      : d.nodes.filter((n) => n.parent === id)
+  function index(d) {
+    const groups = new Map()
+    for (const n of d.nodes) {
+      if (!groups.has(n.parent)) groups.set(n.parent, [])
+      groups.get(n.parent).push(n)
+    }
+    indices.set(d, groups)
+    return d
+  }
   // Reference images belong to the design brief. They never become canvas nodes.
   const referenceKeys = new Set([
     'id',
@@ -19,6 +36,7 @@
     'source',
     'notes',
     'frame',
+    'frames',
     'focus',
     'origin',
     'analysis',
@@ -41,6 +59,16 @@
       keys.add(r.id)
       for (const [k, v] of Object.entries(r)) {
         if (k === 'analysis') continue
+        if (k === 'frames') {
+          if (
+            !Array.isArray(v) ||
+            v.some((f) => ids.get(f)?.type !== 'frame') ||
+            new Set(v).size !== v.length ||
+            (r.frame && v.length)
+          )
+            throw Error('Provide unique frame IDs or one frame.')
+          continue
+        }
         if (
           !referenceKeys.has(k) ||
           typeof v !== 'string' ||
@@ -174,14 +202,19 @@
     }
     return words.join(' ')
   }
+  const scopes = (r) =>
+    r?.frames?.length ? r.frames : r?.frame ? [r.frame] : []
   function referenceList(d, frame, query = '') {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
     return (d.references || [])
       .filter((r) => {
-        if (frame && r.frame && r.frame !== frame) return false
+        if (frame && scopes(r).length && !scopes(r).includes(frame))
+          return false
         if (!terms.length) return true
-        const scope = r.frame
-          ? d.nodes.find((n) => n.id === r.frame)?.name
+        const scope = scopes(r).length
+          ? scopes(r)
+              .map((id) => id + ' ' + d.nodes.find((n) => n.id === id)?.name)
+              .join(' ')
           : 'Project'
         const text = [
           r.id,
@@ -204,7 +237,15 @@
       }))
   }
   function exportDesign(doc) {
-    const { references, ...design } = doc
+    const { references, comments, ...design } = doc
+    if (design.assets) {
+      const used = new Set(
+        design.nodes.filter((n) => n.type === 'image').map((n) => n.asset),
+      )
+      design.assets = Object.fromEntries(
+        Object.entries(design.assets).filter(([id]) => used.has(id)),
+      )
+    }
     return design
   }
   function validate(d) {
@@ -232,6 +273,7 @@
       for (const k of [
         'size',
         'weight',
+        'letterSpacing',
         'radius',
         'gap',
         'pad',
@@ -242,11 +284,48 @@
       ])
         if (n[k] != null && !Number.isFinite(n[k]))
           throw Error('Invalid ' + k + ' on ' + n.id)
+      if (n.gradient != null) {
+        const g = n.gradient
+        if (
+          !['linear', 'radial'].includes(g.type) ||
+          !Number.isFinite(g.angle ?? 0) ||
+          !Array.isArray(g.stops) ||
+          g.stops.length < 2 ||
+          g.stops.some(
+            (s) =>
+              !Number.isFinite(s.offset) ||
+              s.offset < 0 ||
+              s.offset > 1 ||
+              !/^([#][a-fA-F0-9]{6}([a-fA-F0-9]{2})?|[$][\w-]+)$/.test(s.color),
+          )
+        )
+          throw Error('Invalid gradient on ' + n.id)
+      }
+      if (
+        n.shadow != null &&
+        (![n.shadow.x, n.shadow.y, n.shadow.blur].every(Number.isFinite) ||
+          n.shadow.blur < 0 ||
+          n.shadow.blur > 256 ||
+          !/^#[a-fA-F0-9]{6}([a-fA-F0-9]{2})?$/.test(n.shadow.color))
+      )
+        throw Error('Invalid shadow on ' + n.id)
+      for (const k of ['blur', 'backdropBlur', 'focalX', 'focalY', 'cropZoom'])
+        if (
+          n[k] != null &&
+          (!Number.isFinite(n[k]) ||
+            n[k] < (k === 'cropZoom' ? 1 : 0) ||
+            n[k] > (k.startsWith('focal') ? 1 : k === 'cropZoom' ? 32 : 256))
+        )
+          throw Error('Invalid ' + k + ' on ' + n.id)
       if (
         n.type === 'image' &&
-        !/^((?:mountains|hiker|peaks)\.webp|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/.test(
-          n.src,
-        )
+        (n.asset != null
+          ? !T.valid(n.asset) ||
+            !Object.hasOwn(d.assets || {}, n.asset) ||
+            n.src != null
+          : !/^((?:mountains|hiker|peaks)\.webp|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/.test(
+              n.src,
+            ))
       )
         throw Error('Use an embedded raster image')
     }
@@ -265,6 +344,31 @@
         throw Error('Missing frame for link on ' + n.id)
     }
     validateReferences(d, ids)
+    T.resolve(d)
+    for (const c of d.comments || []) {
+      if (
+        !c ||
+        !T.valid(c.id) ||
+        ids.get(c.frame)?.type !== 'frame' ||
+        typeof c.text !== 'string' ||
+        !c.text.trim() ||
+        c.text.length > 4000 ||
+        ![c.x, c.y].every(Number.isFinite)
+      )
+        throw Error('Invalid frame comment')
+    }
+    if (
+      new Set((d.comments || []).map((c) => c.id)).size !==
+      (d.comments || []).length
+    )
+      throw Error('Duplicate comment id')
+    for (const [id, src] of Object.entries(d.assets || {}))
+      if (
+        !T.valid(id) ||
+        typeof src !== 'string' ||
+        !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src)
+      )
+        throw Error('Invalid shared image ' + id)
     const done = new Set(),
       path = new Set()
     function visit(n) {
@@ -286,16 +390,55 @@
       children(d, n.id).forEach(walk)
       path.delete(n)
     }
+    index(d)
     d.nodes.filter((n) => n.type === 'page').forEach(walk)
+    indices.delete(d)
     return d
   }
   function apply(doc, ops) {
-    const d = clone({ ...doc, references: undefined })
+    const d = {
+      ...doc,
+      nodes: doc.nodes.map((n) =>
+        n.bindings ? { ...n, bindings: { ...n.bindings } } : { ...n },
+      ),
+    }
+    if (doc.assets) d.assets = { ...doc.assets }
+    if (doc.libraries)
+      d.libraries = ops.some((o) => o.op === 'setToken' || o.op === 'theme')
+        ? clone(doc.libraries)
+        : { ...doc.libraries }
+    if (doc.comments) d.comments = doc.comments.map((c) => ({ ...c }))
     if (doc.references) d.references = doc.references.map((r) => ({ ...r }))
     for (const o of ops) {
-      const n = d.nodes.find((n) => n.id === o.id)
+      const n = o.id ? d.nodes.find((n) => n.id === o.id) : null
       if (o.op === 'add') d.nodes.push(clone(o.node))
-      else if (o.op === 'tokens') d.tokens = { ...d.tokens, ...o.values }
+      else if (['theme', 'setToken'].includes(o.op)) T.edit(d, o)
+      else if (o.op === 'installLibrary') {
+        if (
+          !T.valid(o.namespace) ||
+          Object.hasOwn(d.libraries || {}, o.namespace)
+        )
+          throw Error('Choose an unused library namespace.')
+        ;(d.libraries ??= {})[o.namespace] = clone(o.library)
+      } else if (o.op === 'comment') {
+        ;(d.comments ??= []).push({
+          id: o.id,
+          frame: o.frame,
+          x: o.x,
+          y: o.y,
+          text: o.text,
+          author: o.author || 'Editor',
+          resolved: false,
+        })
+      } else if (o.op === 'resolveComment') {
+        const comment = d.comments?.find((c) => c.id === o.id)
+        if (!comment) throw Error('Unknown comment')
+        comment.resolved = o.resolved !== false
+      } else if (o.op === 'asset') {
+        if (!T.valid(o.id) || Object.hasOwn(d.assets || {}, o.id))
+          throw Error('Choose an unused asset ID.')
+        ;(d.assets ??= {})[o.id] = o.src
+      } else if (o.op === 'tokens') d.tokens = { ...d.tokens, ...o.values }
       else if (o.op === 'brief') d.brief = o.value
       else if (o.op === 'addReference') {
         ;(d.references ??= []).push({ ...o.reference })
@@ -313,6 +456,8 @@
             (r.analysis && 'source' in o.props && o.props.source !== r.source)
           )
             throw Error('Edit reference metadata only.')
+          if ('frames' in o.props) delete r.frame
+          if ('frame' in o.props) delete r.frames
           for (const [k, v] of Object.entries(o.props)) {
             if (!referenceKeys.has(k))
               throw Error('Invalid reference field ' + k)
@@ -323,12 +468,38 @@
       else if (o.op === 'set') {
         if (o.props.id || o.props.type)
           throw Error('IDs and types are immutable')
+        if (n.bindings && !Object.hasOwn(o.props, 'bindings')) {
+          for (const k of Object.keys(o.props)) delete n.bindings[k]
+          if (
+            n.bindings.typography &&
+            ['size', 'font', 'weight', 'letterSpacing', 'lineHeight'].some(
+              (k) => Object.hasOwn(o.props, k),
+            )
+          ) {
+            const active = T.resolve(d).find((v) => v.id === n.id)
+            for (const k of [
+              'size',
+              'weight',
+              'letterSpacing',
+              'lineHeight',
+              'fontFamily',
+            ])
+              n[k] = active[k]
+            delete n.bindings.typography
+          }
+        }
+        if ('font' in o.props) delete n.fontFamily
+        if ('src' in o.props) delete n.asset
+        if ('asset' in o.props) delete n.src
         Object.assign(n, o.props)
       } else if (o.op === 'remove') {
         const ids = new Set([n.id])
         for (const id of ids) children(d, id).forEach((c) => ids.add(c.id))
-        for (const ref of d.references || [])
+        for (const ref of d.references || []) {
           if (ids.has(ref.frame)) ref.frame = ''
+          if (ref.frames) ref.frames = ref.frames.filter((id) => !ids.has(id))
+        }
+        if (d.comments) d.comments = d.comments.filter((c) => !ids.has(c.frame))
         d.nodes = d.nodes.filter((c) => !ids.has(c.id))
         d.nodes.forEach((c) => {
           if (ids.has(c.link)) delete c.link
@@ -340,10 +511,75 @@
         d.nodes.splice(next ? d.nodes.indexOf(next) : d.nodes.length, 0, n)
       } else throw Error('Unknown operation')
     }
+    const known = new Map(
+      Object.entries(d.assets || {}).map(([id, src]) => [src, id]),
+    )
+    for (const node of d.nodes)
+      if (node.type === 'image' && node.src?.startsWith('data:')) {
+        let id = known.get(node.src)
+        if (!id) {
+          id = 'image_' + node.id.slice(0, 48)
+          let num = 0
+          while (Object.hasOwn(d.assets || {}, id))
+            id = 'image_' + node.id.slice(0, 48) + '_' + ++num
+          ;(d.assets ??= {})[id] = node.src
+          known.set(node.src, id)
+        }
+        node.asset = id
+        delete node.src
+      }
     return validate(d)
   }
+  function checkLocks(doc, next, body) {
+    const locked = doc.nodes.filter((n) => n.type === 'page' && n.locked)
+    if (!locked.length) return
+    const layouts = new Map()
+    for (const page of locked) {
+      const op = body.ops?.[0]
+      if (
+        !body.document &&
+        !body.action &&
+        body.ops?.length === 1 &&
+        op.op === 'set' &&
+        op.id === page.id &&
+        Object.keys(op.props).length === 1 &&
+        op.props.locked === false
+      )
+        continue
+      const tree = (d) => {
+        if (!layouts.has(d)) layouts.set(d, layout(d))
+        const prepared = layouts.get(d)
+        const ids = new Set([page.id])
+        for (const id of ids)
+          for (const child of children(prepared.d, id)) ids.add(child.id)
+        return JSON.stringify([
+          d.nodes
+            .filter((n) => ids.has(n.id))
+            .map((n) =>
+              n.type === 'image'
+                ? { ...n, src: undefined, asset: undefined }
+                : n,
+            ),
+          children(prepared.d, page.id).map((n) =>
+            svg(d, n.id, {}, false, prepared),
+          ),
+          (d.references || []).filter((r) => scopes(r).some((f) => ids.has(f))),
+        ])
+      }
+      if (tree(doc) !== tree(next))
+        throw Error(
+          'Page ' +
+            page.name +
+            ' is locked. Unlock it separately before editing.',
+        )
+    }
+  }
   function layout(doc) {
-    const d = clone({ ...doc, references: undefined }),
+    const d = index({
+        ...doc,
+        nodes: T.resolve(doc).map((n) => ({ ...n })),
+        references: undefined,
+      }),
       map = new Map(d.nodes.map((n) => [n.id, n]))
     function place(p) {
       let offset = p.pad || 0
@@ -369,6 +605,7 @@
   const color = (d, s) =>
     s?.[0] === '$' ? d.tokens?.[s.slice(1)] || '#ff00ff' : s || 'none'
   function lines(n) {
+    if (n.noWrap) return String(n.text ?? '').split('\n')
     const lines = []
     for (const paragraph of String(n.text ?? '').split('\n')) {
       let line = ''
@@ -397,17 +634,90 @@
                 : 0.54),
         0,
       ) *
-      (n.size || 16) *
-      ((n.weight || 400) > 550 ? 1.05 : 1)
+        (n.size || 16) *
+        ((n.weight || 400) > 550 ? 1.05 : 1) +
+      Math.max(0, Array.from(s).length - 1) * (n.letterSpacing || 0)
     )
   }
-  function svg(doc, id, assets = {}, interactive = false) {
-    const { d, map } = layout(doc),
+  function imageSize(src) {
+    const built = {
+      'mountains.webp': [2000, 900],
+      'hiker.webp': [1024, 1536],
+      'peaks.webp': [1536, 1024],
+    }
+    if (src.length < 32 && built[src]) return built[src]
+    try {
+      const raw = atob(src.slice(src.indexOf(',') + 1).slice(0, 131072))
+      const data = new DataView(
+        Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer,
+      )
+      if (raw.slice(1, 4) === 'PNG')
+        return [data.getUint32(16), data.getUint32(20)]
+      if (raw.startsWith('GIF'))
+        return [data.getUint16(6, true), data.getUint16(8, true)]
+      if (raw.startsWith('RIFF')) {
+        if (raw[15] === 'X')
+          return [
+            1 + (data.getUint32(24, true) & 16777215),
+            1 + (data.getUint32(27, true) & 16777215),
+          ]
+        if (raw[15] === 'L')
+          return [
+            1 + (data.getUint32(21, true) & 16383),
+            1 + ((data.getUint32(21, true) >> 14) & 16383),
+          ]
+        return [
+          data.getUint16(26, true) & 16383,
+          data.getUint16(28, true) & 16383,
+        ]
+      }
+      for (let i = 2; i < raw.length && data.getUint8(i) === 255;) {
+        const marker = data.getUint8(i + 1)
+        if (
+          [
+            192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207,
+          ].includes(marker)
+        )
+          return [data.getUint16(i + 7), data.getUint16(i + 5)]
+        i += 2 + data.getUint16(i + 2)
+      }
+    } catch {}
+    return []
+  }
+  const dimensions = new WeakMap()
+  function imageBox(n, src, assets) {
+    let size
+    if (n.asset && assets) {
+      if (!dimensions.has(assets)) dimensions.set(assets, new Map())
+      const cache = dimensions.get(assets)
+      if (!cache.has(n.asset)) cache.set(n.asset, imageSize(src))
+      size = cache.get(n.asset)
+    }
+    const [iw, ih] = size || imageSize(src)
+    const factor =
+      iw && ih ? Math.max(n.w / iw, n.h / ih) * (n.cropZoom || 1) : 1
+    const w = iw && ih ? iw * factor : n.w,
+      h = iw && ih ? ih * factor : n.h
+    return {
+      w,
+      h,
+      x: (n.w - w) * (n.focalX ?? 0.5),
+      y: (n.h - h) * (n.focalY ?? 0.5),
+    }
+  }
+  function svg(doc, id, assets = {}, interactive = false, prepared) {
+    const { d, map } = prepared || layout(doc),
       frame = map.get(id)
     if (!frame || frame.type === 'page') throw Error('Choose a frame or layer')
     let serial = 0
     const e = escape
-    function draw(n, top = false, instance = false, overrides = {}) {
+    function draw(
+      n,
+      top = false,
+      instance = false,
+      overrides = {},
+      backdrop = '',
+    ) {
       if (n.hidden) return ''
       const k = 'c' + id + '_' + ++serial,
         w = n.w,
@@ -417,8 +727,50 @@
         const c = color(d, v)
         return /^(none|transparent|#[0-9a-f]{3,8})$/i.test(c) ? c : 'none'
       }
-      const fill = paint(n.fill),
+      let fill = paint(n.fill),
         stroke = paint(n.stroke)
+      let defs = ''
+      if (n.gradient) {
+        const g = n.gradient,
+          rad = ((g.angle ?? 180) * Math.PI) / 180
+        const x = Math.sin(rad) / 2,
+          y = -Math.cos(rad) / 2
+        const tag = g.type + 'Gradient'
+        const coords =
+          g.type === 'linear'
+            ? ' x1="' +
+              (0.5 - x) +
+              '" y1="' +
+              (0.5 - y) +
+              '" x2="' +
+              (0.5 + x) +
+              '" y2="' +
+              (0.5 + y) +
+              '"'
+            : ''
+        defs +=
+          '<defs><' +
+          tag +
+          ' id="' +
+          k +
+          'g"' +
+          coords +
+          '>' +
+          g.stops
+            .map(
+              (s) =>
+                '<stop offset="' +
+                s.offset +
+                '" stop-color="' +
+                paint(s.color) +
+                '"/>',
+            )
+            .join('') +
+          '</' +
+          tag +
+          '></defs>'
+        fill = 'url(#' + k + 'g)'
+      }
       const attrs =
         ' fill="' +
         fill +
@@ -427,8 +779,7 @@
         '" stroke-width="' +
         (n.strokeWidth ?? 1) +
         '"'
-      let body = '',
-        defs = ''
+      let body = ''
       const box = '<rect width="' + w + '" height="' + h + '" rx="' + r + '"'
       if (n.type === 'text') {
         const size = n.size || 16,
@@ -442,10 +793,22 @@
           x = a === 'middle' ? w / 2 : a === 'end' ? w : 0
         body =
           '<text font-family="' +
-          (n.font === 'serif' ? 'Georgia,serif' : 'Inter,Arial,sans-serif') +
+          (n.fontFamily
+            ? e(n.fontFamily)
+            : n.font === 'serif'
+              ? 'Georgia,serif'
+              : 'Inter,Arial,sans-serif') +
           '" font-weight="' +
           (n.weight || 400) +
-          '" font-size="' +
+          '" letter-spacing="' +
+          (n.letterSpacing || 0) +
+          '"' +
+          (n.font === 'serif' && !n.fontFamily
+            ? ''
+            : ' style="font-variation-settings:&quot;wght&quot; ' +
+              (n.weight || 400) +
+              ';font-synthesis:none"') +
+          ' font-size="' +
           size +
           '" text-anchor="' +
           a +
@@ -478,16 +841,22 @@
           '"' +
           attrs +
           '/>'
-      else if (n.type === 'image')
+      else if (n.type === 'image') {
+        const src = n.asset ? d.assets[n.asset] : n.src
+        const b = imageBox(n, src, d.assets)
         body =
-          '<image width="' +
-          w +
+          '<image x="' +
+          b.x +
+          '" y="' +
+          b.y +
+          '" width="' +
+          b.w +
           '" height="' +
-          h +
+          b.h +
           '" preserveAspectRatio="xMidYMid slice" href="' +
-          e(assets[n.src] || n.src) +
+          e(assets.urls?.[n.asset] || assets[src] || src) +
           '"/>'
-      else if (n.type === 'path')
+      } else if (n.type === 'path')
         body =
           '<svg width="' +
           w +
@@ -524,16 +893,68 @@
           e(n.html) +
           '"></iframe></foreignObject>'
       } else body = box + attrs + '/>'
-      body += children(d, n.id)
-        .map((c) => draw(c, false, instance, overrides))
-        .join('')
+      if (n.backdropBlur && backdrop) {
+        defs +=
+          '<defs><clipPath id="' +
+          k +
+          'clip">' +
+          box +
+          '/></clipPath><filter id="' +
+          k +
+          'glass"><feGaussianBlur stdDeviation="' +
+          n.backdropBlur +
+          '"/></filter></defs>'
+        body =
+          '<g pointer-events="none" clip-path="url(#' +
+          k +
+          'clip)"><use href="#' +
+          backdrop +
+          '" x="' +
+          -n.x +
+          '" y="' +
+          -n.y +
+          '" filter="url(#' +
+          k +
+          'glass)"/></g>' +
+          body
+      }
+      for (const child of children(d, n.id)) {
+        const back = child.backdropBlur ? k + 'bg' + ++serial : ''
+        if (back) body = '<g id="' + back + '">' + body + '</g>'
+        body += draw(child, false, instance, overrides, back)
+      }
       if (n.clip || n.type === 'image') {
-        defs = '<defs><clipPath id="' + k + '">' + box + '/></clipPath></defs>'
+        defs += '<defs><clipPath id="' + k + '">' + box + '/></clipPath></defs>'
         body = '<g clip-path="url(#' + k + ')">' + body + '</g>'
+      }
+      let filter = ''
+      if (n.blur || n.shadow) {
+        const v = n.shadow
+        const effects =
+          (n.blur ? '<feGaussianBlur stdDeviation="' + n.blur + '"/>' : '') +
+          (v
+            ? '<feDropShadow dx="' +
+              v.x +
+              '" dy="' +
+              v.y +
+              '" stdDeviation="' +
+              v.blur / 2 +
+              '" flood-color="' +
+              v.color +
+              '"/>'
+            : '')
+        defs +=
+          '<defs><filter color-interpolation-filters="sRGB" id="' +
+          k +
+          'fx" x="-150%" y="-150%" width="400%" height="400%">' +
+          effects +
+          '</filter></defs>'
+        filter = ' filter="url(#' + k + 'fx)" '
       }
       return (
         defs +
         '<g ' +
+        filter +
         (!instance ? 'data-id="' + n.id + '" ' : '') +
         (n.link
           ? 'data-link="' + e(n.link) + '" style="cursor:pointer" '
@@ -566,16 +987,16 @@
       frame.h +
       '">' +
       (assets.font
-        ? '<style>@font-face{font-family:Inter;src:url(' +
+        ? '<style>@font-face{font-family:Inter;font-weight:100 900;font-style:normal;src:url(' +
           assets.font +
-          ')}</style>'
+          ') format("woff2")}</style>'
         : '') +
       draw(frame, true) +
       '</svg>'
     )
   }
-  function review(doc) {
-    const { d, map } = layout(doc),
+  function review(doc, prepared) {
+    const { d, map } = prepared || layout(doc),
       issues = []
     const add = (n, level, title, fix) =>
       issues.push({ id: n.id, level, title, fix })
@@ -741,7 +1162,12 @@
     return issues
   }
   const api = {
+    index,
+    checkLocks,
+    scopes,
     exportDesign,
+    imageBox,
+    lines,
     referenceList,
     apply,
     validate,

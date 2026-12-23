@@ -26,8 +26,16 @@ let doc,
   clipboard,
   collapsed = new Set(['stats']),
   first = true
-const get = (id) => doc.nodes.find((n) => n.id === id),
-  kids = (id) => E.children(doc, id),
+let lookupDoc, lookup
+function get(id) {
+  if (doc !== lookupDoc) {
+    lookupDoc = doc
+    lookup = new Map(doc.nodes.map((n) => [n.id, n]))
+    E.index(doc)
+  }
+  return lookup.get(id)
+}
+const kids = (id) => E.children(doc, id),
   node = () => get(ids.at(-1)),
   uid = () => 'n' + crypto.randomUUID().slice(0, 10),
   set = (id, props) => ({ op: 'set', id, props })
@@ -50,11 +58,22 @@ function notify(t) {
   timer = setTimeout(() => ($('#message').hidden = true), 3200)
 }
 let workspaceId
+const editorId = (() => {
+  try {
+    const key = 'forma-editor-id'
+    const id = localStorage.getItem(key) || crypto.randomUUID()
+    localStorage.setItem(key, id)
+    return id
+  } catch {
+    return crypto.randomUUID()
+  }
+})()
 async function studioFetch(url, opts = {}) {
   const r = await fetch(url, {
     ...opts,
     headers: {
       ...opts.headers,
+      'X-Forma-Owner': 'browser-' + editorId,
       ...(workspaceId ? { 'X-Forma-Workspace': workspaceId } : {}),
     },
   })
@@ -63,6 +82,42 @@ async function studioFetch(url, opts = {}) {
     throw Error('This studio changed projects. Refresh before continuing.')
   if (actual) workspaceId = actual
   return r
+}
+let imageCache,
+  canvasAssets = {}
+function syncImageUrls() {
+  if (canvasAssets.shared === doc.assets) return
+  for (const url of Object.values(canvasAssets.urls || {}))
+    URL.revokeObjectURL(url)
+  const urls = {}
+  for (const [id, src] of Object.entries(doc.assets || {})) {
+    const at = src.indexOf(',')
+    const bytes = Uint8Array.from(atob(src.slice(at + 1)), (c) =>
+      c.charCodeAt(0),
+    )
+    urls[id] = URL.createObjectURL(
+      new Blob([bytes], { type: src.slice(5, at - 7) }),
+    )
+  }
+  canvasAssets = { shared: doc.assets, urls }
+}
+async function compactDoc(url, opts = {}) {
+  const cache = imageCache
+  const r = await studioFetch(url, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(cache ? { 'X-Forma-Assets': cache.id } : {}),
+    },
+  })
+  const d = await r.json()
+  if (!r.ok) throw Error(d.error)
+  const tag = r.headers.get('X-Forma-Assets')
+  if (d && tag) {
+    if (tag === cache?.id) d.assets = cache.assets
+    imageCache = { id: tag, assets: d.assets }
+  }
+  return d
 }
 async function load() {
   if (
@@ -74,7 +129,7 @@ async function load() {
     return
   try {
     const revision = doc?.revision || 0
-    const d = await (await studioFetch('/doc?compact&since=' + revision)).json()
+    const d = await compactDoc('/doc?compact&since=' + revision)
     if (!busy && !drag && d && (doc?.revision || 0) === revision) {
       doc = d
       refresh()
@@ -93,19 +148,17 @@ async function change(body, selection = ids) {
   if (busy) return notify('Saving the previous change. Try again.')
   busy = true
   try {
-    const r = await studioFetch('/doc?compact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: doc.revision, ...body }),
-      }),
-      d = await r.json()
-    if (!r.ok) throw Error(d.error)
+    const d = await compactDoc('/doc?compact', {
+      method: 'POST',
+      body: JSON.stringify({ revision: doc.revision, ...body }),
+    })
     doc = d
     ids = selection
     refresh()
     return true
   } catch (e) {
     notify(e.message)
+    if ($('#systemStatus')) $('#systemStatus').textContent = e.message
     if ($('#versionStatus')) $('#versionStatus').textContent = e.message
     if ($('#refError')) $('#refError').textContent = e.message
     refresh()
@@ -124,30 +177,48 @@ function refresh() {
   $('#pagename').textContent = get(page).name
   $('#project').textContent = doc.name || 'Design file'
 }
-function render() {
+function render(affected) {
+  syncImageUrls()
   layout = E.layout(doc)
-  stage.innerHTML = kids(page)
-    .filter((n) => !n.hidden)
-    .map(
-      (n) =>
-        '<div class="art ' +
-        (['frame', 'component'].includes(n.type) ? 'board' : '') +
-        '" style="left:' +
-        n.x +
-        'px;top:' +
-        n.y +
-        'px">' +
+  const prior = new Map(
+    [...stage.children]
+      .filter((n) => n.classList.contains('art'))
+      .map((n) => [n.dataset.art, n]),
+  )
+  let previous = null
+  for (const n of kids(page)) {
+    if (n.hidden) continue
+    let el = prior.get(n.id)
+    prior.delete(n.id)
+    if (!el) {
+      el = document.createElement('div')
+      el.dataset.art = n.id
+    }
+    if (!affected || affected.has(n.id) || !el.isConnected) {
+      el.className =
+        'art ' + (['frame', 'component'].includes(n.type) ? 'board' : '')
+      el.style.left = n.x + 'px'
+      el.style.top = n.y + 'px'
+      const markup =
         (['frame', 'component', 'html'].includes(n.type)
           ? '<div data-id="' +
             n.id +
             '" class="caption">' +
             esc(n.name) +
             '</div>'
-          : '') +
-        E.svg(doc, n.id) +
-        '</div>',
-    )
-    .join('')
+          : '') + E.svg(doc, n.id, canvasAssets, false, layout)
+      if (el.formaMarkup !== markup) {
+        el.innerHTML = markup
+        el.formaMarkup = markup
+      }
+    }
+    const before = previous
+      ? previous.nextElementSibling
+      : stage.firstElementChild
+    if (el !== before) stage.insertBefore(el, before)
+    previous = el
+  }
+  for (const el of prior.values()) el.remove()
   transform()
   paintAgents()
 }
@@ -157,6 +228,7 @@ function transform() {
   all('.caption').forEach(
     (n) => (n.style.transform = 'scale(' + 1 / zoom + ')'),
   )
+  renderPins()
   $('#scale').textContent = Math.round(zoom * 100) + '%'
   selection()
 }
@@ -177,7 +249,7 @@ function selection() {
         'px;transform:rotate(' +
         (n.rotation || 0) +
         'deg)">' +
-        (ids.length === 1 && !n.locked
+        (ids.length === 1 && !n.locked && !get(page).locked
           ? ['00', '10', '01', '11']
               .map(
                 (k) =>
@@ -262,9 +334,27 @@ function jump(id) {
   )
     fit([current])
 }
+let treeKey,
+  treeSelection = []
 function tree() {
   const root = $('#tree'),
     pos = root.scrollTop
+  // Position, text and paint edits don't change the layer list.
+  const key = JSON.stringify([
+    page,
+    [...collapsed],
+    doc.nodes.map((n) => [n.id, n.parent, n.type, n.name, n.hidden, n.locked]),
+  ])
+  if (key === treeKey) {
+    for (const id of new Set([...treeSelection, ...ids]))
+      root
+        .querySelector('[data-node="' + id + '"]')
+        ?.classList.toggle('selected', ids.includes(id))
+    treeSelection = ids.slice()
+    return
+  }
+  treeKey = key
+  treeSelection = ids.slice()
   function branch(parent, depth = 0) {
     return kids(parent)
       .slice()
@@ -330,6 +420,15 @@ function tree() {
           esc(n.name) +
           '</span>' +
           (page === n.id ? ic('Check') : '') +
+          btn(
+            n.locked ? 'Lock' : 'LockOpen',
+            n.locked ? 'Unlock page' : 'Lock page',
+            'data-lock-page="' +
+              n.id +
+              '" class="state ' +
+              (n.locked ? 'keep' : '') +
+              '"',
+          ) +
           '</div>',
       )
       .join('') +
@@ -358,6 +457,14 @@ function tree() {
     tree()
   }
   $('#lab').onclick = () => window.open('/Lab.html', '_blank', 'noopener')
+  for (const b of all('[data-lock-page]')) {
+    b.onclick = (e) => {
+      e.stopPropagation()
+      const p = get(b.dataset.lockPage)
+      apply([set(p.id, { locked: !p.locked })])
+    }
+    b.ondblclick = (e) => e.stopPropagation()
+  }
   all('[data-page]').forEach((b) => {
     b.onclick = () => {
       page = b.dataset.page
@@ -388,11 +495,30 @@ function tree() {
 const panel = (title, html) =>
   '<div class="panel"><h3>' + title + '</h3>' + html + '</div>'
 function inspector() {
-  const n = node(),
+  const n = node()
+      ? {
+          ...node(),
+          ...Object.fromEntries(
+            [
+              'fill',
+              'stroke',
+              'size',
+              'weight',
+              'letterSpacing',
+              'lineHeight',
+              'gap',
+              'pad',
+              'radius',
+              'strokeWidth',
+              'opacity',
+            ].map((k) => [k, layout.map.get(node().id)?.[k]]),
+          ),
+        }
+      : null,
     scroll = $('#properties').scrollTop
   all('nav button').forEach((b, i) => b.classList.toggle('active', i === tab))
   if (tab === 2) {
-    const checks = E.review(doc),
+    const checks = E.review(doc, layout),
       grouped = new Map()
     for (const c of checks) {
       const k = c.title + c.fix
@@ -629,7 +755,13 @@ function inspector() {
       label +
       '" data-key="' +
       key +
-      '" type="number" step="any" value="' +
+      '" type="number" ' +
+      (key === 'letterSpacing'
+        ? 'step="0.1" title="Letter spacing in px. Use a negative value to tighten."'
+        : key === 'weight'
+          ? 'step="1" min="1" max="1000" list="weights" title="Inter variable weights 100–900"'
+          : 'step="any"') +
+      ' value="' +
       esc(n[key] ?? def) +
       '"></div>'
     const grid = (...a) => '<div class="grid">' + a.join('') + '</div>'
@@ -709,7 +841,32 @@ function inspector() {
                 f('weight', 'Wt', 400),
                 f('lineHeight', 'Line', (n.size || 16) * 1.25),
               ) +
-              choices('align', ['left', 'center', 'right']),
+              grid(
+                f('letterSpacing', 'Track', 0),
+                choices('align', ['left', 'center', 'right']),
+              ) +
+              '<datalist id="weights">' +
+              [
+                'Thin',
+                'Extra light',
+                'Light',
+                'Regular',
+                'Medium',
+                'Semibold',
+                'Bold',
+                'Extra bold',
+                'Black',
+              ]
+                .map(
+                  (label, i) =>
+                    '<option value="' +
+                    (i + 1) * 100 +
+                    '">' +
+                    label +
+                    '</option>',
+                )
+                .join('') +
+              '</datalist><small>Tracking in px · Inter 100–900</small>',
           )
         : '') +
       (n.type === 'path'
@@ -753,6 +910,44 @@ function inspector() {
             .join('') +
           '</datalist>',
       ) +
+      (n.type === 'image'
+        ? panel(
+            'Crop and focal point',
+            grid(f('focalX', 'X', 0.5), f('focalY', 'Y', 0.5)) +
+              f('cropZoom', 'Zoom', 1) +
+              '<small>X and Y from 0 to 1 · Zoom from 1 to 32</small><select id="sharedAsset" aria-label="Shared image"><option value="">Shared images</option>' +
+              Object.keys(doc.assets || {})
+                .map(
+                  (k) =>
+                    '<option ' +
+                    (k === n.asset ? 'selected' : '') +
+                    '>' +
+                    esc(k) +
+                    '</option>',
+                )
+                .join('') +
+              '</select>',
+          )
+        : '') +
+      (n.type === 'frame'
+        ? panel(
+            'Comments',
+            (doc.comments || [])
+              .filter((c) => c.frame === n.id)
+              .map(
+                (c) =>
+                  '<button class="issue" data-comment="' +
+                  c.id +
+                  '">' +
+                  (c.resolved ? '✓ ' : '') +
+                  esc(c.text) +
+                  '</button>',
+              )
+              .join('') + '<button id="commentHere">Pin a comment · C</button>',
+          )
+        : '') +
+      effectsPanel(n, f, grid) +
+      bindPanel(n) +
       panel(
         'Parent',
         '<select id="parent">' +
@@ -760,7 +955,7 @@ function inspector() {
             .filter(
               (p) =>
                 ['frame', 'group', 'component', 'page'].includes(p.type) &&
-                p !== n,
+                p.id !== n.id,
             )
             .map(
               (p) =>
@@ -777,6 +972,8 @@ function inspector() {
           esc(n.id) +
           '</small>',
       )
+    wireEffects(n)
+    if ($('#commentHere')) $('#commentHere').onclick = () => pick('comment')
     all('[data-key]').forEach(
       (b) =>
         (b.onchange = () => {
@@ -959,6 +1156,7 @@ const tools = [
   ['image', 'Image', 'Place image'],
   ['component', 'Component', 'Make component'],
   ['html', 'CodeXml', 'Embed HTML'],
+  ['comment', 'Pencil', 'Pin a comment · C'],
 ]
 $('#toolbar').innerHTML = tools
   .map(
@@ -1012,6 +1210,7 @@ ws.onpointerdown = (e) => {
   const p = point(e),
     id = e.target.closest('[data-id]')?.dataset.id,
     handle = e.target.dataset.resize
+  if (tool === 'comment' && !space) return pinNote(p)
   drag = { p, cx: e.clientX, cy: e.clientY, ox, oy }
   if (tool === 'hand' || space || e.button === 1) {
     drag.pan = true
@@ -1031,6 +1230,10 @@ ws.onpointerdown = (e) => {
       return
     }
     if (!ids.includes(id) || e.shiftKey) select(id, e.shiftKey)
+    if (get(page).locked) {
+      drag = null
+      return
+    }
     if (!ids.includes(id)) {
       drag = null
       return
@@ -1093,12 +1296,31 @@ ws.onpointermove = (e) => {
     Object.assign(get(n.id), props)
     return set(n.id, props)
   })
-  render()
+  if (!d.dirty) {
+    d.dirty = new Set()
+    for (let n of d.nodes) {
+      while (n.parent !== page && get(n.parent)) n = get(n.parent)
+      if (n.type === 'component') {
+        d.dirty = null
+        break
+      }
+      d.dirty.add(n.id)
+    }
+  }
+  if (!d.raf)
+    d.raf = requestAnimationFrame(() => {
+      d.raf = 0
+      if (drag === d) render(d.dirty)
+    })
 }
 ws.onpointerup = (e) => {
   const d = drag
   if (!d) return
   drag = null
+  if (d.raf) {
+    cancelAnimationFrame(d.raf)
+    render(d.dirty)
+  }
   $('#ruler').removeAttribute('style')
   $('#ruler').replaceChildren()
   const a = d.p,
@@ -1172,8 +1394,14 @@ ws.onpointerup = (e) => {
   }
 }
 ws.onpointercancel = () => {
+  const d = drag
+  if (!d) return
   drag?.nodes?.forEach((n) => Object.assign(get(n.id), n))
   drag = null
+  if (d.raf) {
+    cancelAnimationFrame(d.raf)
+    render(d.dirty)
+  }
   $('#ruler').removeAttribute('style')
   $('#ruler').replaceChildren()
   refresh()
@@ -1299,6 +1527,7 @@ async function artwork(png) {
     URL.revokeObjectURL(img.src)
   }
 }
+$('#kits').onclick = () => systems()
 $('#export').onclick = () =>
   menu('Export', [
     ['Image', 'PNG · 2×', () => artwork(true)],
@@ -1313,6 +1542,7 @@ $('#export').onclick = () =>
           'application/json',
         ),
     ],
+    ['CodeXml', 'HTML + CSS', exportHTML],
     [
       'ClipboardCheck',
       'Review report',
@@ -1503,6 +1733,8 @@ $('#brand').onclick = () =>
     ],
     ['Upload', 'Open design JSON', () => file('json')],
     ['RotateCw', 'Version history', versionHistory],
+    ['ExternalLink', 'Import website as layers', importWeb],
+    ['Component', 'Design libraries', () => systems()],
     ['LayoutGrid', 'Design references', () => toggleLibrary(true)],
     ['Image', 'Place image', () => file('image')],
     ['CodeXml', 'Embed HTML harness', () => file('html')],
@@ -1517,7 +1749,7 @@ $('#brand').onclick = () =>
       () =>
         modal(
           'Keyboard shortcuts',
-          '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
+          '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw     C   Comment\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
         ),
     ],
   ])
@@ -1678,6 +1910,7 @@ window.onkeydown = (e) => {
   if (e.shiftKey && e.code === 'Digit2' && ids.length)
     fit(ids.map((i) => layout.map.get(i)))
   const toolKey = {
+    c: 'comment',
     v: 'select',
     h: 'hand',
     r: 'rect',
