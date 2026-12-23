@@ -27,7 +27,10 @@
         ><b id="pagename"></b>
       </div>
       <div class="row">
-        <button id="agent"><i></i><span>Agents</span></button><em></em
+        <button id="refs" title="Design references" aria-expanded="false">
+          <i data-icon="LayoutGrid"></i><span>References</span
+          ><small hidden></small></button
+        ><button id="agent"><i></i><span>Agents</span></button><em></em
         ><button id="play" title="Play prototype" data-icon="Play"></button
         ><button id="export">Export <i data-icon="ChevronDown"></i></button
         ><button id="right" title="Inspector" data-icon="PanelRight"></button>
@@ -35,6 +38,35 @@
     </header>
     <main>
       <aside id="tree"></aside>
+      <aside id="library" hidden>
+        <div class="row between">
+          <h3>References</h3>
+          <button id="hideRefs" data-icon="X" title="Back to layers"></button>
+        </div>
+        <button id="refUpload">
+          <i data-icon="Upload"></i>Add screenshots<small
+            >Drop files or paste an image</small
+          >
+        </button>
+        <button id="refNote"><i data-icon="Plus"></i> Add link or note</button>
+        <input
+          id="refFiles"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple
+          hidden
+        />
+        <input
+          type="search"
+          id="refSearch"
+          placeholder="Search references"
+          aria-label="Search references"
+        />
+        <select id="refScope" aria-label="Filter by frame">
+          <option value="">All references</option>
+        </select>
+        <div id="refList"></div>
+      </aside>
       <section id="workspace">
         <div id="stage"></div>
         <div id="selection"></div>
@@ -66,6 +98,8 @@
     <script src="engine.js"></script>
     <script src="icons.js"></script>
     <script src="pixel.js"></script>
+    <link rel="stylesheet" href="references.css" />
+    <script src="references.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

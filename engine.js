@@ -11,6 +11,113 @@
       ' ',
     )
   const children = (d, id) => d.nodes.filter((n) => n.parent === id)
+  // Reference images belong to the design brief. They never become canvas nodes.
+  const referenceKeys = new Set([
+    'id',
+    'name',
+    'src',
+    'source',
+    'notes',
+    'frame',
+    'focus',
+    'origin',
+  ])
+  function validateReferences(d, ids) {
+    if (d.references === undefined) return
+    if (!Array.isArray(d.references)) throw Error('Expected a reference list')
+    const keys = new Set()
+    let total = 0
+    for (const r of d.references) {
+      if (
+        !r ||
+        typeof r.id !== 'string' ||
+        !/^[a-zA-Z][\w-]{0,99}$/.test(r.id) ||
+        keys.has(r.id) ||
+        ids.has(r.id)
+      )
+        throw Error('Invalid or duplicate reference ID')
+      keys.add(r.id)
+      for (const [k, v] of Object.entries(r)) {
+        if (
+          !referenceKeys.has(k) ||
+          typeof v !== 'string' ||
+          (k !== 'src' &&
+            v.length > (k === 'notes' ? 8000 : k === 'source' ? 2048 : 200))
+        )
+          throw Error('Invalid reference field ' + k)
+      }
+      if (!r.name?.trim() || !(r.src || r.notes?.trim() || r.source))
+        throw Error('Include a reference name and an image, source or note.')
+      if (r.frame && ids.get(r.frame)?.type !== 'frame')
+        throw Error('Unknown reference frame ' + r.frame)
+      if (
+        r.source &&
+        /^[a-z]+:/i.test(r.source) &&
+        !/^https?:\/\//i.test(r.source)
+      )
+        throw Error('Use HTTP or HTTPS for a source link.')
+      if (r.source && /^https?:\/\//i.test(r.source)) {
+        const u = new URL(r.source)
+        if (u.username || u.password)
+          throw Error('Remove credentials from the reference URL.')
+      }
+      if (r.src) {
+        if (r.src.length > 8388650)
+          throw Error('Each reference must be at most 6 MiB.')
+        if (
+          !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+            r.src,
+          )
+        )
+          throw Error('Use PNG, JPEG, WebP or GIF for references.')
+        const [prefix, data] = r.src.split(',')
+        const header = atob(data.slice(0, 24))
+        if (
+          data.length % 4 !== 0 ||
+          !{
+            'data:image/png;base64': header.startsWith('\x89PNG\r\n\x1a\n'),
+            'data:image/jpeg;base64': header.startsWith('\xff\xd8\xff'),
+            'data:image/webp;base64':
+              header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP',
+            'data:image/gif;base64': /^GIF8[79]a/.test(header),
+          }[prefix]
+        )
+          throw Error('Invalid reference image header.')
+        total += r.src.length
+      }
+    }
+    if (total > 26_700_000)
+      throw Error('Reference library exceeds 20 MB. Remove or resize an image.')
+  }
+  function referenceList(d, frame, query = '') {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return (d.references || [])
+      .filter((r) => {
+        if (frame && r.frame && r.frame !== frame) return false
+        if (!terms.length) return true
+        const scope = r.frame
+          ? d.nodes.find((n) => n.id === r.frame)?.name
+          : 'Project'
+        const text = [
+          r.id,
+          r.name,
+          r.source,
+          r.origin,
+          r.focus,
+          r.notes,
+          r.frame,
+          scope,
+        ]
+          .join(' ')
+          .toLowerCase()
+        return terms.every((term) => text.includes(term))
+      })
+      .map(({ src, ...meta }) => ({ ...meta, image: !!(src || meta.image) }))
+  }
+  function exportDesign(doc) {
+    const { references, ...design } = doc
+    return design
+  }
   function validate(d) {
     if (!Array.isArray(d.nodes) || !d.nodes.some((n) => n.type === 'page'))
       throw Error('A document needs a page')
@@ -64,6 +171,7 @@
       if (n.link && ids.get(n.link)?.type !== 'frame')
         throw Error('Missing frame for link on ' + n.id)
     }
+    validateReferences(d, ids)
     const done = new Set(),
       path = new Set()
     function visit(n) {
@@ -89,13 +197,30 @@
     return d
   }
   function apply(doc, ops) {
-    const d = clone(doc)
+    const d = clone({ ...doc, references: undefined })
+    if (doc.references) d.references = doc.references.map((r) => ({ ...r }))
     for (const o of ops) {
       const n = d.nodes.find((n) => n.id === o.id)
       if (o.op === 'add') d.nodes.push(clone(o.node))
       else if (o.op === 'tokens') d.tokens = { ...d.tokens, ...o.values }
       else if (o.op === 'brief') d.brief = o.value
-      else if (!n) throw Error('Unknown layer ' + o.id)
+      else if (o.op === 'addReference') {
+        ;(d.references ??= []).push({ ...o.reference })
+      } else if (o.op === 'editReference' || o.op === 'removeReference') {
+        const r = d.references?.find((r) => r.id === o.id)
+        if (!r) throw Error('Unknown reference ' + o.id)
+        if (o.op === 'removeReference')
+          d.references = d.references.filter((v) => v !== r)
+        else {
+          if (!o.props || 'id' in o.props || 'src' in o.props)
+            throw Error('Edit reference metadata only.')
+          for (const [k, v] of Object.entries(o.props)) {
+            if (!referenceKeys.has(k))
+              throw Error('Invalid reference field ' + k)
+            r[k] = v
+          }
+        }
+      } else if (!n) throw Error('Unknown layer ' + o.id)
       else if (o.op === 'set') {
         if (o.props.id || o.props.type)
           throw Error('IDs and types are immutable')
@@ -103,6 +228,8 @@
       } else if (o.op === 'remove') {
         const ids = new Set([n.id])
         for (const id of ids) children(d, id).forEach((c) => ids.add(c.id))
+        for (const ref of d.references || [])
+          if (ids.has(ref.frame)) ref.frame = ''
         d.nodes = d.nodes.filter((c) => !ids.has(c.id))
         d.nodes.forEach((c) => {
           if (ids.has(c.link)) delete c.link
@@ -117,7 +244,7 @@
     return validate(d)
   }
   function layout(doc) {
-    const d = clone(doc),
+    const d = clone({ ...doc, references: undefined }),
       map = new Map(d.nodes.map((n) => [n.id, n]))
     function place(p) {
       let offset = p.pad || 0
@@ -514,7 +641,18 @@
     }
     return issues
   }
-  const api = { apply, validate, layout, svg, review, children, escape, types }
+  const api = {
+    exportDesign,
+    referenceList,
+    apply,
+    validate,
+    layout,
+    svg,
+    review,
+    children,
+    escape,
+    types,
+  }
   if (typeof module !== 'undefined') module.exports = api
   else root.Engine = api
 })(globalThis)

@@ -1,0 +1,234 @@
+#refs[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--sel);
+}
+#refs small {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #1618200c;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+#library {
+  width: 222px;
+  padding: 10px 12px;
+  border-right: 1px solid var(--line);
+}
+#library > .row {
+  margin: 0 0 10px 4px;
+}
+#refUpload {
+  width: 100%;
+  border: 1px dashed #bfc4cc;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px 4px;
+  background: #f8f9fa;
+}
+#refUpload:hover,
+.refCard:hover {
+  border-color: var(--blue);
+}
+#refNote {
+  margin: 7px auto;
+}
+#refList {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.refCard {
+  width: 100%;
+  padding: 8px;
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin-bottom: 12px;
+}
+.refCard img {
+  background: #f0f1f4;
+  border-radius: 5px;
+  width: 100%;
+  height: 146px;
+  object-fit: contain;
+  margin-bottom: 3px;
+}
+.refCard span {
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+body.dropRefs:after {
+  content: 'Drop images to add design references';
+  position: fixed;
+  inset: 12px;
+  background: #f5f9ffee;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--blue);
+  border: 2px dashed;
+  border-radius: 16px;
+  z-index: 20;
+  pointer-events: none;
+}
+dialog.referenceView {
+  width: min(1180px, 96vw);
+  max-width: 96vw;
+}
+.referenceView #dialogbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 252px;
+  gap: 20px;
+}
+#refForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#refForm input,
+#refForm textarea,
+#refForm select {
+  font-size: 12px;
+  color: #23252c;
+  margin-top: 6px;
+}
+#refForm > .row {
+  margin-top: auto;
+}
+#refError {
+  color: #ae2929;
+}
+#referenceArt {
+  min-width: 0;
+  background: #eeeff2;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 10px;
+}
+.refControls button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 3px #0001;
+}
+#refStage {
+  display: flex;
+  gap: 12px;
+  position: relative;
+  flex: 1;
+  min-height: min(55vh, 550px);
+}
+.refPane {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  overflow: auto;
+}
+.refPane > img,
+.refPane > svg {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+#refStage.actual img {
+  width: auto;
+  height: auto;
+}
+#refStage[data-mode-active='overlay'] .refPane:first-child {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: var(--blend, 0.5);
+}
+#refBelow {
+  min-height: 31px;
+  gap: 12px;
+}
+#refBelow select {
+  max-width: 50%;
+  background: white;
+}
+#blend {
+  margin: 0;
+}
+#blend input {
+  padding: 0;
+  vertical-align: middle;
+  max-width: 120px;
+}
+@media (max-width: 1160px) {
+  #library {
+    width: 194px;
+  }
+  #refs span {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .title {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .referenceView #dialogbody {
+    display: block;
+  }
+  #referenceArt {
+    margin-bottom: 16px;
+  }
+  #refStage {
+    min-height: 40vh;
+  }
+}
+@media (max-width: 570px) {
+  #refs small,
+  #actual svg {
+    display: none;
+  }
+  .refControls .row {
+    gap: 0;
+  }
+  .refControls button {
+    padding: 6px 4px;
+  }
+  #refStage {
+    min-height: 32vh;
+  }
+  #refBelow {
+    flex-wrap: wrap;
+  }
+}
+#refSearch,
+#refScope {
+  margin: 0 0 8px;
+}
+.refOrigin {
+  overflow-wrap: anywhere;
+}
+#refStage[data-mode-active='pair'] .refPane::after {
+  position: absolute;
+  content: 'Reference';
+  top: 6px;
+  left: 6px;
+  background: #202127d9;
+  color: white;
+  border-radius: 5px;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+#refStage[data-mode-active='pair'] #compareFrame::after {
+  content: 'Design';
+}

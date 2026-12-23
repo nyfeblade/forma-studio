@@ -102,7 +102,7 @@ test(
     assert.equal(cfg.env.FORMA_PORT, env.FORMA_PORT)
     const c = client()
     await c.init()
-    assert.equal((await c.request('tools/list')).tools.length, 7)
+    assert.equal((await c.request('tools/list')).tools.length, 9)
     assert.match(await c.tool('guide'), /critique/i)
     assert.match(await (await fetch(base)).text(), /Forma Studio/)
     const doc = await c.tool('inspect')
@@ -180,6 +180,201 @@ test(
     assert.ok(png.length > 10000)
     const rows = await c.tool('contrast', { id: 'discover' })
     assert.ok(rows.some((row) => row.id === 'headline' && row.samples > 10))
+    await c.close()
+  },
+)
+test(
+  'references are shared across agents, scoped, reversible and separate from artwork',
+  { timeout: 30000 },
+  async (t) => {
+    const { client, env, dir, base } = await temporaryWorkspace(t)
+    env.FORMA_REFERENCE_DIR = dir
+    const bytes = fs.readFileSync(path.join(__dirname, '../hiker.webp'))
+    fs.writeFileSync(path.join(dir, 'hero.webp'), bytes)
+    const c = client()
+    await c.init()
+    const d = await c.tool('inspect')
+    const record = await c.tool('record_reference', {
+      revision: d.revision,
+      name: 'Hero treatment',
+      filename: 'hero.webp',
+      frame: 'discover',
+      focus: 'Composition',
+      notes: 'Keep text off the focal point.',
+      source: 'https://example.org/hero',
+    })
+    const id = record.reference.id
+    assert.equal(record.reference.image, true)
+    assert.equal(record.reference.src, undefined)
+    await assert.rejects(
+      c.tool('record_reference', { name: 'Stale', notes: 'test', revision: 1 }),
+      /conflict/,
+    )
+    await assert.rejects(
+      c.tool('record_reference', {
+        name: 'Invalid path',
+        filename: '../hero.webp',
+        revision: 2,
+      }),
+      /inbox/,
+    )
+    await assert.rejects(
+      c.tool('record_reference', {
+        name: 'Invalid image',
+        src: 'data:image/png;base64,AAAA',
+        revision: 2,
+      }),
+      /header/,
+    )
+    await assert.rejects(
+      c.tool('record_reference', {
+        name: 'Invalid frame',
+        notes: 'test',
+        frame: 'missing',
+        revision: 2,
+      }),
+      /Unknown reference frame/,
+    )
+    await assert.rejects(
+      c.tool('record_reference', {
+        name: 'Unsafe source',
+        source: 'javascript:alert(1)',
+        revision: 2,
+      }),
+      /HTTP/,
+    )
+    fs.unlinkSync(path.join(dir, 'hero.webp'))
+    await c.close()
+    const other = client()
+    await other.init()
+    const search = await other.tool('references', {
+      query: 'FOCAL example.org',
+      frame: 'discover',
+    })
+    assert.deepEqual(
+      search.references.map((r) => r.id),
+      [id],
+    )
+    assert.equal(search.references[0].source, 'https://example.org/hero')
+    assert.equal(search.references[0].origin, 'hero.webp')
+    assert.equal(search.references[0].notes, 'Keep text off the focal point.')
+    assert.equal(search.references[0].focus, 'Composition')
+    assert.equal(search.references[0].frame, 'discover')
+    assert.equal(
+      (await other.tool('references', { query: 'notpresent' })).references
+        .length,
+      0,
+    )
+    fs.writeFileSync(path.join(dir, 'hero.webp'), bytes)
+    const body = await other.request('tools/call', {
+      name: 'references',
+      arguments: { id },
+    })
+    assert.equal(body.content[1].mimeType, 'image/webp')
+    assert.deepEqual(Buffer.from(body.content[1].data, 'base64'), bytes)
+    assert.equal(
+      (await other.tool('references', { frame: 'detail' })).references.length,
+      0,
+    )
+    assert.equal(
+      (await other.tool('review')).inspect.find((n) => n.id === 'discover')
+        .referenceIds[0],
+      id,
+    )
+    const asset = await fetch(base + '/reference?id=' + id)
+    assert.equal(asset.headers.get('content-type'), 'image/webp')
+    assert.deepEqual(Buffer.from(await asset.arrayBuffer()), bytes)
+    const exported = await other.tool('inspect', { full: true })
+    assert.ok(exported.references[0].src.startsWith('data:image/webp;base64,'))
+    assert.equal(E.svg(exported, 'detail'), E.svg(d, 'detail'))
+    assert.equal((await other.tool('inspect')).references[0].src, undefined)
+    assert.equal(E.svg(exported, 'discover'), E.svg(d, 'discover'))
+    assert.equal(E.exportDesign(exported).references, undefined)
+    assert.equal(
+      E.exportDesign(await other.tool('inspect')).references,
+      undefined,
+    )
+    assert.deepEqual(E.review(exported), E.review(d))
+    assert.equal(
+      JSON.stringify(E.exportDesign(exported)).includes('example.org/hero'),
+      false,
+    )
+    const edit = await other.tool('apply', {
+      revision: 2,
+      ops: [{ op: 'editReference', id, props: { notes: 'Study scale.' } }],
+    })
+    assert.equal(
+      (await other.tool('references')).references[0].notes,
+      'Study scale.',
+    )
+    const removed = await other.tool('apply', {
+      revision: edit.revision,
+      ops: [{ op: 'removeReference', id }],
+    })
+    assert.equal((await other.tool('references')).references.length, 0)
+    await other.tool('undo', { revision: removed.revision })
+    await other.close()
+    const restarted = client()
+    await restarted.init()
+    assert.equal(
+      (await restarted.tool('references')).references[0].notes,
+      'Study scale.',
+    )
+    const saved = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          studio,
+          'add-reference',
+          path.join(dir, 'hero.webp'),
+          'Test CLI',
+          'detail',
+        ],
+        { env },
+      ),
+    )
+    assert.equal(saved.reference.frame, 'detail')
+    const note = await restarted.tool('record_reference', {
+      name: 'Direction',
+      revision: saved.revision,
+      notes: 'Bring links closer together.',
+    })
+    assert.equal(note.reference.image, false)
+    assert.equal(
+      (await restarted.tool('references', { frame: 'detail' })).references
+        .length,
+      2,
+    )
+    await restarted.close()
+  },
+)
+test(
+  'agents can capture a baseline and compare it with a new frame',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 65000 },
+  async (t) => {
+    const { client } = await temporaryWorkspace(t)
+    const c = client()
+    await c.init()
+    const old = await c.tool('record_reference', {
+      name: 'Before',
+      capture: 'discover',
+      revision: 1,
+    })
+    const guide = await c.tool('references', { query: 'before' })
+    assert.equal(guide.references[0].origin, 'Forma · discover · revision 1')
+    await c.tool('apply', {
+      revision: old.revision,
+      ops: [{ op: 'set', id: 'headline', props: { text: 'Summit day' } }],
+    })
+    const result = await c.request('tools/call', {
+      name: 'references',
+      arguments: { id: old.reference.id, compareTo: 'discover' },
+    })
+    assert.deepEqual(
+      result.content.map((x) => x.type),
+      ['text', 'image', 'text', 'image'],
+    )
+    assert.notEqual(result.content[1].data, result.content[3].data)
     await c.close()
   },
 )

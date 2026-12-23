@@ -1,11 +1,13 @@
 {
   "name": "forma-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local canvas, design review tools and a stdio MCP server for UI design agents",
   "license": "MIT",
   "private": true,
   "repository": "github:nyfeblade/forma-studio",
-  "engines": {"node": ">=20"},
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node studio.cjs serve",
     "mcp": "node studio.cjs mcp",

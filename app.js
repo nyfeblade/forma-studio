@@ -59,7 +59,7 @@ async function load() {
     return
   try {
     const revision = doc?.revision || 0
-    const d = await (await fetch('/doc?since=' + revision)).json()
+    const d = await (await fetch('/doc?compact&since=' + revision)).json()
     if (!busy && !drag && d && (doc?.revision || 0) === revision) {
       doc = d
       refresh()
@@ -78,7 +78,7 @@ async function change(body, selection = ids) {
   if (busy) return notify('Saving the previous change. Try again.')
   busy = true
   try {
-    const r = await fetch('/doc', {
+    const r = await fetch('/doc?compact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revision: doc.revision, ...body }),
@@ -88,8 +88,10 @@ async function change(body, selection = ids) {
     doc = d
     ids = selection
     refresh()
+    return true
   } catch (e) {
     notify(e.message)
+    if ($('#refError')) $('#refError').textContent = e.message
     refresh()
   } finally {
     busy = false
@@ -102,6 +104,7 @@ function refresh() {
   render()
   tree()
   inspector()
+  updateLibrary()
   $('#pagename').textContent = get(page).name
   $('#project').textContent = doc.name || 'Design file'
 }
@@ -1196,6 +1199,7 @@ for (const [b, a] of [
   ['right', 'properties'],
 ])
   $('#' + b).onclick = () => {
+    if (a === 'tree' && !$('#library').hidden) return toggleLibrary(false)
     $('#' + a).hidden = !$('#' + a).hidden
     fit()
   }
@@ -1207,7 +1211,12 @@ function modal(title, html, player = false) {
   if (!dlg.open) dlg.showModal()
 }
 $('#close').onclick = () => dlg.close()
-dlg.onclose = () => $('#dialogbody').replaceChildren()
+dlg.onclose = () => {
+  if (!dlg.open) {
+    dlg.classList.remove('referenceView')
+    $('#dialogbody').replaceChildren()
+  }
+}
 function menu(title, rows) {
   modal(
     title,
@@ -1279,9 +1288,13 @@ $('#export').onclick = () =>
     ['PenTool', 'SVG · Editable vector', () => artwork(false)],
     [
       'FileJson',
-      'Whole document · JSON',
+      'Design only · JSON',
       () =>
-        save('design.json', JSON.stringify(doc, null, 2), 'application/json'),
+        save(
+          'design.json',
+          JSON.stringify(E.exportDesign(doc), null, 2),
+          'application/json',
+        ),
     ],
     [
       'ClipboardCheck',
@@ -1310,7 +1323,16 @@ function file(t) {
         name = input.name
       if (t === 'json') {
         const d = E.validate(JSON.parse(await input.text()))
-        if (confirm('Replace this design with ' + name + '?')) {
+        if (
+          confirm(
+            'Replace this design with ' +
+              name +
+              '?' +
+              (doc.references?.length
+                ? ' This also replaces its reference library. Save a copy of your local project file first.'
+                : ''),
+          )
+        ) {
           await change({ document: d }, [])
           fit()
         }
@@ -1356,7 +1378,7 @@ $('#brand').onclick = () =>
       'New document',
       async () => {
         const name = prompt(
-          'Document name · replaces the current document. Export a copy first.',
+          'New document name. This replaces the design and reference library. Copy the local project file first to keep both.',
         )
         if (name) {
           await change(
@@ -1375,6 +1397,7 @@ $('#brand').onclick = () =>
       },
     ],
     ['Upload', 'Open design JSON', () => file('json')],
+    ['LayoutGrid', 'Design references', () => toggleLibrary(true)],
     ['Image', 'Place image', () => file('image')],
     ['CodeXml', 'Embed HTML harness', () => file('html')],
     [
@@ -1401,12 +1424,13 @@ window.onkeydown = (e) => {
   if (dlg.open || e.target.matches('input,select,textarea') || !doc) return
   const k = e.key.toLowerCase(),
     cmd = e.metaKey || e.ctrlKey
+  if (cmd && k === 'v') return
   if (cmd) {
     const action = {
       z: () => $(e.shiftKey ? '#redo' : '#undo').click(),
       d: () => duplicate(),
       c: () => (clipboard = copy()),
-      v: () => clipboard && duplicate(clipboard),
+
       g: () => group('group'),
       a: () => {
         ids = kids(page).map((n) => n.id)
@@ -1430,7 +1454,9 @@ window.onkeydown = (e) => {
   }
   if (k === 'tab') {
     e.preventDefault()
-    $('#tree').hidden = $('#properties').hidden = !$('#tree').hidden
+    const side = $('#library').hidden ? $('#tree') : $('#library')
+    side.hidden = $('#properties').hidden = !side.hidden
+    $('#refs').setAttribute('aria-expanded', String(!$('#library').hidden))
     fit()
   }
   if (k === 'backspace' || k === 'delete') {
@@ -1467,5 +1493,6 @@ window.onkeyup = (e) => {
   if (e.code === 'Space') space = false
 }
 window.onresize = () => doc && fit()
+setupLibrary()
 load()
 setInterval(load, 1100)
