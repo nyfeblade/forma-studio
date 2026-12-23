@@ -4432,3 +4432,54 @@ test(
     await c.close()
   },
 )
+
+// Run browser fixtures serially with the other studio integration checks.
+test(
+  'example capture serves a fixed local state at both sizes and supports a scroll anchor',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 35000 },
+  async (t) => {
+    const { adapter } = require('../examples/app-capture.cjs')
+    const { PNG } = require('pngjs')
+    assert.throws(() => adapter('checkout', 'https://example.org/'))
+    const listen = async (server) => {
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      t.after(() => server.close())
+      return 'http://127.0.0.1:' + server.address().port
+    }
+    const url = await listen(
+      require('node:http').createServer((req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html' })
+        res.end(
+          '<!doctype html><style>body{margin:0;height:3000px}#total{position:absolute;top:1100px;width:60px;height:32px;background:#006633}</style><div id="total"></div>',
+        )
+      }),
+    )
+    const endpoint =
+      (await listen(adapter('checkout', url + '/checkout', 'total'))) +
+      '/capture'
+    const shot = async (state, width, anchorY) =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'X-Forma-Capture': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state, width, height: 844, anchorY }),
+      })
+    assert.equal((await shot('other', 390)).status, 400)
+    assert.equal((await shot('checkout', 3000)).status, 400)
+    for (const width of [390, 1440]) {
+      const r = await shot('checkout', width, 168)
+      assert.equal(
+        r.status,
+        200,
+        'Capture failed during ' + r.headers.get('x-forma-failure'),
+      )
+      assert.equal(r.headers.get('x-forma-anchor-y'), '168')
+      assert.equal(r.headers.get('x-forma-state'), 'checkout')
+      const png = PNG.sync.read(Buffer.from(await r.arrayBuffer()))
+      assert.equal(png.width, width)
+      assert.equal(png.height, 844)
+      const i = (width * 172 + 8) * 4
+      assert.deepEqual([...png.data.slice(i, i + 4)], [0, 102, 51, 255])
+    }
+  },
+)

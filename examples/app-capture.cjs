@@ -66,6 +66,8 @@ function adapter(state, address, anchorId) {
       browser = await chromium.launch({
         executablePath: require('../browser-path.cjs')(),
         chromiumSandbox: true,
+        // Windows runners may lack a working hardware compositor.
+        args: process.platform === 'win32' ? ['--disable-gpu'] : [],
         timeout: left(),
       })
       stage = 'context'
@@ -95,7 +97,7 @@ function adapter(state, address, anchorId) {
       })
       if (anchorY != null) {
         stage = 'anchor'
-        const y = await page.evaluate(
+        await page.evaluate(
           ({ anchorId, anchorY }) => {
             const el = document.getElementById(anchorId)
             if (!el) throw Error('Missing anchor')
@@ -103,16 +105,32 @@ function adapter(state, address, anchorId) {
               top: el.getBoundingClientRect().top - anchorY,
               behavior: 'instant',
             })
-            return Math.round(el.getBoundingClientRect().top)
           },
           { anchorId, anchorY },
         )
-        if (y < 0 || y >= height) return reject(422)
-        res.setHeader('X-Forma-Anchor-Y', String(y))
+      }
+      // Let the viewport paint after scrolling before asking Chromium for
+      // its composited surface. Recheck the anchor after late layout shifts.
+      stage = 'paint'
+      const position = await page.evaluate(
+        async (id) => {
+          await new Promise(requestAnimationFrame)
+          await new Promise(requestAnimationFrame)
+          if (!id) return null
+          const element = document.getElementById(id)
+          return element ? Math.round(element.getBoundingClientRect().top) : -1
+        },
+        anchorY == null ? null : anchorId,
+      )
+      if (anchorY != null) {
+        if (!Number.isFinite(position) || position < 0 || position >= height)
+          return reject(422)
+        res.setHeader('X-Forma-Anchor-Y', String(position))
       }
       stage = 'screenshot'
       const png = await page.screenshot({
         animations: 'disabled',
+        scale: 'css',
         caret: 'hide',
       })
       if (page.url() !== target.href || png.length > 6 * 1024 * 1024)
