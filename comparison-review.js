@@ -422,7 +422,7 @@ const ComparisonReview = (() => {
             evidence =
               'Text area at ' +
               subject +
-              ' measure ' +
+              ' measures ' +
               ink.app.w +
               ' × ' +
               ink.app.h +

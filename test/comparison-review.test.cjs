@@ -244,7 +244,11 @@ test(
     assert.equal((await shot('checkout', 3000)).status, 400)
     for (const width of [390, 1440]) {
       const r = await shot('checkout', width, 168)
-      assert.equal(r.status, 200)
+      assert.equal(
+        r.status,
+        200,
+        'Capture failed during ' + r.headers.get('x-forma-failure'),
+      )
       assert.equal(r.headers.get('x-forma-anchor-y'), '168')
       assert.equal(r.headers.get('x-forma-state'), 'checkout')
       const png = PNG.sync.read(Buffer.from(await r.arrayBuffer()))

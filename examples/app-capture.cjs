@@ -35,6 +35,11 @@ function adapter(state, address, anchorId) {
       return reject(403)
     if (busy) return reject(429)
     let browser, timer
+    let stage = 'request'
+    // A cold browser launch can take longer than navigation on a busy host.
+    // Share the client's 15-second budget across all phases.
+    const deadline = Date.now() + 14000
+    const left = () => Math.max(1, deadline - Date.now())
     busy = true
     try {
       if (!(Number(req.headers['content-length']) <= 2048)) return reject(413)
@@ -57,12 +62,14 @@ function adapter(state, address, anchorId) {
             anchorY >= height))
       )
         return reject(400)
+      stage = 'launch'
       browser = await chromium.launch({
         executablePath: require('../browser-path.cjs')(),
         chromiumSandbox: true,
-        timeout: 4500,
+        timeout: left(),
       })
-      timer = setTimeout(() => browser.close().catch(() => {}), 9000)
+      stage = 'context'
+      timer = setTimeout(() => browser?.close().catch(() => {}), left())
       const page = await browser.newPage({
         viewport: { width, height },
         deviceScaleFactor: 1,
@@ -70,7 +77,7 @@ function adapter(state, address, anchorId) {
         reducedMotion:
           input.reducedMotion === false ? 'no-preference' : 'reduce',
       })
-      page.setDefaultTimeout(4500)
+      page.setDefaultTimeout(left())
       await page.route('**/*', (route) => {
         const r = route.request()
         return new URL(r.url()).origin === target.origin &&
@@ -79,10 +86,15 @@ function adapter(state, address, anchorId) {
           : route.abort()
       })
       await page.routeWebSocket('**/*', (socket) => socket.close())
+      stage = 'navigation'
       const response = await page.goto(target.href)
       if (!response?.ok() || page.url() !== target.href) return reject(422)
-      await page.evaluate(() => document.fonts.ready)
+      stage = 'fonts'
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
       if (anchorY != null) {
+        stage = 'anchor'
         const y = await page.evaluate(
           ({ anchorId, anchorY }) => {
             const el = document.getElementById(anchorId)
@@ -98,6 +110,7 @@ function adapter(state, address, anchorId) {
         if (y < 0 || y >= height) return reject(422)
         res.setHeader('X-Forma-Anchor-Y', String(y))
       }
+      stage = 'screenshot'
       const png = await page.screenshot({
         animations: 'disabled',
         caret: 'hide',
@@ -113,8 +126,17 @@ function adapter(state, address, anchorId) {
         'Cache-Control': 'no-store',
       })
       res.end(png)
-    } catch {
-      if (!res.headersSent) reject(500)
+    } catch (error) {
+      if (!res.headersSent) {
+        res.setHeader('X-Forma-Failure', stage)
+        reject(
+          stage === 'request'
+            ? 400
+            : error.name === 'TimeoutError' || Date.now() >= deadline
+              ? 504
+              : 500,
+        )
+      }
     } finally {
       clearTimeout(timer)
       await browser?.close().catch(() => {})
