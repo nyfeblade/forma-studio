@@ -77,6 +77,26 @@ async function studioFetch(url, opts = {}) {
       ...(workspaceId ? { 'X-Forma-Workspace': workspaceId } : {}),
     },
   })
+  if (r.status === 401) {
+    location.replace('/')
+    throw Error('Sign in again.')
+  }
+  const user = r.headers.get('x-forma-user')
+  if (user && !$('#signOut')) {
+    const role = r.headers.get('x-forma-role')
+    const form = document.createElement('form')
+    form.id = 'signOut'
+    form.method = 'post'
+    form.action = '/logout'
+    form.innerHTML =
+      '<button type="submit" title="Sign out">' +
+      esc(user) +
+      ' · ' +
+      esc(role) +
+      ' · Sign out</button>'
+    $('#right').after(form)
+    document.body.dataset.role = role
+  }
   const actual = r.headers.get('x-forma-workspace')
   if (workspaceId && actual !== workspaceId)
     throw Error('This studio changed projects. Refresh before continuing.')
@@ -145,6 +165,10 @@ async function load() {
   }
 }
 async function change(body, selection = ids) {
+  if (document.body.dataset.role === 'viewer') {
+    refresh()
+    return notify('Viewer access is read-only.')
+  }
   if (busy) return notify('Saving the previous change. Try again.')
   busy = true
   try {
@@ -336,6 +360,11 @@ function jump(id) {
 }
 let treeKey,
   treeSelection = []
+function openLab() {
+  if (document.body.dataset.role)
+    return notify('Use the local HTML Lab for executable prototypes.')
+  window.open('/Lab.html', '_blank', 'noopener')
+}
 function tree() {
   const root = $('#tree'),
     pos = root.scrollTop
@@ -456,7 +485,7 @@ function tree() {
     collapsed = collapsed.size ? new Set() : new Set(doc.nodes.map((n) => n.id))
     tree()
   }
-  $('#lab').onclick = () => window.open('/Lab.html', '_blank', 'noopener')
+  $('#lab').onclick = openLab
   for (const b of all('[data-lock-page]')) {
     b.onclick = (e) => {
       e.stopPropagation()
@@ -1230,7 +1259,7 @@ ws.onpointerdown = (e) => {
       return
     }
     if (!ids.includes(id) || e.shiftKey) select(id, e.shiftKey)
-    if (get(page).locked) {
+    if (get(page).locked || document.body.dataset.role === 'viewer') {
       drag = null
       return
     }
@@ -1707,52 +1736,62 @@ function file(t) {
   f.click()
 }
 $('#brand').onclick = () =>
-  menu('Forma Studio', [
+  menu(
+    'Forma Studio',
     [
-      'File',
-      'New document',
-      async () => {
-        const name = prompt(
-          'New document name. This replaces the design and reference library. The current project will be saved in Version history.',
-        )
-        if (name) {
-          await change(
-            {
-              document: {
-                name,
-                brief: '',
-                tokens: doc.tokens,
-                nodes: [{ type: 'page', id: 'page1', name: 'Page 1' }],
-              },
-            },
-            [],
+      [
+        'File',
+        'New document',
+        async () => {
+          const name = prompt(
+            'New document name. This replaces the design and reference library. The current project will be saved in Version history.',
           )
-          fit()
-        }
-      },
-    ],
-    ['Upload', 'Open design JSON', () => file('json')],
-    ['RotateCw', 'Version history', versionHistory],
-    ['ExternalLink', 'Import website as layers', importWeb],
-    ['Component', 'Design libraries', () => systems()],
-    ['LayoutGrid', 'Design references', () => toggleLibrary(true)],
-    ['Image', 'Place image', () => file('image')],
-    ['CodeXml', 'Embed HTML harness', () => file('html')],
-    [
-      'ExternalLink',
-      'Open HTML Lab',
-      () => window.open('/Lab.html', '_blank', 'noopener'),
-    ],
-    [
-      'BookOpen',
-      'Keyboard shortcuts',
-      () =>
-        modal(
+          if (name) {
+            await change(
+              {
+                document: {
+                  name,
+                  brief: '',
+                  tokens: doc.tokens,
+                  nodes: [{ type: 'page', id: 'page1', name: 'Page 1' }],
+                },
+              },
+              [],
+            )
+            fit()
+          }
+        },
+      ],
+      ['Upload', 'Open design JSON', () => file('json')],
+      ['RotateCw', 'Version history', versionHistory],
+      ['ExternalLink', 'Import website as layers', importWeb],
+      ['Component', 'Design libraries', () => systems()],
+      ['LayoutGrid', 'Design references', () => toggleLibrary(true)],
+      ['Image', 'Place image', () => file('image')],
+      ['CodeXml', 'Embed HTML harness', () => file('html')],
+      ['ExternalLink', 'Open HTML Lab', openLab],
+      [
+        'BookOpen',
+        'Keyboard shortcuts',
+        () =>
+          modal(
+            'Keyboard shortcuts',
+            '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw     C   Comment\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
+          ),
+      ],
+    ].filter(([icon, title]) => {
+      if (!document.body.dataset.role) return true
+      if (icon === 'CodeXml' || title === 'Open HTML Lab') return false
+      return (
+        document.body.dataset.role !== 'viewer' ||
+        [
+          'Design libraries',
+          'Design references',
           'Keyboard shortcuts',
-          '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw     C   Comment\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
-        ),
-    ],
-  ])
+        ].includes(title)
+      )
+    }),
+  )
 let teamState
 function paintAgents() {
   if (!teamState) return
@@ -1855,7 +1894,7 @@ async function pollAgents() {
 $('#agent').onclick = () => {
   modal(
     'Agents',
-    '<section id="teamStatus"></section><details class="agentSetup"><summary>Connect an agent and load skills</summary><p>Run <code>node studio.cjs config</code> in the Forma directory. Use the printed command and arguments with an MCP client over stdio. Start one connection per agent.</p><p>Choose a built-in prompt or pass its topic to the guide tool.</p><pre>node studio.cjs guide team\nnode studio.cjs guide references\nnode studio.cjs guide design\nnode studio.cjs guide review</pre><p><a href="/coach.md" target="_blank">Design playbook</a> · <a href="/schema.md" target="_blank">Layer schema</a></p></details>',
+    '<section id="teamStatus"></section><details class="agentSetup"><summary>Connect an agent and load skills</summary><p>Run <code>node studio.cjs config</code> in the Forma directory. Use the printed command and arguments with an MCP client over stdio. Start one connection per agent.</p><p>Choose a built-in prompt or pass its topic to the guide tool.</p><pre>node studio.cjs guide team\nnode studio.cjs guide library\nnode studio.cjs guide references\nnode studio.cjs guide design\nnode studio.cjs guide review</pre><p><a href="/coach.md" target="_blank">Design playbook</a> · <a href="/schema.md" target="_blank">Layer schema</a></p></details>',
   )
   if (!teamState?.agents.length) $('.agentSetup').open = true
   paintAgents()
@@ -1938,5 +1977,27 @@ window.onkeyup = (e) => {
 }
 window.onresize = () => doc && fit()
 setupLibrary()
-load()
-setInterval(load, 1100)
+async function syncCanvas() {
+  let delay = 1000
+  try {
+    await load()
+    if (
+      doc &&
+      !busy &&
+      !drag &&
+      !document.hidden &&
+      !dlg.open &&
+      !document.activeElement.matches('input,textarea,select')
+    ) {
+      const r = await studioFetch('/changes?since=' + doc.revision, {
+        signal: AbortSignal.timeout(22000),
+      })
+      if (r.status === 204) delay = 0
+    } else if (doc) delay = 300
+  } catch {}
+  setTimeout(syncCanvas, delay)
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) load()
+})
+syncCanvas()

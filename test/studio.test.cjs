@@ -25,6 +25,14 @@ async function temporaryWorkspace(t) {
     FORMA_LIBRARY_DIR: path.join(dir, 'libraries'),
     FORMA_AGENT_ID: '',
   }
+  for (const k of [
+    'FORMA_SERVER',
+    'FORMA_TOKEN_FILE',
+    'FORMA_TEAM_DIR',
+    'FORMA_DEV_ORIGIN',
+    'FORMA_BIND',
+  ])
+    delete env[k]
   const children = new Set()
   t.after(async () => {
     for (const child of children)
@@ -1216,3 +1224,196 @@ test('page lock toggles preserve the previous personal undo and replacement reti
   await assert.rejects(a.tool('undo', { revision: 7 }), /No personal/)
   await a.close()
 })
+
+test(
+  'HTTPS team server authenticates browser sessions and remote MCP authors, enforces read-only access and revokes keys',
+  { timeout: 60000 },
+  async (t) => {
+    const { env, dir, launch, client } = await temporaryWorkspace(t)
+    const origin = 'https://127.0.0.1:' + env.FORMA_PORT
+    const cert = path.join(dir, 'cert.pem'),
+      key = path.join(dir, 'tls.key'),
+      config = path.join(dir, 'openssl.cnf')
+    fs.writeFileSync(
+      config,
+      '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=127.0.0.1\n[ext]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\n',
+    )
+    const openssl =
+      process.platform === 'win32' &&
+      fs.existsSync('C:/Program Files/Git/usr/bin/openssl.exe')
+        ? 'C:/Program Files/Git/usr/bin/openssl.exe'
+        : 'openssl'
+    try {
+      execFileSync(
+        openssl,
+        [
+          'req',
+          '-newkey',
+          'rsa:2048',
+          '-x509',
+          '-nodes',
+          '-days',
+          '1',
+          '-config',
+          config,
+          '-keyout',
+          key,
+          '-out',
+          cert,
+        ],
+        { stdio: 'ignore' },
+      )
+    } catch (e) {
+      if (e.code === 'ENOENT' && !process.env.CI)
+        return t.skip('OpenSSL is required for this TLS fixture')
+      throw e
+    }
+    Object.assign(env, {
+      FORMA_TEAM_DIR: path.join(dir, 'team'),
+      FORMA_ORIGIN: origin,
+      FORMA_TLS_CERT: cert,
+      FORMA_TLS_KEY: key,
+      NODE_EXTRA_CA_CERTS: cert,
+    })
+    const manage = (...args) =>
+      execFileSync(process.execPath, [studio, ...args], {
+        env: { ...env, FORMA_SERVER: '' },
+        cwd: dir,
+        stdio: 'pipe',
+      })
+    const member = (name, role = 'editor') => {
+      const file = path.join(dir, name + '.key')
+      manage('member-add', name, role, file)
+      return file
+    }
+    const one = member('writer'),
+      two = member('critic'),
+      reader = member('observer', 'viewer')
+    assert.throws(() => member('writer'))
+    const server = launch('host')
+    await once(server.stdout, 'data')
+    const ca = fs.readFileSync(cert)
+    function request(route, method = 'GET', headers = {}, data = '') {
+      return new Promise((resolve, reject) => {
+        const r = require('node:https').request(
+          origin + route,
+          { method, ca, headers },
+          (res) => {
+            let body = ''
+            res.on('data', (part) => (body += part))
+            res.on('end', () =>
+              resolve({ status: res.statusCode, headers: res.headers, body }),
+            )
+          },
+        )
+        r.on('error', reject)
+        r.end(data)
+      })
+    }
+    for (const route of [
+      '/doc',
+      '/reference',
+      '/health',
+      '/team',
+      '/versions',
+      '/svg',
+      '/example.json',
+    ])
+      assert.equal((await request(route)).status, 401)
+    assert.match((await request('/')).body, /Sign in to your team/)
+    const login = await request(
+      '/login',
+      'POST',
+      { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+      new URLSearchParams({
+        key: fs.readFileSync(reader, 'utf8').trim(),
+      }).toString(),
+    )
+    assert.equal(login.status, 303)
+    const cookie = login.headers['set-cookie'][0]
+    assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/)
+    const headers = {
+      Cookie: cookie.split(';')[0],
+      Origin: origin,
+      'Content-Type': 'application/json',
+    }
+    assert.equal((await request('/doc', 'GET', headers)).status, 200)
+    assert.equal(
+      (
+        await request(
+          '/doc',
+          'POST',
+          { Cookie: headers.Cookie, 'Content-Type': 'application/json' },
+          '{}',
+        )
+      ).status,
+      403,
+    )
+    for (const route of [
+      '/doc',
+      '/checkpoint',
+      '/capture-url',
+      '/import-url',
+      '/library',
+    ])
+      assert.equal(
+        (await request(route, 'POST', headers, '{"action":"publish"}')).status,
+        403,
+      )
+    env.FORMA_SERVER = origin
+    env.FORMA_TOKEN_FILE = one
+    const a = client()
+    await a.init()
+    env.FORMA_TOKEN_FILE = two
+    const b = client()
+    await b.init()
+    env.FORMA_TOKEN_FILE = reader
+    const v = client()
+    await v.init()
+    const edit = (c, revision, props) =>
+      c.tool('apply', { revision, ops: [{ op: 'set', id: 'intro', props }] })
+    const notice = request('/changes?since=1', 'GET', headers)
+    await edit(a, 1, { weight: 700 })
+    const signal = await notice
+    assert.equal(signal.status, 204)
+    assert.equal(signal.body, '')
+    await edit(b, 2, { letterSpacing: -1.125 })
+    await a.tool('undo', { revision: 3 })
+    const d = await v.tool('inspect')
+    const n = d.nodes.find((n) => n.id === 'intro')
+    assert.equal(n.letterSpacing, -1.125)
+    assert.notEqual(n.weight, 700)
+    assert.equal(d.revision, 4)
+    await assert.rejects(edit(v, 4, { text: 'Blocked' }), /read-only/)
+    const { comment } = await b.tool('comments', {
+      action: 'add',
+      frame: 'detail',
+      revision: 4,
+      x: 10,
+      y: 20,
+      text: 'Check weight',
+      author: 'writer',
+    })
+    assert.equal(comment.author, 'critic')
+    assert.equal(
+      (await a.tool('comments', { frame: 'detail' })).comments[0].text,
+      'Check weight',
+    )
+    const configOut = execFileSync(process.execPath, [studio, 'config'], {
+      env,
+      cwd: dir,
+    }).toString()
+    assert.ok(!configOut.includes(fs.readFileSync(reader, 'utf8').trim()))
+    assert.equal(
+      JSON.parse(configOut).mcpServers.forma.env.FORMA_SERVER,
+      origin,
+    )
+    manage('member-remove', 'observer')
+    assert.equal((await request('/doc', 'GET', headers)).status, 401)
+    await assert.rejects(v.tool('inspect'), /valid Forma team key/)
+    assert.equal(fs.existsSync(env.FORMA_PROJECT), false)
+    await v.close()
+    await b.close()
+    await a.close()
+  },
+)

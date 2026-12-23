@@ -64,6 +64,7 @@ async function run() {
     {
       env: {
         ...process.env,
+        FORMA_SERVER: '',
         FORMA_PORT: port,
         FORMA_PROJECT: file,
         FORMA_LIBRARY_DIR: path.join(dir, 'libraries'),

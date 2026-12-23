@@ -2,11 +2,11 @@
 
 [![Cross-platform tests](https://github.com/nyfeblade/forma-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/nyfeblade/forma-studio/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-A local design canvas and [Model Context Protocol](https://modelcontextprotocol.io/) server. You and your coding agent edit the same layers, play linked screens, inspect rendered frames and check visual decisions against a shared brief.
+A local or self-hosted design canvas and [Model Context Protocol](https://modelcontextprotocol.io/) server. You and your coding agent edit the same layers, play linked screens, inspect rendered frames and check visual decisions against a shared brief.
 
 ![Forma's canvas with two editable hiking app frames, a layer list and color tokens](docs/preview.png)
 
-[Update and recover a project](#update-without-losing-projects) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
+[Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
 ## Start locally
 
@@ -44,9 +44,13 @@ node studio.cjs config
 
 Rendering tools use a local Chromium browser. Forma looks for Chrome, Chromium or Edge. Set `FORMA_BROWSER` to an absolute executable path for other installations. The editor, design operations and SVG export work without headless browser software.
 
+## Host for a team
+
+[Deploy with Docker Compose or native Node](HOSTING.md) on an internal server. Each member signs in over HTTPS with an editor or viewer key. Agents use the same stdio command with `FORMA_SERVER` and `FORMA_TOKEN_FILE`. Use the dedicated `host` command for this deployment. The default desktop service stays on loopback.
+
 ## Work with agents
 
-Start **one** `node studio.cjs serve` per project before connecting a team. Give every agent its own stdio connection to the same port and project path. Keep that process running so any one agent can leave. The **Agents** button shows tasks, active reservations, captures and recent changes. Frame labels show the current owner. The CLI can also run `node studio.cjs team`.
+For a desktop workspace, start **one** `node studio.cjs serve` per project before connecting a team. Give every agent its own stdio connection to the same port and project path. Keep that process running so any one agent can leave. The **Agents** button shows tasks, active reservations, captures and recent changes. Frame labels show the current owner. The CLI can also run `node studio.cjs team`.
 
 1. In each client, call `collaborate` with a short name and task. Read `inspect` for frame IDs. Agree who owns changes to the brief, shared colors and master components.
 2. Reserve a frame for sustained work using `{"action":"claim","frame":"discover","name":"Cover","task":"Check title wrapping"}`. A second agent can claim `detail`. A third can research or review both. Claims cover nested layers, expire after ten minutes and can be renewed with the same call. They coordinate MCP writers. A person using the editor or CLI can still make changes.
@@ -55,7 +59,7 @@ Start **one** `node studio.cjs serve` per project before connecting a team. Give
 
 ### Authors and page locks
 
-Give each MCP client a distinct, stable `FORMA_AGENT_ID` in its environment to continue personal undo across restarts. Without this setting, reconnecting starts a new identity. `FORMA_AGENT_NAME` is a display name. The browser uses a local ID per profile and origin. CLI commands share a separate CLI identity. These local identifiers and locks coordinate trusted clients. They provide no authentication.
+In desktop mode give each MCP client a distinct, stable `FORMA_AGENT_ID` in its environment to continue personal undo across restarts. Without this setting, reconnecting starts a new identity. `FORMA_AGENT_NAME` is a display name. The browser uses a local ID per profile and origin. CLI commands share a separate CLI identity. These local identifiers and locks coordinate trusted clients. They provide no authentication.
 
 Undo and redo need the current revision. Forma checks each affected field against the expected value. A change by someone else to a different field can survive your undo. A conflict stops the operation. The running server retains up to 80 undo entries per author. Restart reconstructs a maximum of 12 recent actions **across the project**, using verified saved versions and the activity log. A whole-document replacement starts a new history. Older work is available through saved versions.
 
@@ -165,7 +169,7 @@ Forma copies an older project.json from the checkout on first use, retaining the
 
 ## Local storage and access
 
-The service listens on loopback only. The HTTP address serves the canvas. Agents use stdio. Local programs and connected clients can access the shared design without authentication. Use trusted clients and content. The process that starts the editor owns the session. When that process exits, undo history, reservations and recent activity are cleared. Saved designs stay on disk.
+The desktop service listens on loopback only. See [team hosting](HOSTING.md) for the authenticated server. The HTTP address serves the canvas. Agents use stdio. Local programs and connected clients can access the shared design without authentication. Use trusted clients and content. The process that starts the editor owns the session. When that process exits, undo history, reservations and recent activity are cleared. Saved designs stay on disk.
 
 Set `FORMA_PROJECT` to an absolute JSON file path outside the checkout to choose a different project. Use distinct `FORMA_PORT` values for simultaneous projects. Keep each project’s port and path consistent across clients. Never run two studio servers on different ports against the same file. Run `node studio.cjs config` again after changing these settings. Keep generated configuration private because it contains machine-specific paths.
 

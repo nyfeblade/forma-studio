@@ -16,7 +16,7 @@ function createTeam(now = Date.now) {
       if (!agents.has(c.owner) || c.expires <= now() || !frames.has(id))
         claims.delete(id)
   }
-  function touch(id) {
+  function touch(id, member) {
     if (!id) return
     if (agents.has(id) && now() - agents.get(id).seen > 60000) {
       agents.delete(id)
@@ -24,6 +24,7 @@ function createTeam(now = Date.now) {
     }
     if (!agents.has(id))
       agents.set(id, { id, name: 'Agent ' + id.slice(0, 6), task: '' })
+    if (member) agents.get(id).name = member
     agents.get(id).seen = now()
   }
   function parents(doc, id) {

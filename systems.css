@@ -227,3 +227,43 @@ dialog:has(#systems) {
 #inspector .row:has([data-stop]) input[type='color'] {
   flex: 0 0 27px;
 }
+#signOut button {
+  font-size: 11px;
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+body[data-role='viewer']
+  :is(
+    #undo,
+    #redo,
+    #toolbar,
+    #addPage,
+    #token,
+    #captureUrl,
+    #refNote,
+    #refUpload,
+    [data-lock-page],
+    .item .state,
+    #installKit,
+    [data-insert],
+    #shareLocal,
+    #publishSet,
+    #readBundle
+  ) {
+  display: none;
+}
+body[data-role='viewer'] #inspector :is(input, select, textarea) {
+  pointer-events: none;
+  opacity: 0.78;
+}
+body[data-role] #lab {
+  display: none;
+}
+@media (max-width: 1100px) {
+  body[data-role] header .row.title {
+    display: none;
+  }
+}

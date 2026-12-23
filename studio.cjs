@@ -6,11 +6,16 @@ const fs = require('node:fs'),
   cp = require('node:child_process')
 const [command = 'serve', arg, more] = process.argv.slice(2)
 const session = command === 'mcp' ? require('node:crypto').randomUUID() : null
+const hosting = require('./hosting.cjs')
+const hosted = command === 'host' ? hosting.server() : null
+const remote = process.env.FORMA_SERVER && !hosted ? hosting.client() : null
+if (remote && command === 'serve')
+  throw Error('Use host for a team server or mcp for a remote client.')
 const file = (s) => path.join(__dirname, s),
   read = (s) => fs.readFileSync(file(s), 'utf8'),
-  port = Number(process.env.FORMA_PORT || 4397),
-  host = '127.0.0.1:' + port,
-  base = 'http://' + host
+  port = Number(process.env.FORMA_PORT || (hosted ? 8443 : 4397)),
+  base = hosted?.base || remote?.base || 'http://127.0.0.1:' + port,
+  host = new URL(base).host
 const assets = {
   font:
     'data:font/woff2;base64,' +
@@ -23,13 +28,15 @@ for (const f of ['hiker.webp', 'peaks.webp', 'mountains.webp'])
   assets[f] =
     'data:image/webp;base64,' + fs.readFileSync(file(f)).toString('base64')
 const { locations, storage, writeNew } = require('./storage.cjs')
-const paths = locations()
+const paths = hosted ? locations({ FORMA_PROJECT: hosted.file }) : locations()
 const projectPath = paths.project
 const version = require('./package.json').version
-const workspace = require('node:crypto')
-  .createHash('sha256')
-  .update(projectPath)
-  .digest('hex')
+let workspace = remote
+  ? null
+  : require('node:crypto')
+      .createHash('sha256')
+      .update(hosted ? hosted.base + ' ' + projectPath : projectPath)
+      .digest('hex')
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw Error('Invalid FORMA_PORT')
 function openEditor() {
@@ -51,6 +58,31 @@ function serve() {
   const team = require('./collaboration.cjs').createTeam()
   let capturing = 0
   const waiting = []
+  // Wake canvases on commit. The notification carries no document data.
+  // Each client makes a new authenticated read for the actual revision.
+  const watchers = new Set()
+  function watch(res, since) {
+    if (since !== doc.revision) {
+      res.statusCode = 204
+      return res.end()
+    }
+    if (watchers.size >= 512) {
+      res.statusCode = 503
+      return res.end()
+    }
+    function clear() {
+      clearTimeout(timeout)
+      watchers.delete(wake)
+    }
+    function wake() {
+      clear()
+      res.statusCode = 204
+      res.end()
+    }
+    const timeout = setTimeout(wake, 15000).unref()
+    res.once('close', clear)
+    watchers.add(wake)
+  }
   async function enterCapture() {
     if (capturing < 2) {
       capturing++
@@ -235,8 +267,10 @@ function serve() {
       assetTag = require('node:crypto').randomUUID()
     doc = next
     team.commit(doc, body, id, entry)
+    for (const wake of watchers) wake()
   }
-  const server = http.createServer(async (req, res) => {
+  const create = hosted?.create || http.createServer
+  const server = create(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('X-Frame-Options', 'DENY')
@@ -249,9 +283,13 @@ function serve() {
         req.headers.host !== host ||
         (req.headers.origin && req.headers.origin !== base)
       )
-        throw Error('Local access only')
+        throw Error(
+          hosted ? 'Use the configured team origin.' : 'Local access only',
+        )
       const url = new URL(req.url, base),
         route = url.pathname
+      const user = hosted ? await hosted.authenticate(req, res, route) : null
+      if (hosted && !user) return
       res.setHeader('X-Forma-Workspace', workspace)
       if (
         req.headers['x-forma-workspace'] &&
@@ -260,10 +298,13 @@ function serve() {
         throw Error(
           'The active project changed. Reconnect to the correct studio.',
         )
-      const id = req.headers['x-forma-agent'] || null
+      let id = req.headers['x-forma-agent'] || null
       if (id && !/^[0-9a-f-]{36}$/.test(id)) throw Error('Unknown session')
-      const actor = req.headers['x-forma-owner'] || id || 'editor'
-      team.touch(id)
+      if (user && id) id = hosting.digest(user.id + '/' + id).slice(0, 36)
+      const actor = user
+        ? 'member-' + user.id
+        : req.headers['x-forma-owner'] || id || 'editor'
+      team.touch(id, user?.name)
       const output = () => {
         if (!url.searchParams.has('compact')) return doc
         const out = { ...doc, references: E.referenceList(doc) }
@@ -315,8 +356,21 @@ function serve() {
           s += part
           if (s.length > 30000000) throw Error('Document too large')
         }
+        const body = JSON.parse(s)
+        if (user) {
+          hosting.authorize(user, route, body)
+          if (['/capture-url', '/import-url'].includes(route)) {
+            try {
+              require('./browser-path.cjs')()
+            } catch {
+              throw Error(
+                'Website capture requires a Chromium browser on the team server. You can also upload a screenshot.',
+              )
+            }
+          }
+        }
         if (route === '/library') {
-          const a = JSON.parse(s)
+          const a = body
           const { ops, ...result } = require('./libraries.cjs').request(doc, a)
           if (ops) {
             if (a.revision !== doc.revision)
@@ -327,27 +381,29 @@ function serve() {
           return json(result)
         }
         if (route === '/import-url')
-          return json(await importWebsite(JSON.parse(s), id, actor, res))
+          return json(await importWebsite(body, id, actor, res))
         if (route === '/export-html')
           return json({
             revision: doc.revision,
-            html: require('./web-export.cjs').frameHTML(
-              doc,
-              JSON.parse(s).id,
-              assets,
-            ),
+            html: require('./web-export.cjs').frameHTML(doc, body.id, assets),
           })
         if (route === '/checkpoint') {
-          const { revision } = JSON.parse(s)
+          const { revision } = body
           if (revision !== doc.revision)
             throw Error('Revision conflict. Refresh before saving a version.')
           return json({ id: store.checkpoint(doc), revision: doc.revision })
         }
         if (route === '/team')
-          return json(team.collaborate(doc, id, JSON.parse(s)))
+          return json(
+            team.collaborate(
+              doc,
+              id,
+              user ? { ...body, name: user.name } : body,
+            ),
+          )
         if (route === '/capture-url')
-          return json(await captureReference(JSON.parse(s), res, id, actor))
-        change(JSON.parse(s), id, actor)
+          return json(await captureReference(body, res, id, actor))
+        change(body, id, actor)
         return json(output())
       }
       if (route === '/team')
@@ -356,6 +412,8 @@ function serve() {
           capturing,
           queued: waiting.length,
         })
+      if (route === '/changes' && req.method === 'GET')
+        return watch(res, Number(url.searchParams.get('since')))
       if (route === '/health')
         return json({ service: 'forma-studio', workspace, version })
       if (route === '/doc')
@@ -401,13 +459,18 @@ function serve() {
       res.setHeader('Content-Type', allowed[name])
       res.end(fs.readFileSync(file(name)))
     } catch (e) {
-      res.statusCode = 400
-      json({ error: e.message })
+      res.statusCode = e.status === 403 ? 403 : 400
+      json({
+        error:
+          hosted && e.code
+            ? 'Could not complete the operation. Check server configuration.'
+            : e.message,
+      })
     }
   })
   return new Promise((resolve, reject) => {
     server.once('error', async (err) => {
-      if (err.code !== 'EADDRINUSE') return reject(err)
+      if (hosted || err.code !== 'EADDRINUSE') return reject(err)
       try {
         const status = await fetch(base + '/health', {
           signal: AbortSignal.timeout(2500),
@@ -434,7 +497,7 @@ function serve() {
         ),
       )
     })
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, hosted?.address || '127.0.0.1', () => {
       try {
         doc = store.open(read('example.json'))
         history.load(doc)
@@ -448,6 +511,16 @@ function serve() {
 }
 let owned, starting
 async function ensureStudio() {
+  if (remote) {
+    const info = await api('/health')
+    if (
+      info.service !== 'forma-studio' ||
+      info.version !== version ||
+      !info.workspace
+    )
+      throw Error('Connect to a team server running the same Forma version.')
+    return
+  }
   if (owned) return
   if (!starting)
     starting = serve()
@@ -464,7 +537,8 @@ async function api(route = '/doc', body) {
     fetch(base + route, {
       redirect: 'error',
       headers: {
-        'X-Forma-Workspace': workspace,
+        ...(remote ? { Authorization: remote.authorization } : {}),
+        ...(workspace ? { 'X-Forma-Workspace': workspace } : {}),
         'X-Forma-Owner': session
           ? 'agent-' +
             require('node:crypto')
@@ -487,6 +561,7 @@ async function api(route = '/doc', body) {
     r = await send()
   } catch (err) {
     if (
+      remote ||
       command !== 'mcp' ||
       owned ||
       err.cause?.code !== 'ECONNREFUSED' ||
@@ -498,6 +573,12 @@ async function api(route = '/doc', body) {
   }
   const j = await r.json()
   if (!r.ok) throw Error(j.error)
+  if (remote) {
+    const actual = r.headers.get('x-forma-workspace')
+    if (!actual || (workspace && workspace !== actual))
+      throw Error('Remote workspace changed. Reconnect before editing.')
+    workspace = actual
+  }
   return j
 }
 const inbox = path.resolve(
@@ -940,6 +1021,7 @@ function mcp() {
       await renderer.close()
       await api('/team', { action: 'leave' }).catch(() => {})
       owned?.close()
+      owned?.closeAllConnections()
     }),
   )
   rl.on('line', (line) => {
@@ -1070,6 +1152,12 @@ function mcp() {
   })
 }
 async function main() {
+  if (['member-add', 'member-remove'].includes(command))
+    return hosting.member(command, arg, more, process.argv[5])
+  if (command === 'host') {
+    await serve()
+    return console.log('Forma team workspace started at ' + base)
+  }
   if (command === 'library') {
     const result = await call(
       'library',
@@ -1129,6 +1217,9 @@ async function main() {
   if (command === 'config') {
     const env = Object.fromEntries(
       [
+        'FORMA_SERVER',
+        'FORMA_TOKEN_FILE',
+        'NODE_EXTRA_CA_CERTS',
         'FORMA_PROJECT',
         'FORMA_DATA_DIR',
         'FORMA_AGENT_ID',
@@ -1243,7 +1334,9 @@ async function main() {
 main().catch((e) => {
   console.error(
     e.message === 'fetch failed'
-      ? 'Start Forma Studio first with node studio.cjs serve'
+      ? remote
+        ? 'Unable to reach the team server. Check the HTTPS address and trusted certificate authority.'
+        : 'Start Forma Studio first with node studio.cjs serve'
       : e.message,
   )
   process.exitCode = 1

@@ -1,0 +1,26 @@
+services:
+  forma:
+    build:
+      context: .
+      args:
+        WITH_CHROMIUM: ${WITH_CHROMIUM:-0}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${FORMA_LISTEN_IP:-127.0.0.1}:8443:8443"
+    environment:
+      FORMA_TLS_CERT: /tls/fullchain.pem
+      FORMA_TLS_KEY: /tls/privkey.pem
+      FORMA_ORIGIN: ${FORMA_ORIGIN:?Set the canonical https URL}
+    volumes:
+      - forma-data:/data
+      - ${FORMA_TLS_DIR:?Choose a directory containing fullchain.pem and privkey.pem}:/tls:ro
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  forma-data:

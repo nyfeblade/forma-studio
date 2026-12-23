@@ -14,3 +14,9 @@ MCP.json
 .forma-history/
 *.forma-backup.json
 *.forma-lab.json
+
+# Team runtime data and personal access material
+/team-data/
+*.key
+*.token
+*.pem
