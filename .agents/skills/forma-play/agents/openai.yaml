@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forma Play"
+  short_description: "Test interactive flows and verify fixes in Forma"
+  default_prompt: "Use $forma-play to test both paths of my Forma prototype and report any failing steps."

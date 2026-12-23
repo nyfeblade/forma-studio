@@ -7,6 +7,8 @@ description: Critique or QA a Forma Studio design against its brief, linked fram
 
 Use `boards` to list projects and open the intended board. Confirm `boardId` with `inspect` before acting. Identical layer IDs can occur in different boards.
 
+Use the `play` tool for native interactions. Read `guide` topic `play` for assertions, timed steps and retesting fixes on a fresh revision.
+
 For a shared project, check `collaborate` for current work and use `guide` with topic `team` for frame reservations and handoffs.
 
 Read `inspect`, `review` and open `comments` on the frame. Check relevant component guidance with `library` inspect. State the user's task and expected outcome. For review-only requests, leave the shared document unchanged.

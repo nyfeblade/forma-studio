@@ -1,6 +1,20 @@
 # From design canvas to open design system
 
-## Available in 1.3
+## An open-source design editor
+
+The goal is an editable, self-hostable workspace where people and agents can complete the same design tasks. Keep MIT licensing, local operation, portable projects and recoverable updates as release requirements.
+
+**Available in 1.7.** Local and hosted boards, permissioned team workspaces and native forms are in the editor. Agents can now run [Play through MCP](README.md#test-a-prototype-through-mcp), inspect actual screen state and screenshots and replay a failing flow after an edit. The [signup test](examples/signup.play.json) is an executable example.
+
+**Remaining editor work.** Track these capabilities separately from design library coverage.
+
+- Responsive layout and constraints. Test nested stacks, wrap, min/max, hug and fill across widths with long labels.
+- Interactive components and variants. Preserve instance overrides through state changes, nested swaps and master updates.
+- Vector and text editing. Cover editable Bézier handles, Boolean paths, mixed text runs and font fidelity across platforms.
+- Live collaboration. Add presence and multi-cursor editing alongside current revisions, locks, permissions and per-author undo.
+- Interchange and handoff. Validate round trips for open formats and document which layer properties survive. Include keyboard and accessibility checks in the prototype handoff.
+
+## Design system foundation in 1.3
 
 Forma ships editable token libraries, a versioned local catalog, five Essentials components, light and dark themes, CSS export and a working invitation example. Two projects can install independent copies. Start with the [library guide](.agents/skills/forma-library/SKILL.md) and [supported token types](schema.md#tokens-and-components). The browser tests exercise keyboard confirmation, error recovery and retry at phone and desktop widths.
 

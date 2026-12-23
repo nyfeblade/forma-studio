@@ -36,6 +36,7 @@ node studio.cjs config
 | `apply` | Commit a batch of edits against a known revision |
 | `review` | Locate likely layout, interaction and readability issues |
 | `snapshot` | Render a frame to PNG for visual critique |
+| `play` | Interact with a native prototype, test flows, inspect state and capture screenshots |
 | `contrast` | Estimate contrast behind text from a rendered frame |
 | `library` | Discover, install, place, export or publish versioned components and tokens |
 | `comments` | Read, add, resolve and reopen frame feedback |
@@ -68,6 +69,31 @@ Choose **New board → Start with → Interactive signup flow**. Click **Play** 
 - Other actions include setting or toggling a variable, opening and dismissing overlays and going back. Choose a fade or slide, set frame timing in milliseconds, or enable scrolling on a frame or group whose children extend past its edge. Long pages scroll vertically at the available width.
 - Native Play simulates a flow in memory. It does not send a form, create accounts or persist entered values. Use fictional data. Play state stays separate from undo, exports and collaborators. Design JSON carries interaction settings. Static renders show the designed layers. Trusted local HTML embeds have their own script and network behavior.
 
+### Test a prototype through MCP
+
+Call `guide` with topic `play` for the [Forma Play skill](.agents/skills/forma-play/SKILL.md). Use `inspect` to get frame and layer IDs. The `play` tool drives the same native player as the editor in a private, offline Chromium browser on the agent's machine. Install dependencies and set `FORMA_BROWSER` if Chrome, Edge or Chromium is outside the usual locations. A team viewer can test a board they can read. Editing still requires editor access.
+
+For example, on the signup starter, send this request to `play`.
+
+```json
+{
+  "action": "start",
+  "frame": "signup",
+  "screenshot": true,
+  "steps": [
+    {"action": "click", "target": "continueSignup"},
+    {"action": "assert", "target": "firstName", "expect": {"focus": "firstName", "invalid": true}},
+    {"action": "fill", "target": "firstName", "value": "Ada"},
+    {"action": "select", "target": "plan", "value": "Team"},
+    {"action": "assert", "target": "company", "expect": {"visible": true}}
+  ]
+}
+```
+
+Continue with individual actions or a `run` batch. Use `state` to find controls and `screenshot` to see exactly what the player shows. If an assertion fails, read the failing step, trace, actual frame and error. Use `inspect` and `apply` to repair the affected layers when authorized. Call `start` again with the new revision to retest. Each client has its own session. Play never writes design changes. A board switch, stale revision or access loss ends a session on the next check. Use fictional values because inputs and screenshots can enter client transcripts. Embedded HTML stays inactive in MCP.
+
+For repeatable checks, keep a start request in source control. With Forma running and the signup board selected via `FORMA_BOARD_ID`, run `node studio.cjs play examples/signup.play.json result.png`. This [17-step test](examples/signup.play.json) covers invalid submissions, keyboard input, both branches and retained answers. The CLI prints JSON and exits nonzero on failure. Omit the PNG path for a text-only result. See [the action reference](schema.md#play-through-mcp).
+
 ## Work with agents
 
 For a desktop workspace, start **one** `node studio.cjs serve` for the entire workspace before connecting agents. Give every agent its own stdio connection to the same port and project path. Keep that process running so any one agent can leave. The **Agents** button shows tasks, active reservations, captures and recent changes. Frame labels show the current owner. The CLI can also run `node studio.cjs team`.
@@ -93,6 +119,7 @@ Each [skill](.agents/skills) ships as a SKILL.md file and an MCP prompt with an 
 | --- | --- | --- |
 | [forma-references](.agents/skills/forma-references/SKILL.md) | `references` | Collect evidence, distinguish observations from guesses and share a reference |
 | [forma-design](.agents/skills/forma-design/SKILL.md) | `design` | Translate a brief and references into editable, linked frames |
+| [forma-play](.agents/skills/forma-play/SKILL.md) | `play` | Reproduce an interaction failure and verify the fix on a new revision |
 | [forma-review](.agents/skills/forma-review/SKILL.md) | `review` | Critique a render, prioritize fixes and verify the result |
 | [forma-library](.agents/skills/forma-library/SKILL.md) | `library` | Reuse components, bind semantic tokens and share versioned kits |
 | [forma-team](.agents/skills/forma-team/SKILL.md) | `team` | Coordinate ownership, reconcile edits and hand off work |
@@ -223,6 +250,7 @@ Give the agent this task instruction.
 | `node studio.cjs inspect` | Current nodes, brief, tokens and revision |
 | `node studio.cjs apply edits.json` | Apply a batch with revision checking |
 | `node studio.cjs review` | Layout findings, links and critique questions |
+| `node studio.cjs play flow.json [result.png]` | Replay one native prototype test on the selected board |
 | `node studio.cjs snapshot discover cover.png 2` | Render the example cover at double resolution |
 | `node studio.cjs html discover frame.html` | Export HTML and CSS |
 | `node studio.cjs import-url https://example.com/ main mobile` | Add an editable viewport to the main page |
@@ -236,7 +264,7 @@ For example, save this as edits.json with the current revision from inspect.
 {"revision":1,"ops":[{"op":"set","id":"intro","props":{"text":"A ridge walk above the valleys of South Tyrol."}}]}
 ```
 
-If another editor writes first, inspect again and reconcile the change. The snapshot and contrast tools require Chrome, Chromium or Edge. Set FORMA_BROWSER to a Chromium executable if detection fails. Set FORMA_PORT consistently across processes to use another port.
+If another editor writes first, inspect again and reconcile the change. The play, snapshot and contrast tools require Chrome, Chromium or Edge. Set FORMA_BROWSER to a Chromium executable if detection fails. Set FORMA_PORT consistently across processes to use another port.
 
 ## Scope and verification
 

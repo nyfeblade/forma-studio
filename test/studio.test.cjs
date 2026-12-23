@@ -113,7 +113,7 @@ test(
     assert.equal(cfg.env.FORMA_PORT, env.FORMA_PORT)
     const c = client()
     await c.init()
-    assert.equal((await c.request('tools/list')).tools.length, 18)
+    assert.equal((await c.request('tools/list')).tools.length, 19)
     assert.match(await c.tool('guide'), /critique/i)
     assert.match(await (await fetch(base)).text(), /Forma Studio/)
     const doc = await c.tool('inspect')
@@ -407,6 +407,7 @@ test('built-in skills work as MCP prompts, topic guides and portable files', asy
       'forma-review',
       'forma-team',
       'forma-library',
+      'forma-play',
     ],
   )
   execFileSync(process.execPath, [studio, 'install-skills', dir])
@@ -1488,6 +1489,7 @@ test(
     const second = await alter({
       action: 'createBoard',
       name: 'Specs',
+      template: 'signup',
       project,
     })
     await call(
@@ -1623,12 +1625,30 @@ test(
     await assert.rejects(a.tool('undo', { revision: 2 }), /read-only/)
     await grant('artist', 'viewer')
     await assert.rejects(b.tool('undo', { revision: 2 }), /read-only/)
+    if (process.env.FORMA_RENDER_TESTS === '1') {
+      const preview = await b.tool('play', {
+        action: 'start',
+        frame: 'signup',
+        revision: 2,
+      })
+      assert.equal(preview.state.frame, 'signup')
+    }
     await grant('artist', 'none')
+    if (process.env.FORMA_RENDER_TESTS === '1') {
+      await assert.rejects(
+        b.tool('play', { action: 'screenshot' }),
+        /unavailable/,
+      )
+      await assert.rejects(b.tool('play', { action: 'state' }), /Start Play/)
+    }
     await assert.rejects(b.tool('inspect'), /unavailable/)
     await grant('artist', 'editor', second)
     assert.equal((await b.tool('inspect')).revision, 2)
     await b.tool('undo', { revision: 2 })
-    assert.equal((await b.tool('inspect')).brief, '')
+    assert.equal(
+      (await b.tool('inspect')).brief,
+      require('../signup.json').brief,
+    )
     await grant('designer', 'inherit', first)
     await call(human, '/doc', { revision: 3, action: 'undo' }, first, 403)
     await a.close()
@@ -2113,5 +2133,247 @@ test(
       await browser.close()
       await c.close()
     }
+  },
+)
+
+test(
+  'MCP Play isolates two clients, reports a broken flow and verifies a revision-checked repair',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 95000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const design = structuredClone(require('../signup.json'))
+    design.nodes.find((n) => n.id === 'continueSignup').link = 'personal'
+    design.references = [
+      {
+        id: 'private',
+        name: 'private-reference',
+        notes: 'Do not include in Play',
+      },
+    ]
+    const bytes = JSON.stringify(design)
+    fs.writeFileSync(env.FORMA_PROJECT, bytes)
+    const a = client()
+    await a.init()
+    const b = client()
+    await b.init()
+    const start = { action: 'start', frame: 'signup', revision: 1 }
+    const run = (c, args) =>
+      c.request('tools/call', { name: 'play', arguments: args })
+    const play = (c) => (args) => c.tool('play', args)
+    const [one, two] = await Promise.all([play(a)(start), play(b)(start)])
+    assert.equal(one.state.frame, two.state.frame)
+    assert.doesNotMatch(JSON.stringify(one), /private-reference/)
+    await play(b)({ action: 'type', target: 'firstName', value: 'Pat' })
+    await play(a)({ action: 'click', target: 'help' })
+    const view = await play(a)({ action: 'state' })
+    assert.equal(view.state.overlay, true)
+    assert.equal(view.state.underlay, 'signup')
+    await play(a)({ action: 'press', key: 'Escape' })
+    assert.equal(
+      (await play(a)({ action: 'state', target: 'firstName' })).state.target
+        .value,
+      '',
+    )
+    const flow = require('../examples/signup.play.json')
+    const failed = await run(a, {
+      action: 'run',
+      steps: [...flow.steps, { action: 'restart' }],
+      screenshot: true,
+    })
+    assert.equal(failed.isError, true)
+    const details = JSON.parse(failed.content[0].text)
+    assert.equal(details.failure.step, flow.steps.length)
+    assert.equal(details.state.frame, 'personal')
+    assert.equal(details.trace.at(-1).target, 'continueSignup')
+    assert.equal(failed.content[1].mimeType, 'image/png')
+    assert.equal(
+      (await play(b)({ action: 'state', target: 'firstName' })).state.target
+        .value,
+      'Pat',
+    )
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
+    const inspected = await a.tool('inspect')
+    assert.equal(inspected.revision, 1)
+    const fix = await a.tool('apply', {
+      revision: inspected.revision,
+      ops: [{ op: 'set', id: 'continueSignup', props: { link: 'team' } }],
+    })
+    await assert.rejects(play(a)({ action: 'state' }), /Board changed/)
+    await assert.rejects(play(b)({ action: 'screenshot' }), /Board changed/)
+    await assert.rejects(play(b)(start), /Revision changed/)
+    const retest = await run(a, {
+      ...flow,
+      revision: fix.revision,
+      screenshot: true,
+    })
+    assert.ok(!retest.isError, retest.content[0].text)
+    const passed = JSON.parse(retest.content[0].text)
+    assert.equal(passed.state.frame, 'team')
+    assert.equal(passed.revision, 2)
+    assert.equal(passed.trace.length, flow.steps.length)
+    assert.equal(
+      Buffer.from(retest.content[1].data, 'base64').subarray(1, 4).toString(),
+      'PNG',
+    )
+    assert.equal(
+      (
+        await play(a)({ action: 'check', target: 'teamUpdates', checked: true })
+      ).state.layers.find((n) => n.id === 'teamUpdates').checked,
+      true,
+    )
+    const other = await a.tool('boards', {
+      action: 'createBoard',
+      project: 'default',
+      name: 'Separate',
+      revision: 1,
+    })
+    await a.tool('boards', { action: 'open', board: other.id })
+    await assert.rejects(play(a)({ action: 'state' }), /Start Play/)
+    await b.close()
+    await a.close()
+  },
+)
+test(
+  'MCP Play scrolls, advances timers, masks passwords and blocks embedded code',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 65000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const design = playFixture()
+    const name = design.nodes.find((n) => n.id === 'Name')
+    name.inputType = 'password'
+    fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(design))
+    const c = client()
+    await c.init()
+    const play = (a) => c.tool('play', a)
+    const testValue = 'fixture-secret-only'
+    const result = await play({
+      action: 'start',
+      frame: 'Profile',
+      manualTime: true,
+      steps: [
+        { action: 'fill', target: 'Name', value: testValue },
+        { action: 'press', key: 'Tab' },
+        { action: 'assert', expect: { focus: 'Notes' } },
+        { action: 'assert', target: 'Next', expect: { inView: false } },
+        { action: 'scroll', target: 'List', y: 500 },
+        { action: 'assert', target: 'Next', expect: { inView: true } },
+      ],
+    })
+    assert.doesNotMatch(JSON.stringify(result), /fixture-secret-only/)
+    assert.equal(result.state.layers.find((x) => x.id === 'Name').filled, true)
+    const tick = await play({
+      action: 'run',
+      steps: [
+        { action: 'click', target: 'Next' },
+        { action: 'advance', ms: 349 },
+        { action: 'assert', expect: { frame: 'Wait' } },
+      ],
+    })
+    assert.equal(tick.state.timer.remainingMs, 1)
+    assert.equal((await play({ action: 'advance', ms: 1 })).state.frame, 'Done')
+    await play({ action: 'restart' })
+    assert.equal(
+      (await play({ action: 'state', target: 'Name' })).state.target.filled,
+      false,
+    )
+    const blocked = await play({ action: 'start', frame: 'Embed' })
+    assert.equal(blocked.state.layers[0].kind, 'blockedHTML')
+    const realTime = await play({
+      action: 'start',
+      frame: 'Wait',
+      steps: [{ action: 'wait', ms: 3500, expect: { frame: 'Done' } }],
+    })
+    assert.equal(realTime.state.frame, 'Done')
+    await play({ action: 'stop' })
+    await assert.rejects(play({ action: 'state' }), /Start Play/)
+    await c.close()
+  },
+)
+
+test(
+  'MCP Play identifies covered controls and targets repeated instance fields independently',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 55000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const fixture = playFixture()
+    const node = (type, id, parent, y, props = {}) => ({
+      type,
+      id,
+      name: id,
+      parent,
+      x: 0,
+      y,
+      w: 240,
+      h: 46,
+      fill: '#ffffff',
+      ...props,
+    })
+    fixture.nodes.push(
+      node('frame', 'Form', 'main', 600, { w: 320, h: 440 }),
+      node('component', 'Row', 'main', 1200),
+      node('text', 'Entry', 'Row', 0, {
+        inputType: 'text',
+        text: 'Name',
+        fill: '#303030',
+      }),
+      node('instance', 'FirstRow', 'Form', 10, { ref: 'Row' }),
+      node('instance', 'SecondRow', 'Form', 80, { ref: 'Row' }),
+      node('rect', 'Save', 'Form', 200, { link: 'Done' }),
+      node('rect', 'Blocker', 'Form', 200, { fill: '#000000' }),
+    )
+    fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(fixture))
+    const c = client()
+    await c.init()
+    const play = (a) => c.tool('play', a)
+    const opened = await play({ action: 'start', frame: 'Form' })
+    assert.equal(
+      opened.state.layers.find((n) => n.id === 'Save').centerCoveredBy,
+      'Blocker',
+    )
+    await assert.rejects(
+      play({ action: 'fill', target: 'Entry', value: 'No instance' }),
+      /instance/,
+    )
+    await play({
+      action: 'fill',
+      target: 'Entry',
+      instance: 'FirstRow',
+      value: 'Sam',
+    })
+    await play({
+      action: 'fill',
+      target: 'Entry',
+      instance: 'SecondRow',
+      value: 'Lee',
+    })
+    const fields = (await play({ action: 'state' })).state.layers.filter(
+      (n) => n.id === 'Entry',
+    )
+    assert.deepEqual(
+      fields.map((n) => [n.instance, n.value]),
+      [
+        ['FirstRow', 'Sam'],
+        ['SecondRow', 'Lee'],
+      ],
+    )
+    const blocked = await c.request('tools/call', {
+      name: 'play',
+      arguments: { action: 'click', target: 'Save' },
+    })
+    assert.ok(blocked.isError)
+    assert.match(JSON.parse(blocked.content[0].text).failure.message, /Blocker/)
+    await assert.rejects(
+      play({
+        action: 'run',
+        steps: [{ action: 'restart' }, { action: 'evaluate' }],
+      }),
+      /Unknown Play action/,
+    )
+    assert.equal(
+      (await play({ action: 'state', target: 'Entry', instance: 'FirstRow' }))
+        .state.target.value,
+      'Sam',
+    )
+    await c.close()
   },
 )

@@ -1,0 +1,42 @@
+{
+  "action": "start",
+  "frame": "signup",
+  "width": 430,
+  "height": 900,
+  "manualTime": true,
+  "steps": [
+    { "action": "click", "target": "continueSignup" },
+    {
+      "action": "assert",
+      "target": "firstName",
+      "expect": { "invalid": true, "focus": "firstName", "frame": "signup" }
+    },
+    { "action": "fill", "target": "firstName", "value": "Ada" },
+    { "action": "fill", "target": "email", "value": "ada@example.com" },
+    { "action": "select", "target": "plan", "value": "Personal" },
+    { "action": "assert", "target": "company", "expect": { "visible": false } },
+    { "action": "press", "target": "email", "key": "Enter" },
+    {
+      "action": "assert",
+      "target": "personalGreeting",
+      "expect": { "frame": "personal", "text": "Welcome, Ada" }
+    },
+    { "action": "back" },
+    { "action": "assert", "target": "firstName", "expect": { "value": "Ada" } },
+    { "action": "select", "target": "plan", "value": "Team" },
+    { "action": "assert", "target": "company", "expect": { "visible": true } },
+    { "action": "click", "target": "continueSignup" },
+    {
+      "action": "assert",
+      "target": "company",
+      "expect": { "invalid": true, "focus": "company" }
+    },
+    { "action": "fill", "target": "company", "value": "Orbit" },
+    { "action": "click", "target": "continueSignup" },
+    {
+      "action": "assert",
+      "target": "teamType",
+      "expect": { "text": "Orbit", "frame": "team" }
+    }
+  ]
+}

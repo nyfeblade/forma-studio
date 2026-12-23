@@ -48,3 +48,5 @@
 !play.js
 !play.css
 !signup.json
+!play-driver.cjs
+!play-probe.js

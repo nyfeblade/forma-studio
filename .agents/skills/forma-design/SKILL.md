@@ -7,6 +7,8 @@ description: Create or revise editable UI frames, component instances, tokens an
 
 Use `boards` to list projects and open the intended board. Confirm `boardId` with `inspect` before acting. Identical layer IDs can occur in different boards.
 
+Use the `play` tool for native interactions. Read `guide` topic `play` for assertions, timed steps and retesting fixes on a fresh revision.
+
 For a shared project, check `collaborate` for current work and use `guide` with topic `team` for frame reservations and handoffs.
 
 Read `inspect` to identify the active design, audience, task, revision, tokens, frame IDs and existing component masters. Use `guide` with `topic` set to `schema` for operations. If the MCP tools are absent, a terminal in the Forma checkout can run `node studio.cjs config` to print connection settings and `node studio.cjs guide` for the full guide.

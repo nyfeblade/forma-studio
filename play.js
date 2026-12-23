@@ -1,6 +1,6 @@
 // Play sessions only hold values in memory. A frame change reuses the resolved
 // layout, without writing a revision or applying an edit to the design.
-function play(start = target()) {
+function play(start = target(), clock = window) {
   if (!start) return notify('Add a frame to play.')
   const snapshot = doc,
     prepared = layout,
@@ -43,7 +43,7 @@ function play(start = target()) {
   viewport.after(feedback)
   let current, background, timeout
   function stop() {
-    clearTimeout(timeout)
+    clock.clearTimeout(timeout)
     window.removeEventListener('resize', size)
     dlg.removeEventListener('cancel', cancel)
     controls.remove()
@@ -111,7 +111,7 @@ function play(start = target()) {
     }
   }
   function activate() {
-    clearTimeout(timeout)
+    clock.clearTimeout(timeout)
     const view = current
     title.textContent = view.frame.name
     feedback.hidden = true
@@ -120,8 +120,8 @@ function play(start = target()) {
     backButton.title = background ? 'Close overlay' : 'Back'
     backButton.setAttribute('aria-label', backButton.title)
     if (view.frame.afterLink) {
-      view.started = performance.now()
-      timeout = setTimeout(() => {
+      view.started = clock.performance.now()
+      timeout = clock.setTimeout(() => {
         if (dlg.open && current === view && view.svg.isConnected)
           show(view.frame.afterLink, view.frame)
       }, view.delay)
@@ -149,10 +149,10 @@ function play(start = target()) {
       else {
         background = current
         background.restoreFocus = document.activeElement
-        if (background.started)
+        if (background.started != null)
           background.delay = Math.max(
             1,
-            background.delay - (performance.now() - background.started),
+            background.delay - (clock.performance.now() - background.started),
           )
         background.svg.setAttribute('inert', '')
       }
@@ -396,6 +396,7 @@ function play(start = target()) {
     }
   }
   show(start.id)
+  return () => ({ current, background, canGoBack: !backButton.disabled })
 }
 
 function prototypePanel(n) {

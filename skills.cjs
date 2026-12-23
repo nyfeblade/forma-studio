@@ -1,10 +1,10 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const root = path.join(__dirname, '.agents', 'skills')
-const topics = ['references', 'design', 'review', 'team', 'library']
+const topics = ['references', 'design', 'review', 'team', 'library', 'play']
 function readSkill(topic) {
   if (!topics.includes(topic))
-    throw Error('Choose references, design, review, team or library.')
+    throw Error('Choose references, design, review, team, library or play.')
   const raw = fs
     .readFileSync(path.join(root, 'forma-' + topic, 'SKILL.md'), 'utf8')
     .replaceAll('\r\n', '\n')
