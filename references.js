@@ -625,7 +625,7 @@ function screenComparison(blind = false) {
  <label>${blind ? 'Compare with' : 'Reference'}<select id="refSource">${options(refs)}${blind ? options(frames) : ''}</select></label>
  <label>Width<input id="screenWidth" type="number" min="240" max="1920" value="390" step="1"></label>
  <div class="row"><button data-preset="390">Phone</button><button data-preset="1440">Desktop</button></div>
- ${blind ? '<button class="primary" id="startBlind">Shuffle</button>' : ''}</div>
+ ${blind ? '<button class="primary" id="startBlind">Compare both orders</button>' : ''}</div>
  <div id="compareStatus" class="row between"><span role="status"></span><button id="zoomCompare">100%</button></div>
  <div id="screenStrip"></div><div id="compareChoice" class="row"></div>`,
   )
@@ -730,24 +730,62 @@ function screenComparison(blind = false) {
       })
       if (blind) {
         tools.hidden = true
-        choice.innerHTML =
-          '<span>Which is clearer?</span><button>A</button><button>B</button><button>Tie</button>'
-        for (const button of choice.querySelectorAll('button'))
-          button.onclick = () => {
-            tools.hidden = false
-            choice.textContent =
-              'Your pick · ' +
-              button.textContent +
-              '   /   Forma frame · ' +
-              (flip ? 'B' : 'A') +
-              '   /   No preference saved.'
-            if (document.body.dataset.role !== 'viewer') {
-              const pin = document.createElement('button')
-              pin.textContent = 'Save a preference'
-              pin.onclick = () => recordPreference(ref, frame)
-              choice.append(pin)
+        const revision = doc.revision
+        choice.setAttribute('aria-live', 'polite')
+        function vote(first) {
+          choice.innerHTML =
+            '<span>Round ' +
+            (first ? 2 : 1) +
+            ' of 2 · Which is clearer?</span><button>A</button><button>B</button><button>Tie</button>'
+          for (const [index, button] of [
+            ...choice.querySelectorAll('button'),
+          ].entries())
+            button.onclick = () => {
+              if (ticket !== tick) return
+              if (revision !== doc.revision) {
+                tools.hidden = false
+                choice.textContent =
+                  'The board changed. Start a fresh comparison.'
+                return
+              }
+              const pick = index === 2 ? 'tie' : index + 1
+              if (!first) {
+                // Keep the same two rendered images and swap only their positions.
+                const areas = strip.querySelectorAll('figure > div')
+                areas[0].append(images[1])
+                areas[1].append(images[0])
+                images[0].alt = 'B'
+                images[1].alt = 'A'
+                strip.scrollLeft = 0
+                vote(pick)
+                return
+              }
+              const result = E.orderCheck(first, pick)
+              tools.hidden = false
+              const label = (x) => (x === 1 ? 'A' : x === 2 ? 'B' : 'Tie')
+              const outcome = result.inconsistent
+                ? 'Inconsistent votes · No winner'
+                : result.winner
+                  ? 'Your pick · ' + label(3 - result.winner)
+                  : 'Tie'
+              choice.textContent =
+                outcome +
+                '   /   Votes · ' +
+                label(first) +
+                ' then ' +
+                label(pick) +
+                '   /   Forma frame now · ' +
+                (flip ? 'A' : 'B') +
+                '   /   No preference saved.'
+              if (result.winner && document.body.dataset.role !== 'viewer') {
+                const pin = document.createElement('button')
+                pin.textContent = 'Save a preference'
+                pin.onclick = () => recordPreference(ref, frame)
+                choice.append(pin)
+              }
             }
-          }
+        }
+        vote()
       }
     } catch (err) {
       if (ticket === tick) status.textContent = err.message

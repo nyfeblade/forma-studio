@@ -5,6 +5,7 @@ const fs = require('node:fs'),
 const { randomInt, randomUUID, createHash } = require('node:crypto')
 const E = require('./engine')
 const critic = require('./visual-critic.cjs')
+const { orderCheck } = require('./review-orders.cjs')
 const craft = require('./craft.cjs')
 const catalog = require('./studies/catalog.json')
 const str = { type: 'string' },
@@ -23,7 +24,7 @@ const actions = [
   'discard',
 ]
 const tool = [
-  'For new UI or redesigns start here after inspect. start returns local issues, visual studies and a recipe. directions previews 2–3 private native designs using shared ops plus per-direction ops. refine with additional ops, check before and after renders and resolved findings, then commit only on improvement and a pass. critique checks an existing frame. blind compares to a study, board image reference or another frame, reveal records your choice only for this connection. remember/forget change board preferences only on explicit human feedback.',
+  'For new UI or redesigns start here after inspect. start returns local issues, visual studies and a recipe. directions previews 2–3 private native designs using shared ops plus per-direction ops. refine with additional ops, check before and after renders and resolved findings, then commit only on improvement and a pass. critique checks an existing frame. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
   {
     action: { ...str, enum: actions },
     frame: str,
@@ -66,6 +67,11 @@ const tool = [
       ...str,
       description:
         'Concrete visual observation and reason for the change or decision.',
+    },
+    independent: {
+      type: 'boolean',
+      description:
+        'With blind and compareTo, have the configured reviewer judge both anonymous frame orders in separate requests. Sends both frame previews and the goal. Off by default.',
     },
     compareTo: {
       ...str,
@@ -265,7 +271,7 @@ const plan = [
   'At desktop size compose the whole viewport. Balance the main group below the masthead, give the eye a clear path to the action, avoid an empty lower third or a phone layout adrift. On phones recompose and simplify. Pair related values and controls tightly, keep secondary controls light with generous targets, and keep ordinary guidance calm until an error occurs. Never fill space with invented content.',
   'Before writing the primary screen, use visual directions. Put all common edits (including new parents) in top-level ops. Supply two directions with name, composition, typography, imagery and ops each. One may have empty ops to use the shared base. The other must change spatial hierarchy, scale or framing, not just color. Each builds from the SAME base. No drafts touch the board.',
   'Read the first three things that catch your eye in each render. Name one decision that gives this identity and the strongest reason a senior designer would reject it. Even on a local pass, use refine with id, revision, reason and incremental ops to correct that weakness. Compare both versions, address findings and repeat if weaker or merely tidy. Use commit with that id, revision and reason only after a pass. Apply the winning system to companion screens. Use critique on each and test Play before delivery.',
-  'Use blind against a matching human example or supplied UI reference when available. Give your choice and reason to reveal before disclosing identity. Treat the verdict as advice, never as a human preference.',
+  'Use blind against a matching human example or supplied UI reference when available. Call reveal with the current id, choice and reason for each order before learning identities. Inspect any inconsistent judgments. A model vote is never a human preference.',
 ]
 const allowed = new Set([
   'add',
@@ -382,7 +388,13 @@ async function assessAll(items, goal, review, previous) {
     const groups = items.map((it) => it.images)
     const index = previous ? randomInt(2) : 0
     if (previous) groups.splice(1 - index, 0, previous.images)
-    const result = await review(groups, goal, undefined, !!previous)
+    const result = await critic.vision(
+      groups,
+      goal,
+      undefined,
+      groups.length === 2,
+      review,
+    )
     if (
       result !== null &&
       (!Array.isArray(result) ||
@@ -405,8 +417,8 @@ async function assessAll(items, goal, review, previous) {
       item.views.some((v) => v.blockers.length) ||
       (item.vision &&
         (item.vision.verdict !== 'pass' ||
-          item.vision.preference === 'weaker' ||
-          item.vision.preference === 'tie'))
+          item.vision.inconsistent ||
+          (previous && item.vision.preference !== 'preferred')))
         ? 'revise'
         : 'pass'
   })
@@ -443,7 +455,28 @@ function output(items, meta = {}, previous) {
     ],
   }
 }
-function createVisual({ api, render, normalize, review = critic.vision }) {
+function blindBallot(trial) {
+  const round = trial.first ? 2 : 1
+  const order = round === 1 ? trial.images : [...trial.images].reverse()
+  return {
+    content: [
+      block({
+        id: trial.id,
+        revision: trial.revision,
+        width: trial.width,
+        round,
+        pending: true,
+        won: null,
+        task: 'Judge this presentation independently. Choose A, B or tie on hierarchy, typography, identity and task clarity. Call reveal with this id, choice and reason. Identities stay hidden until both votes are recorded. No preference is saved.',
+      }),
+      { type: 'text', text: 'A' },
+      order[0],
+      { type: 'text', text: 'B' },
+      order[1],
+    ],
+  }
+}
+function createVisual({ api, render, normalize, review }) {
   let studio, trial
   function reset() {
     studio = trial = undefined
@@ -603,6 +636,12 @@ function createVisual({ api, render, normalize, review = critic.vision }) {
         [a.study, a.reference, a.compareTo].filter(Boolean).length === 1,
         'Choose a single comparator using study, reference or compareTo.',
       )
+      check(
+        a.independent === undefined ||
+          a.independent === false ||
+          (a.independent === true && a.compareTo),
+        'Independent blind review accepts two board frames only. Use local ballots for studies or references.',
+      )
       const size = sizes.find((v) => v.width === width)
       let own = image(await render(doc, a.frame, size))
       let other, source
@@ -637,21 +676,62 @@ function createVisual({ api, render, normalize, review = critic.vision }) {
       }
       const flip = randomInt(2)
       const id = randomUUID()
-      trial = { id, revision, frame: a.frame, source, design: flip ? 'B' : 'A' }
-      return {
-        content: [
-          block({
-            id,
-            revision,
-            width,
-            task: 'Choose A, B or tie on hierarchy, typography, identity and task clarity. Supply choice and reason to reveal. No preference is saved.',
-          }),
-          { type: 'text', text: 'A' },
-          flip ? other : own,
-          { type: 'text', text: 'B' },
-          flip ? own : other,
-        ],
+      const images = flip ? [other, own] : [own, other]
+      const design = flip ? 'B' : 'A'
+      trial = undefined
+      if (a.independent) {
+        let reviews
+        try {
+          reviews = await critic.vision(
+            images.map((im) => [Buffer.from(im.data, 'base64')]),
+            a.goal || doc.brief,
+            undefined,
+            true,
+            review,
+          )
+        } catch {
+          throw Error(
+            'Independent review unavailable. Both orders must return valid judgments. No winner.',
+          )
+        }
+        check(
+          reviews,
+          'Configure a vision reviewer or omit independent to use local ballots.',
+        )
+        const target = reviews[flip]
+        const won =
+          target.inconsistent || target.preference === 'tie'
+            ? null
+            : target.preference === 'preferred'
+        return {
+          id,
+          revision,
+          width,
+          frame: a.frame,
+          source,
+          design,
+          won,
+          outcome: target.inconsistent
+            ? 'inconsistent'
+            : won === null
+              ? 'tie'
+              : 'winner',
+          choice:
+            won === null
+              ? target.inconsistent
+                ? null
+                : 'tie'
+              : reviews[0].preference === 'preferred'
+                ? 'A'
+                : 'B',
+          inconsistent: target.inconsistent,
+          disagreements: target.disagreements,
+          reviews: { A: reviews[0], B: reviews[1] },
+          note: 'Preference describes this comparison only. Check release verdicts separately. No preference saved.',
+        }
       }
+      trial = { id, revision, width, frame: a.frame, source, design, images }
+      return blindBallot(trial)
     }
     if (a.action === 'reveal') {
       check(
@@ -662,14 +742,34 @@ function createVisual({ api, render, normalize, review = critic.vision }) {
         ['A', 'B', 'tie'].includes(a.choice) && text(a.reason),
         'Give choice A, B or tie and a specific reason.',
       )
-      const result = {
-        ...trial,
-        choice: a.choice,
-        reason: a.reason,
-        won: a.choice === 'tie' ? null : a.choice === trial.design,
+      const vote = { choice: a.choice, reason: a.reason }
+      if (!trial.first) {
+        trial.first = vote
+        trial.id = randomUUID()
+        return blindBallot(trial)
       }
+      const { images, first, ...identity } = trial
       trial = undefined
-      return result
+      const position = (v) =>
+        v.choice === 'tie' ? 'tie' : v.choice === 'A' ? 1 : 2
+      const verdict = orderCheck(position(first), position(vote))
+      const label = (x) => (x === 1 ? 'A' : x === 2 ? 'B' : x)
+      const choice = verdict.inconsistent
+        ? null
+        : label(verdict.winner || 'tie')
+      return {
+        ...identity,
+        pending: false,
+        choice,
+        reason: vote.reason,
+        votes: [first, vote].map((v, i) => ({
+          ...v,
+          normalized: label(verdict.choices[i]),
+        })),
+        inconsistent: verdict.inconsistent,
+        outcome: verdict.outcome,
+        won: verdict.winner ? choice === identity.design : null,
+      }
     }
     if (a.action === 'critique') {
       const item = await renderPair(doc, a.frame, render)
@@ -739,7 +839,9 @@ function createVisual({ api, render, normalize, review = critic.vision }) {
       return output(items, {
         revision,
         frame: a.frame,
-        next: 'Which composition could ship with this product alone? Name the strongest visible objection to the better one. Call visual refine with id, revision, reason and incremental ops. Fix the cause before styling details. No changes are live yet.',
+        next: items.some((it) => it.vision?.inconsistent)
+          ? 'Judgments conflict across orders. No reliable winner. Inspect the evidence and refine a specific weakness before comparing again.'
+          : 'Which composition could ship with this product alone? Name the strongest visible objection to the better one. Call visual refine with id, revision, reason and incremental ops. Fix the cause before styling details. No changes are live yet.',
       })
     }
     check(
@@ -834,9 +936,11 @@ function createVisual({ api, render, normalize, review = critic.vision }) {
           next:
             revised.vision?.verdict === 'unavailable'
               ? 'Retry the same comparison with refine, id, revision, reason and empty ops once the reviewer is available.'
-              : revised.verdict === 'pass'
-                ? 'Verify the improvement visually. Call visual commit with id, revision and reason if satisfied.'
-                : 'Review blockers, changes and any independent comparison. A tie or weaker revision must improve on the previous version. Refine this draft again or choose a stronger direction.',
+              : revised.vision?.inconsistent
+                ? 'Reviewer judgments conflict across orders. No approval. Inspect the two judgments, make an evidence-based repair or seek human review.'
+                : revised.verdict === 'pass'
+                  ? 'Verify the improvement visually. Call visual commit with id, revision and reason if satisfied.'
+                  : 'Review blockers, changes and any independent comparison. A tie or weaker revision must improve on the previous version. Refine this draft again or choose a stronger direction.',
         },
         current,
       )

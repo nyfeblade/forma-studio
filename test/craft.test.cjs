@@ -128,6 +128,7 @@ test('a configured comparison uses anonymous pairs and validates the preference'
     FORMA_CRITIC_URL: 'http://127.0.0.1:1234',
     FORMA_CRITIC_MODEL: 'mock',
   }
+  const seen = []
   t.mock.method(global, 'fetch', async (url, opts) => {
     const payload = JSON.parse(opts.body)
     assert.equal(
@@ -138,6 +139,13 @@ test('a configured comparison uses anonymous pairs and validates the preference'
       JSON.stringify(payload),
       /draft id|previous version|after version/i,
     )
+    seen.push(
+      payload.messages[1].content
+        .filter((v) => v.type === 'image_url')
+        .map((v) =>
+          Buffer.from(v.image_url.url.split(',')[1], 'base64').toString(),
+        ),
+    )
     return {
       ok: true,
       json: async () => ({
@@ -145,10 +153,25 @@ test('a configured comparison uses anonymous pairs and validates the preference'
       }),
     }
   })
-  const pair = [Buffer.from('phone'), Buffer.from('wide')]
-  const call = () => vision([pair, pair], 'Pick seats', config, true)
+  const pair = [Buffer.from('one phone'), Buffer.from('one wide')]
+  const other = [Buffer.from('two phone'), Buffer.from('two wide')]
+  const call = () => vision([pair, other], 'Pick seats', config, true)
+  const biased = await call()
+  assert.deepEqual(seen, [
+    ['one phone', 'one wide', 'two phone', 'two wide'],
+    ['two phone', 'two wide', 'one phone', 'one wide'],
+  ])
+  assert.ok(
+    biased.every(
+      (r) =>
+        r.verdict === 'revise' &&
+        r.inconsistent &&
+        r.preference === 'inconsistent',
+    ),
+  )
+  assert.deepEqual(biased[0].disagreements, ['preference'])
   assert.deepEqual(
-    (await call()).map((x) => x.preference),
+    biased[0].orders.map((o) => o.preference),
     ['weaker', 'preferred'],
   )
   answer.preferred = 'tie'
@@ -181,10 +204,28 @@ test('refine reports paired renders and changes, refuses churn and a tie, and co
     review: async (groups, goal, config, comparison) => {
       if (prefer === 'offline') throw Error('outage')
       assert.equal(groups.length, 2)
-      return groups.map(() => ({
+      const distance = groups.map(
+        ([buf]) =>
+          PNG.sync.read(buf).data.filter((v, i) => i % 4 === 0 && v === 10)
+            .length,
+      )
+      return groups.map((_, i) => ({
         verdict: 'pass',
         findings: ['Review'],
-        ...(comparison ? { preference: prefer } : {}),
+        ...(comparison
+          ? {
+              preference:
+                prefer === 'tie'
+                  ? 'tie'
+                  : prefer === 'last'
+                    ? i === 1
+                      ? 'preferred'
+                      : 'weaker'
+                    : distance[i] === Math.max(...distance)
+                      ? 'preferred'
+                      : 'weaker',
+            }
+          : {}),
       }))
     },
   })
@@ -218,6 +259,8 @@ test('refine reports paired renders and changes, refuses churn and a tie, and co
     ],
   })
   assert.equal(read(first).verdict, 'revise')
+  assert.equal(read(first).vision.preference, 'weaker')
+  assert.equal(read(first).vision.inconsistent, false)
   const base = {
     revision: 1,
     id: 'A',
@@ -239,8 +282,13 @@ test('refine reports paired renders and changes, refuses churn and a tie, and co
   assert.ok(read(r).changes[0].cleared.includes('status-cue'))
   await assert.rejects(commit(), /blockers/)
   assert.equal(edits.length, 0)
+  prefer = 'last'
+  const conflict = read(await refine(move(27)))
+  assert.equal(conflict.vision.inconsistent, true)
+  assert.equal(conflict.verdict, 'revise')
+  await assert.rejects(commit(), /blockers/)
   prefer = 'offline'
-  assert.equal(read(await refine(move(25))).vision.verdict, 'unavailable')
+  assert.equal(read(await refine(move(30))).vision.verdict, 'unavailable')
   await assert.rejects(commit(), /blockers/)
   prefer = 'preferred'
   const result = read(await refine())

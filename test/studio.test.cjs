@@ -3867,6 +3867,19 @@ test(
       reason: 'Comparable',
     })
     assert.equal(answer.won, null)
+    assert.equal(answer.pending, true)
+    assert.equal(answer.round, 2)
+    assert.equal(answer.design, undefined)
+    assert.notEqual(answer.id, blind.id)
+    const result2 = await visual({
+      action: 'reveal',
+      id: answer.id,
+      choice: 'tie',
+      reason: 'Still comparable.',
+    })
+    assert.equal(result2.inconsistent, false)
+    assert.equal(result2.outcome, 'tie')
+    assert.equal(result2.won, null)
     const updated = await visual({
       action: 'refine',
       ...decision,
@@ -3930,9 +3943,21 @@ test('configured rejection or outage blocks visual commit and identical drafts c
         png.data.set([i % 40 >= pos ? 255 : 0, 255, 255, 255], i * 4)
       return PNG.sync.write(png)
     },
-    review: async (items) => {
+    review: async (items, goal, config, comparison) => {
       if (verdict === 'error') throw Error('private service details')
-      return items.map(() => ({ verdict, findings: ['Check alignment.'] }))
+      const starts = items.map(([img]) =>
+        PNG.sync.read(img).data.findIndex((v, i) => i % 4 === 0 && v === 255),
+      )
+      return items.map((_, i) => ({
+        verdict,
+        findings: ['Check alignment.'],
+        ...(comparison
+          ? {
+              preference:
+                starts[i] === Math.max(...starts) ? 'preferred' : 'weaker',
+            }
+          : {}),
+      }))
     },
   })
   const move = (x) => ({ op: 'set', id: 'Name', props: { x } })
@@ -4202,6 +4227,55 @@ test(
     }
     assert.equal(requests.length, 2)
     assert.doesNotMatch(JSON.stringify(requests), /Ada|signup|newDirection/)
+    await c.close()
+  },
+)
+test(
+  'Coach reverses the same images and withholds the winner when votes follow position',
+  renderChecks,
+  async (t) => {
+    const { client, base, env } = await temporaryWorkspace(t)
+    fs.writeFileSync(
+      env.FORMA_PROJECT,
+      JSON.stringify(require('../examples/cart.json')),
+    )
+    const c = client()
+    await c.init()
+    const before = await c.tool('inspect')
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+    })
+    t.after(() => browser.close())
+    const page = await browser.newPage()
+    await page.goto(base)
+    await page.click('nav button:text("Coach")')
+    await page.click('#blindScreens')
+    const shots = () =>
+      page
+        .locator('#screenStrip img')
+        .evaluateAll((imgs) => imgs.map((i) => i.src))
+    const pick = (a) => page.click('#compareChoice button:text-is("' + a + '")')
+    for (const [second, outcome] of [
+      ['A', /Inconsistent votes · No winner/],
+      ['B', /Your pick · B/],
+    ]) {
+      await page.click('#startBlind')
+      await page.waitForSelector('#compareChoice button')
+      const images = await shots()
+      assert.equal(images.length, 2)
+      assert.notEqual(images[0] === images[1], true)
+      await pick('A')
+      assert.deepEqual(await shots(), images.reverse())
+      assert.ok(await page.isHidden('#compareTools'))
+      assert.match(await page.textContent('#compareChoice'), /Round 2/)
+      await pick(second)
+      assert.match(await page.textContent('#compareChoice'), outcome)
+      assert.equal(
+        await page.locator('#compareChoice button').count(),
+        second === 'A' ? 0 : 1,
+      )
+    }
+    assert.equal((await c.tool('inspect')).revision, before.revision)
     await c.close()
   },
 )

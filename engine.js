@@ -2520,7 +2520,34 @@
     }
     return issues
   }
+  // Candidates are numbered from 1 in each independent presentation. Reverse
+  // only the candidate order, never the viewports or states inside a candidate.
+  function orderCheck(first, second, count = 2) {
+    const valid = (x) =>
+      x === 'tie' || (Number.isInteger(x) && x >= 1 && x <= count)
+    if (
+      !Number.isInteger(count) ||
+      count < 2 ||
+      !valid(first) ||
+      !valid(second)
+    )
+      throw Error('Invalid visual preference.')
+    const reversed = second === 'tie' ? 'tie' : count + 1 - second
+    const inconsistent = first !== reversed
+    return {
+      positions: [first, second],
+      choices: [first, reversed],
+      inconsistent,
+      outcome: inconsistent
+        ? 'inconsistent'
+        : first === 'tie'
+          ? 'tie'
+          : 'winner',
+      winner: inconsistent || first === 'tie' ? null : first,
+    }
+  }
   const api = {
+    orderCheck,
     index,
     checkLocks,
     scopes,
