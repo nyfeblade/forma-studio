@@ -1,0 +1,11 @@
+project.json
+project.tmp
+*.tmp
+node_modules/
+*.log
+.env*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+MCP.json

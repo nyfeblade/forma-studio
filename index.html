@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Forma Studio</title
+  ><link rel="stylesheet" href="style.css" />
+  <body>
+    <header>
+      <div class="row">
+        <button id="brand" title="File menu">
+          <svg
+            style="width: 23px; height: 24px; fill: #212226; stroke: none"
+            viewBox="0 0 32 32"
+          >
+            <path
+              d="M1 9 16 1l15 8-15 8zM1 16l5-2.7 10 5.4 10-5.4 5 2.7-15 8zM1 23l5-2.7 10 5.4 10-5.4 5 2.7-15 8z"
+            /></svg
+          >Forma <i data-icon="ChevronDown"></i></button
+        ><em></em
+        ><button id="left" data-icon="PanelLeft" title="Layers"></button
+        ><button id="undo" data-icon="Undo2" title="Undo"></button
+        ><button id="redo" data-icon="Redo2" title="Redo"></button>
+      </div>
+      <div class="row title">
+        <span id="project">Trailhead</span><span class="slash">/</span
+        ><b id="pagename"></b>
+      </div>
+      <div class="row">
+        <button id="agent"><i></i><span>Agents</span></button><em></em
+        ><button id="play" title="Play prototype" data-icon="Play"></button
+        ><button id="export">Export <i data-icon="ChevronDown"></i></button
+        ><button id="right" title="Inspector" data-icon="PanelRight"></button>
+      </div>
+    </header>
+    <main>
+      <aside id="tree"></aside>
+      <section id="workspace">
+        <div id="stage"></div>
+        <div id="selection"></div>
+        <div id="ruler"></div>
+        <div id="toolbar"></div>
+        <div id="zoom">
+          <button data-icon="Minus" title="Zoom out"></button
+          ><button id="scale" title="Fit page"></button
+          ><button data-icon="Plus" title="Zoom in"></button>
+        </div>
+      </section>
+      <aside id="properties">
+        <nav>
+          <button class="active">Design</button><button>Prototype</button
+          ><button>Coach</button>
+        </nav>
+        <div id="inspector"></div>
+      </aside>
+    </main>
+    <dialog>
+      <div class="row between">
+        <strong></strong
+        ><button id="close" title="Close" data-icon="X"></button>
+      </div>
+      <div id="dialogbody"></div>
+    </dialog>
+    <div id="message" hidden role="status"></div>
+    <input type="file" hidden id="file" />
+    <script src="engine.js"></script>
+    <script src="icons.js"></script>
+    <script src="pixel.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

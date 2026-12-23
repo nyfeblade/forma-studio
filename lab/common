@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TITLE</title>
+<style>
+@font-face{font-family:Inter;src:url(FONTDATA)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:15px Inter,sans-serif}
+main{max-width:920px;margin:auto;padding:6%}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;margin:16px 0}
+p,small{color:var(--secondary);line-height:1.6}
+button,input,select{font:inherit;padding:12px 15px;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:var(--radius);min-width:0}
+button{cursor:pointer}
+button.active,button[type=submit]{background:var(--accent);color:var(--contrast);border-color:transparent}
+button:hover{filter:brightness(.94)}
+section{padding:5%;border:1px solid var(--line);border-radius:var(--radius);margin:28px 0}
+.row,form,label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+label{cursor:pointer;overflow-wrap:anywhere}
+input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);flex:none}
+li{padding:15px 0;border-bottom:1px solid var(--line)}
+ul{padding:0}
+svg{width:20px;height:20px;color:var(--accent)}
+</style></head><body><main>

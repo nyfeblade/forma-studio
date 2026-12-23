@@ -1,0 +1,32 @@
+<b>Focus / My tasks</b><h1>Today</h1>
+<p id="progress" aria-live="polite"></p>
+<form><input style="flex:1" required maxlength="120" aria-label="New task" placeholder="Add a task"><button type="submit">Add task</button></form>
+<ul></ul>
+<script>
+const tasks=[['Review mobile layouts',false],['Write launch notes',false],['Update the design system',true]]
+function render(){
+ const list=document.querySelector('ul')
+ list.replaceChildren()
+ progress.textContent=tasks.filter(t=>t[1]).length+' of '+tasks.length+' complete'
+ tasks.forEach(([name,done],i)=>{
+  const li=document.createElement('li')
+  li.className='row'
+  li.innerHTML='<label><input type="checkbox"><span></span></label><button aria-label="Delete task">@Trash2</button>'
+  li.querySelector('span').textContent=name
+  const box=li.querySelector('input')
+  box.checked=done
+  box.onchange=()=>{tasks[i][1]=box.checked;render();list.children[i].querySelector('input').focus()}
+  li.style.textDecoration=done?'line-through':'none'
+  li.querySelector('button').onclick=()=>{tasks.splice(i,1);render()}
+  list.append(li)
+ })
+}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ const field=e.target.elements[0]
+ if(field.value.trim())tasks.unshift([field.value.trim(),false])
+ field.value=''
+ render()
+}
+render()
+</script>

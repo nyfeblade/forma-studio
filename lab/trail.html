@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trailhead</title>
+<style>
+@font-face{font-family:Inter;src:url(FONTDATA)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:14px Inter,sans-serif}
+button{font:inherit;font-weight:560;color:inherit;background:transparent;border:0;cursor:pointer;padding:9px;border-radius:var(--radius)}
+button:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
+button,header,nav,.row,.metrics,.stat,.place,.logo,footer{display:flex;align-items:center;gap:9px}
+header,.row,.metrics,footer{justify-content:space-between}
+header{height:72px;padding:0 5%}
+.logo{font-size:21px;letter-spacing:-1px;font-weight:740;gap:6px}
+.logo svg{width:33px;height:33px;stroke:var(--accent);stroke-width:2.4}
+svg{width:19px;height:19px;flex:none}
+nav{gap:20px;font-size:13px}
+.avatar{border-radius:50%;background:#f7dfc2;color:#5b371f;height:34px;width:34px;justify-content:center;font-size:12px}
+.hero{background:linear-gradient(transparent 38%,#0d11179e),url(ARTDATA) center 42%/cover;position:relative;color:white;height:clamp(320px,35vw,520px);display:flex;flex-direction:column;justify-content:end;padding:0 5% 4%}
+#save{position:absolute;top:24px;right:5%;background:#fff;color:#222;border-radius:50%;padding:12px}
+#save[aria-pressed=true] svg{fill:var(--accent);stroke:var(--accent)}
+.place{font-size:14px;font-weight:520;gap:6px;text-shadow:0 1px 6px #000}
+h1{font:normal clamp(46px,6.6vw,100px)/1.08 Georgia,serif;margin:10px 0 0;letter-spacing:-.046em}
+.arrows{display:flex;gap:9px;align-self:end;margin-bottom:6px}
+.arrows button{border:1px solid #ffffff99;border-radius:50%;padding:11px;background:#ffffff13}
+.arrows button:hover{background:#ffffff44}
+.metrics{padding:29px 5%;gap:16px;border-bottom:1px solid var(--line)}
+.stat{gap:12px}
+.stat svg{width:23px;height:23px;stroke:var(--ink);stroke-width:1.65}
+small{color:var(--secondary);font-size:12px;display:block;margin-bottom:5px}
+.stat b{font-size:16px;font-weight:610}
+.cta{padding:15px 21px;border-radius:var(--radius);background:var(--accent);color:var(--contrast);justify-content:center;gap:14px}
+.cta:hover{background:var(--accent);filter:brightness(.92)}
+section{padding:32px 5%;display:grid;grid-template-columns:1.25fr 1fr;gap:8%}
+h2{margin:0;font-size:19px;letter-spacing:-.55px}
+p{color:var(--secondary);line-height:1.75}
+.chart{width:100%;height:84px;margin-top:14px;color:var(--accent)}
+dialog{background:var(--surface);color:inherit;padding:26px;width:min(400px,90%);border:none;border-radius:var(--radius)}
+dialog::backdrop{background:#13171b88}
+dialog button{margin-top:8px}
+@media(max-width:870px){.stat svg{display:none}.metrics{gap:9px}.stat b{font-size:14px}.cta{padding:13px}.hero{min-height:315px}}
+@media(max-width:650px){header{height:62px}.logo{font-size:18px}nav{gap:3px}nav button:first-child{display:none}.metrics{display:grid;grid-template-columns:1fr 1fr;padding:22px 6%;gap:20px}.cta{grid-column:span 2}.stat svg{display:block}.hero{height:345px;background-position:54% center;padding-bottom:24px}.arrows{position:absolute;top:22px;left:5%}.arrows button{background:#17191da6}.place{font-size:13px}section{display:block;padding-top:22px}h1{font-size:11vw}}
+</style>
+</head>
+<body>
+<header><div class="logo">@Mountain Trailhead</div><nav><button onclick="showList(false)">Explore</button><button onclick="showList(true)">@Bookmark Saved</button><button class="avatar" aria-label="My hiking plan" onclick="plan()">JD</button></nav></header>
+<main>
+<div class="hero">
+<button id="save" aria-label="Save trail" aria-pressed="false">@Bookmark</button>
+<div class="place">@MapPin <span></span></div>
+<div class="row"><h1></h1><div class="arrows"><button aria-label="Previous trail" onclick="go(index+2)">@ArrowLeft</button><button aria-label="Next trail" onclick="go(index+1)">@ArrowRight</button></div></div>
+</div>
+<div class="metrics">
+<div class="stat">@Route<div><small>Distance</small><b></b></div></div>
+<div class="stat">@TrendingUp<div><small>Elevation gain</small><b></b></div></div>
+<div class="stat">@Clock<div><small>Duration</small><b></b></div></div>
+<div class="stat">@ChartNoAxesColumnIncreasing<div><small>Difficulty</small><b></b></div></div>
+<button class="cta" onclick="plan(index)">Plan hike @ArrowUpRight</button>
+</div>
+<section><div><h2>Trail overview</h2><p id="desc"></p></div>
+<div><h2>Elevation profile</h2>
+<svg class="chart" viewBox="0 0 400 100" preserveAspectRatio="none" role="img" aria-label="Illustrative trail elevation"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs><path fill="url(#fade)"/><path fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+<footer><small>0 km</small><small id="end"></small></footer></div></section>
+</main>
+<dialog><div class="row"><h2></h2><button aria-label="Close" onclick="modal.close()">@X</button></div><div id="details"></div></dialog>
+<script>
+const trails=[
+['Seceda Ridge','Dolomites, Italy','8.4 km','620 m','3h 45m','Moderate','Follow the grassy crest above Val Gardena for sweeping views of the Odle peaks. The route winds through alpine meadows before climbing to the ridgeline.'],
+['Sunset Pass','Julian Alps, Slovenia','12.6 km','980 m','5h 20m','Hard','A steep ascent through quiet pine woods opens onto a high stone pass overlooking the valley.'],
+['Alpine Loop','Tyrol, Austria','4.2 km','160 m','1h 30m','Easy','A gentle walk through spruce forests and open pasture with a panorama of the surrounding peaks.']]
+let index=0, planned, saved=new Set()
+const modal=document.querySelector('dialog')
+function go(n){
+ modal.close()
+ index=n%3
+ const t=trails[index]
+ document.querySelector('h1').textContent=t[0]
+ document.querySelector('.place span').textContent=t[1]
+ document.querySelector('.hero').style.backgroundPosition=['center 42%','right 70%','left 30%'][index]
+ document.querySelector('.hero').style.backgroundSize=['cover','135% auto','145% auto'][index]
+ if(innerWidth<650)document.querySelector('.hero').style.backgroundSize='cover'
+ document.querySelectorAll('.stat b').forEach((b,i)=>b.textContent=t[i+2])
+ desc.textContent=t[6]
+ end.textContent=t[2]
+ save.setAttribute('aria-pressed',saved.has(index))
+ let line='M0 94'
+ for(let i=1;i<=80;i++)line+=' L'+i*5+' '+(92-(80-index*14)*Math.sin(i/27)+Math.sin(i*1.7)*4+Math.sin(i*.4+index)*7)
+ document.querySelectorAll('.chart path').forEach((p,i)=>p.setAttribute('d',line+(i?'':' L400 100H0Z')))
+}
+save.onclick=()=>{saved.has(index)?saved.delete(index):saved.add(index);save.setAttribute('aria-pressed',saved.has(index))}
+function showList(only){
+ modal.querySelector('h2').textContent=only?'Saved trails':'Explore trails'
+ details.innerHTML=trails.map((t,i)=>only&&!saved.has(i)?'':'<button onclick="go('+i+')">'+t[0]+' · '+t[2]+'</button>').join('')||'<p>Bookmark a trail to see it here.</p>'
+ modal.showModal()
+}
+function plan(n){
+ if(n!==undefined)planned=n
+ modal.querySelector('h2').textContent='My hiking plan'
+ details.innerHTML=planned===undefined?'<p>Choose Plan hike on a trail to add it here.</p>':'<p>'+trails[planned].slice(0,5).join(' · ')+'</p><button class="cta" onclick="planned=undefined;plan()">Remove from plan</button>'
+ modal.showModal()
+}
+go(0)
+</script>
+</body></html>

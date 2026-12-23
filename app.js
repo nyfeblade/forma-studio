@@ -1,0 +1,1471 @@
+const $ = (s) => document.querySelector(s),
+  all = (s) => [...document.querySelectorAll(s)],
+  E = Engine,
+  esc = E.escape
+const ws = $('#workspace'),
+  stage = $('#stage'),
+  ins = $('#inspector'),
+  dlg = $('dialog')
+const ic = (n) => icons[n] || '',
+  btn = (name, title, attr = '') =>
+    '<button title="' + title + '" ' + attr + '>' + ic(name) + '</button>'
+all('[data-icon]').forEach((b) => (b.innerHTML = ic(b.dataset.icon)))
+let doc,
+  page,
+  ids = [],
+  tab = 0,
+  zoom = 1,
+  ox = 0,
+  oy = 0,
+  tool = 'select',
+  drag,
+  space = false,
+  timer,
+  busy = false,
+  layout,
+  clipboard,
+  collapsed = new Set(['stats']),
+  first = true
+const get = (id) => doc.nodes.find((n) => n.id === id),
+  kids = (id) => E.children(doc, id),
+  node = () => get(ids.at(-1)),
+  uid = () => 'n' + crypto.randomUUID().slice(0, 10),
+  set = (id, props) => ({ op: 'set', id, props })
+const types = {
+  frame: 'Frame',
+  rect: 'Square',
+  ellipse: 'Circle',
+  text: 'Type',
+  path: 'PenTool',
+  image: 'Image',
+  component: 'Component',
+  instance: 'Diamond',
+  group: 'Group',
+  html: 'CodeXml',
+}
+function notify(t) {
+  clearTimeout(timer)
+  $('#message').textContent = t
+  $('#message').hidden = false
+  timer = setTimeout(() => ($('#message').hidden = true), 3200)
+}
+async function load() {
+  if (
+    busy ||
+    drag ||
+    dlg.open ||
+    document.activeElement.matches('input,textarea,select')
+  )
+    return
+  try {
+    const revision = doc?.revision || 0
+    const d = await (await fetch('/doc?since=' + revision)).json()
+    if (!busy && !drag && d && (doc?.revision || 0) === revision) {
+      doc = d
+      refresh()
+      if (first) {
+        first = false
+        fit()
+      } else notify('Shared document updated · v' + d.revision)
+    }
+    $('#agent i').style.background = ''
+  } catch (e) {
+    $('#agent i').style.background = '#ee5345'
+    if (first) console.error(e)
+  }
+}
+async function change(body, selection = ids) {
+  if (busy) return notify('Saving the previous change. Try again.')
+  busy = true
+  try {
+    const r = await fetch('/doc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: doc.revision, ...body }),
+      }),
+      d = await r.json()
+    if (!r.ok) throw Error(d.error)
+    doc = d
+    ids = selection
+    refresh()
+  } catch (e) {
+    notify(e.message)
+    refresh()
+  } finally {
+    busy = false
+  }
+}
+const apply = (ops, s) => change({ ops }, s)
+function refresh() {
+  if (!get(page)) page = doc.nodes.find((n) => n.type === 'page').id
+  ids = ids.filter(get)
+  render()
+  tree()
+  inspector()
+  $('#pagename').textContent = get(page).name
+  $('#project').textContent = doc.name || 'Design file'
+}
+function render() {
+  layout = E.layout(doc)
+  stage.innerHTML = kids(page)
+    .filter((n) => !n.hidden)
+    .map(
+      (n) =>
+        '<div class="art ' +
+        (['frame', 'component'].includes(n.type) ? 'board' : '') +
+        '" style="left:' +
+        n.x +
+        'px;top:' +
+        n.y +
+        'px">' +
+        (['frame', 'component', 'html'].includes(n.type)
+          ? '<div data-id="' +
+            n.id +
+            '" class="caption">' +
+            esc(n.name) +
+            '</div>'
+          : '') +
+        E.svg(doc, n.id) +
+        '</div>',
+    )
+    .join('')
+  transform()
+}
+function transform() {
+  stage.style.transform =
+    'translate(' + ox + 'px,' + oy + 'px) scale(' + zoom + ')'
+  all('.caption').forEach(
+    (n) => (n.style.transform = 'scale(' + 1 / zoom + ')'),
+  )
+  $('#scale').textContent = Math.round(zoom * 100) + '%'
+  selection()
+}
+function selection() {
+  $('#selection').innerHTML = ids
+    .map((id) => layout.map.get(id))
+    .filter((n) => n?.ax != null)
+    .map(
+      (n) =>
+        '<div class="outline" style="left:' +
+        (ox + n.ax * zoom) +
+        'px;top:' +
+        (oy + n.ay * zoom) +
+        'px;width:' +
+        n.w * zoom +
+        'px;height:' +
+        n.h * zoom +
+        'px;transform:rotate(' +
+        (n.rotation || 0) +
+        'deg)">' +
+        (ids.length === 1 && !n.locked
+          ? ['00', '10', '01', '11']
+              .map(
+                (k) =>
+                  '<i data-resize="' +
+                  k +
+                  '" style="left:' +
+                  k[0] * 100 +
+                  '%;top:' +
+                  k[1] * 100 +
+                  '%;cursor:' +
+                  (k[0] === k[1] ? 'nwse' : 'nesw') +
+                  '-resize"></i>',
+              )
+              .join('') +
+            '<small>' +
+            Math.round(n.w) +
+            ' × ' +
+            Math.round(n.h) +
+            '</small>'
+          : '') +
+        '</div>',
+    )
+    .join('')
+}
+function fit(nodes = kids(page).filter((n) => !n.hidden)) {
+  if (!nodes.length) {
+    ox = 60
+    oy = 70
+    zoom = 1
+    return transform()
+  }
+  const x = Math.min(...nodes.map((n) => n.ax ?? n.x)),
+    y = Math.min(...nodes.map((n) => n.ay ?? n.y)),
+    w = Math.max(...nodes.map((n) => (n.ax ?? n.x) + n.w)) - x,
+    h = Math.max(...nodes.map((n) => (n.ay ?? n.y) + n.h)) - y
+  zoom = Math.max(
+    0.025,
+    Math.min(1.5, (ws.clientWidth - 86) / w, (ws.clientHeight - 142) / h),
+  )
+  ox = (ws.clientWidth - w * zoom) / 2 - x * zoom
+  oy = (ws.clientHeight - 42 - h * zoom) / 2 - y * zoom
+  transform()
+}
+function scaleBy(amount, x = ws.clientWidth / 2, y = ws.clientHeight / 2) {
+  const z = Math.max(0.02, Math.min(8, zoom * amount))
+  ox = x - ((x - ox) * z) / zoom
+  oy = y - ((y - oy) * z) / zoom
+  zoom = z
+  transform()
+}
+function select(id, multi = false) {
+  ids = multi
+    ? ids.includes(id)
+      ? ids.filter((i) => i !== id)
+      : [...ids, id]
+    : id
+      ? [id]
+      : []
+  selection()
+  tree()
+  inspector()
+}
+function jump(id) {
+  let n = get(id)
+  while (n && n.type !== 'page') {
+    collapsed.delete(n.parent)
+    n = get(n.parent)
+  }
+  if (n && page !== n.id) {
+    page = n.id
+    refresh()
+    fit()
+  }
+  select(id)
+  const current = layout.map.get(id)
+  if (
+    current &&
+    (current.ax * zoom + ox < 0 ||
+      current.ay * zoom + oy < 0 ||
+      (current.ax + current.w) * zoom + ox > ws.clientWidth ||
+      (current.ay + current.h) * zoom + oy > ws.clientHeight)
+  )
+    fit([current])
+}
+function tree() {
+  const root = $('#tree'),
+    pos = root.scrollTop
+  function branch(parent, depth = 0) {
+    return kids(parent)
+      .slice()
+      .reverse()
+      .map((n) => {
+        const open = !collapsed.has(n.id),
+          has = kids(n.id).length
+        return (
+          '<div class="item ' +
+          (ids.includes(n.id) ? 'selected ' : '') +
+          (['component', 'instance'].includes(n.type) ? 'violet' : '') +
+          '" data-node="' +
+          n.id +
+          '" style="padding-left:' +
+          (depth * 12 + 3) +
+          'px;opacity:' +
+          (n.hidden ? 0.5 : 1) +
+          '">' +
+          (has
+            ? btn(
+                open ? 'ChevronDown' : 'ChevronRight',
+                'Toggle',
+                'data-collapse',
+              )
+            : '<i style="width:18px"></i>') +
+          ic(types[n.type]) +
+          '<span>' +
+          esc(n.name || n.type) +
+          '</span>' +
+          btn(
+            n.locked ? 'Lock' : 'LockOpen',
+            'Lock',
+            'class="state ' +
+              (n.locked ? 'keep' : '') +
+              '" data-toggle="locked"',
+          ) +
+          btn(
+            n.hidden ? 'EyeOff' : 'Eye',
+            'Visibility',
+            'class="state ' +
+              (n.hidden ? 'keep' : '') +
+              '" data-toggle="hidden"',
+          ) +
+          '</div>' +
+          (open && has ? branch(n.id, depth + 1) : '')
+        )
+      })
+      .join('')
+  }
+  root.innerHTML =
+    '<div class="tree"><div class="row between"><h3>Pages</h3>' +
+    btn('Plus', 'New page', 'id="addPage"') +
+    '</div>' +
+    doc.nodes
+      .filter((n) => n.type === 'page')
+      .map(
+        (n) =>
+          '<div data-page="' +
+          n.id +
+          '" class="item ' +
+          (page === n.id ? 'selected' : '') +
+          '"><span>' +
+          esc(n.name) +
+          '</span>' +
+          (page === n.id ? ic('Check') : '') +
+          '</div>',
+      )
+      .join('') +
+    '</div><div class="tree"><div class="row between"><h3>Layers</h3>' +
+    btn('Layers', 'Collapse or expand all', 'id="collapse"') +
+    '</div>' +
+    branch(page) +
+    '</div><div class="foot"><button id="lab">' +
+    ic('CodeXml') +
+    ' HTML Lab ' +
+    ic('ArrowUpRight') +
+    '</button></div>'
+  root.scrollTop = pos
+  $('#addPage').onclick = async () => {
+    const name = prompt('Page name')
+    if (name) {
+      let id = uid()
+      await apply([{ op: 'add', node: { type: 'page', name, id } }], [])
+      page = id
+      refresh()
+      fit()
+    }
+  }
+  $('#collapse').onclick = () => {
+    collapsed = collapsed.size ? new Set() : new Set(doc.nodes.map((n) => n.id))
+    tree()
+  }
+  $('#lab').onclick = () => window.open('/Lab.html', '_blank', 'noopener')
+  all('[data-page]').forEach((b) => {
+    b.onclick = () => {
+      page = b.dataset.page
+      ids = []
+      refresh()
+      fit()
+    }
+    b.ondblclick = () => {
+      const name = prompt('Page name', get(page).name)
+      if (name) apply([set(page, { name })])
+    }
+  })
+  all('[data-node]').forEach(
+    (b) =>
+      (b.onclick = (e) => {
+        const id = b.dataset.node,
+          t = e.target.closest('button')
+        if (t?.hasAttribute('data-collapse')) {
+          collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id)
+          tree()
+        } else if (t) {
+          let k = t.dataset.toggle
+          apply([set(id, { [k]: !get(id)[k] })])
+        } else select(id, e.shiftKey || e.metaKey)
+      }),
+  )
+}
+const panel = (title, html) =>
+  '<div class="panel"><h3>' + title + '</h3>' + html + '</div>'
+function inspector() {
+  const n = node(),
+    scroll = $('#properties').scrollTop
+  all('nav button').forEach((b, i) => b.classList.toggle('active', i === tab))
+  if (tab === 2) {
+    const checks = E.review(doc),
+      grouped = new Map()
+    for (const c of checks) {
+      const k = c.title + c.fix
+      if (!grouped.has(k)) grouped.set(k, [])
+      grouped.get(k).push(c)
+    }
+    ins.innerHTML =
+      panel(
+        'Design brief',
+        '<textarea rows="5" id="brief">' +
+          esc(doc.brief) +
+          '</textarea><button class="row" id="guide">' +
+          ic('BookOpen') +
+          ' Review playbook</button>',
+      ) +
+      panel(
+        'Rendered contrast',
+        '<button id="pixels" class="primary">Check current frame</button><div id="results"></div>',
+      ) +
+      panel(
+        'Review · ' + checks.length + ' findings',
+        Array.from(grouped.values())
+          .map(
+            (a) =>
+              '<button class="issue ' +
+              a[0].level +
+              '" data-find="' +
+              a[0].id +
+              '"><small>' +
+              esc(a.map((c) => get(c.id).name).join(', ')) +
+              '</small>' +
+              esc(a[0].title) +
+              '<span>' +
+              esc(a[0].fix) +
+              '</span></button>',
+          )
+          .join('') || '<p>No automated findings. Check the flow in Play.</p>',
+      ) +
+      panel(
+        'Visual critique',
+        '<p>What gets attention first? Is that what the task needs?</p><p>Can someone predict the next step and recover from a mistake?</p><p>Try twice the copy length, then check at actual size.</p>',
+      )
+    $('#pixels').onclick = async () => {
+      const out = $('#results'),
+        n = target()
+      if (!n) return
+      out.textContent = 'Sampling…'
+      try {
+        const assets = {}
+        await Promise.all(
+          ['hiker.webp', 'peaks.webp', 'mountains.webp', 'inter.woff2'].map(
+            async (f) => {
+              const blob = await (await fetch('/' + f)).blob(),
+                r = new FileReader()
+              assets[f === 'inter.woff2' ? 'font' : f] = await new Promise(
+                (resolve) => {
+                  r.onload = () => resolve(r.result)
+                  r.readAsDataURL(blob)
+                },
+              )
+            },
+          ),
+        )
+        const rows = await pixelReview(E, doc, assets, n.id)
+        out.innerHTML =
+          '<p>' +
+          esc(n.name) +
+          ' · estimated minimum behind unrotated text, excluding instances.</p>' +
+          rows
+            .map(
+              (r) =>
+                '<div class="row between"><span>' +
+                esc(get(r.id).name) +
+                '</span><b style="color:' +
+                (r.fix ? '#b63822' : '#19734b') +
+                '">' +
+                r.minimum +
+                ':1</b></div>' +
+                (r.fix
+                  ? '<p>' +
+                    r.belowPercent +
+                    '% below ' +
+                    r.threshold +
+                    ':1. ' +
+                    r.fix +
+                    '</p>'
+                  : ''),
+            )
+            .join('')
+      } catch (e) {
+        out.textContent = e.message
+      }
+    }
+    $('#brief').onchange = (e) =>
+      apply([{ op: 'brief', value: e.target.value }])
+    $('#guide').onclick = async () =>
+      modal(
+        'Design playbook',
+        '<pre>' + esc(await (await fetch('/coach.md')).text()) + '</pre>',
+      )
+    all('[data-find]').forEach((b) => (b.onclick = () => jump(b.dataset.find)))
+  } else if (tab === 1) {
+    ins.innerHTML =
+      panel(
+        'On click',
+        n
+          ? '<label>Navigate to</label><select id="dest"><option value="">None</option>' +
+              doc.nodes
+                .filter((f) => f.type === 'frame')
+                .map(
+                  (f) =>
+                    '<option value="' +
+                    f.id +
+                    '" ' +
+                    (n.link === f.id ? 'selected' : '') +
+                    '>' +
+                    esc(f.name) +
+                    '</option>',
+                )
+                .join('') +
+              '</select>'
+          : '<p>Select a layer to connect it to a frame.</p>',
+      ) +
+      panel(
+        'Flow',
+        '<button id="start" class="primary">' +
+          ic('Play') +
+          ' Play prototype</button>',
+      )
+    if (n)
+      $('#dest').onchange = (e) => apply([set(n.id, { link: e.target.value })])
+    $('#start').onclick = () => play()
+  } else if (!n) {
+    ins.innerHTML =
+      panel(
+        'Page',
+        '<input id="pageName" aria-label="Page name" value="' +
+          esc(get(page).name) +
+          '"><div class="row between"><span class="muted">Canvas</span><span>#EDEDF0</span></div>',
+      ) +
+      panel(
+        'Local colors',
+        Object.entries(doc.tokens || {})
+          .map(
+            ([k, v]) =>
+              '<div class="row"><input type="color" data-token="' +
+              esc(k) +
+              '" value="' +
+              esc(v) +
+              '"><span>' +
+              esc(k) +
+              '</span><small style="margin-left:auto">' +
+              esc(v) +
+              '</small></div>',
+          )
+          .join('') +
+          '<button id="token">' +
+          ic('Plus') +
+          ' New color</button>',
+      ) +
+      panel(
+        'Components',
+        doc.nodes
+          .filter((c) => c.type === 'component')
+          .map(
+            (c) =>
+              '<button class="violet" data-ref="' +
+              c.id +
+              '">' +
+              ic('Component') +
+              esc(c.name) +
+              '</button>',
+          )
+          .join('') || '<p>Create a component with the diamond tool.</p>',
+      ) +
+      panel(
+        'Document',
+        '<div class="row between"><span>' +
+          doc.nodes.length +
+          ' layers</span><small>Revision ' +
+          doc.revision +
+          '</small></div>',
+      )
+    $('#pageName').onchange = (e) =>
+      apply([set(page, { name: e.target.value })])
+    all('[data-token]').forEach(
+      (b) =>
+        (b.onchange = () =>
+          apply([{ op: 'tokens', values: { [b.dataset.token]: b.value } }])),
+    )
+    $('#token').onclick = () => {
+      const k = prompt('Color name')
+      if (k) apply([{ op: 'tokens', values: { [k]: '#4285ff' } }])
+    }
+    all('[data-ref]').forEach(
+      (b) => (b.onclick = () => instance(b.dataset.ref)),
+    )
+  } else if (ids.length > 1) {
+    ins.innerHTML = panel(
+      ids.length + ' layers',
+      '<div class="row">' +
+        [
+          'AlignLeft',
+          'AlignCenter',
+          'AlignRight',
+          'AlignStartVertical',
+          'AlignCenterVertical',
+          'AlignEndVertical',
+        ]
+          .map((k, i) =>
+            btn(
+              k,
+              ['Left', 'Center', 'Right', 'Top', 'Middle', 'Bottom'][i],
+              'data-align="' + i + '"',
+            ),
+          )
+          .join('') +
+        '</div><button id="group">' +
+        ic('Group') +
+        ' Group selection</button><button id="make">' +
+        ic('Component') +
+        ' Create component</button>',
+    )
+    all('[data-align]').forEach(
+      (b) => (b.onclick = () => align(+b.dataset.align)),
+    )
+    $('#group').onclick = () => group('group')
+    $('#make').onclick = () => group('component')
+  } else {
+    const f = (key, label, def = 0) =>
+      '<div class="field"><span>' +
+      label +
+      '</span><input aria-label="' +
+      label +
+      '" data-key="' +
+      key +
+      '" type="number" step="any" value="' +
+      esc(n[key] ?? def) +
+      '"></div>'
+    const grid = (...a) => '<div class="grid">' + a.join('') + '</div>'
+    const choices = (key, list) =>
+      '<select aria-label="' +
+      key +
+      '" data-key="' +
+      key +
+      '">' +
+      list
+        .map(
+          (k) =>
+            '<option ' +
+            (n[key] === k ? 'selected' : '') +
+            '>' +
+            k +
+            '</option>',
+        )
+        .join('') +
+      '</select>'
+    const area = (k, v, rows = 3) =>
+      '<textarea rows="' +
+      rows +
+      '" aria-label="' +
+      k +
+      '" data-key="' +
+      k +
+      '">' +
+      esc(v) +
+      '</textarea>'
+    const paint = (k) =>
+      '<div class="row"><input aria-label="' +
+      k +
+      ' color" type="color" data-key="' +
+      k +
+      '" value="' +
+      esc(
+        n[k]?.startsWith('$') ? doc.tokens[n[k].slice(1)] : n[k] || '#ffffff',
+      ) +
+      '"><input data-key="' +
+      k +
+      '" aria-label="' +
+      k +
+      '" list="tokens" value="' +
+      esc(n[k] || 'none') +
+      '"></div>'
+    ins.innerHTML =
+      panel(
+        esc(n.type[0].toUpperCase() + n.type.slice(1)),
+        '<input aria-label="Layer name" data-key="name" value="' +
+          esc(n.name) +
+          '"><div class="row">' +
+          btn('ArrowUp', 'Bring forward', 'id="up"') +
+          btn('ArrowDown', 'Send backward', 'id="down"') +
+          btn('Copy', 'Duplicate', 'id="copy"') +
+          btn('Trash2', 'Delete', 'id="delete"') +
+          '</div>',
+      ) +
+      panel(
+        'Position',
+        grid(
+          f('x', 'X'),
+          f('y', 'Y'),
+          f('w', 'W'),
+          f('h', 'H'),
+          f('rotation', '°'),
+          f('radius', 'R'),
+        ),
+      ) +
+      (n.type === 'text'
+        ? panel(
+            'Typography',
+            area('text', n.text) +
+              grid(
+                choices('font', ['sans', 'serif']),
+                f('size', 'Size', 16),
+                f('weight', 'Wt', 400),
+                f('lineHeight', 'Line', (n.size || 16) * 1.25),
+              ) +
+              choices('align', ['left', 'center', 'right']),
+          )
+        : '') +
+      (n.type === 'path'
+        ? panel(
+            'Vector path',
+            area('path', n.path) + area('viewBox', n.viewBox || '0 0 24 24', 1),
+          )
+        : '') +
+      (n.type === 'html' ? panel('HTML source', area('html', n.html, 8)) : '') +
+      (n.type === 'instance'
+        ? panel(
+            'Text overrides',
+            area('overrides', JSON.stringify(n.overrides || {})) +
+              '<button id="master">Go to main component</button>',
+          )
+        : '') +
+      (['component', 'frame', 'group'].includes(n.type)
+        ? panel(
+            'Auto layout',
+            choices('layout', ['free', 'row', 'column']) +
+              grid(f('pad', 'Pad'), f('gap', 'Gap')) +
+              '<div class="row"><input style="width:auto" data-key="clip" type="checkbox" ' +
+              (n.clip ? 'checked' : '') +
+              '>Clip content</div>' +
+              (n.type === 'component'
+                ? '<button id="instance">Insert instance</button>'
+                : ''),
+          )
+        : '') +
+      panel(
+        'Appearance',
+        f('opacity', 'Opacity', 1) +
+          '<label>Fill</label>' +
+          paint('fill') +
+          '<label>Stroke</label>' +
+          paint('stroke') +
+          f('strokeWidth', 'Width', 1) +
+          '<datalist id="tokens">' +
+          Object.keys(doc.tokens || {})
+            .map((k) => '<option value="$' + esc(k) + '">')
+            .join('') +
+          '</datalist>',
+      ) +
+      panel(
+        'Parent',
+        '<select id="parent">' +
+          doc.nodes
+            .filter(
+              (p) =>
+                ['frame', 'group', 'component', 'page'].includes(p.type) &&
+                p !== n,
+            )
+            .map(
+              (p) =>
+                '<option value="' +
+                p.id +
+                '" ' +
+                (p.id === n.parent ? 'selected' : '') +
+                '>' +
+                esc(p.name) +
+                '</option>',
+            )
+            .join('') +
+          '</select><small>' +
+          esc(n.id) +
+          '</small>',
+      )
+    all('[data-key]').forEach(
+      (b) =>
+        (b.onchange = () => {
+          try {
+            const k = b.dataset.key
+            apply([
+              set(n.id, {
+                [k]:
+                  k === 'overrides'
+                    ? JSON.parse(b.value)
+                    : b.type === 'checkbox'
+                      ? b.checked
+                      : b.type === 'number'
+                        ? +b.value
+                        : b.value,
+              }),
+            ])
+          } catch {
+            notify('Use a JSON object for overrides')
+          }
+        }),
+    )
+    $('#parent').onchange = (e) =>
+      apply([set(n.id, { parent: e.target.value })])
+    if ($('#instance')) $('#instance').onclick = () => instance(n.id)
+    if ($('#master')) $('#master').onclick = () => jump(n.ref)
+    $('#up').onclick = () => order(1)
+    $('#down').onclick = () => order(-1)
+    $('#copy').onclick = () => duplicate()
+    $('#delete').onclick = remove
+  }
+  $('#properties').scrollTop = scroll
+}
+function roots() {
+  return ids.map(get).filter((n) => {
+    let p = n
+    while (p.parent) {
+      if (ids.includes(p.parent)) return false
+      p = get(p.parent)
+    }
+    return !n.locked
+  })
+}
+function remove() {
+  if (!roots().length) return
+  apply(
+    roots().map((n) => ({ op: 'remove', id: n.id })),
+    [],
+  )
+}
+function order(offset) {
+  let n = node()
+  apply([
+    {
+      op: 'order',
+      id: n.id,
+      index: Math.max(0, kids(n.parent).indexOf(n) + offset),
+    },
+  ])
+}
+function copy() {
+  let source = roots(),
+    set = new Set(source.map((n) => n.id))
+  for (const id of set) kids(id).forEach((c) => set.add(c.id))
+  return {
+    source: source.map((n) => n.id),
+    nodes: structuredClone(doc.nodes.filter((n) => set.has(n.id))),
+    page,
+  }
+}
+function duplicate(c = copy()) {
+  if (!c?.source.length) return
+  const keys = new Map(c.nodes.map((n) => [n.id, uid()]))
+  apply(
+    c.nodes.map((n) => ({
+      op: 'add',
+      node: {
+        ...n,
+        id: keys.get(n.id),
+        parent: keys.get(n.parent) || (c.page !== page ? page : n.parent),
+        x:
+          n.x +
+          (c.source.includes(n.id) ? (n.type === 'frame' ? n.w + 48 : 16) : 0),
+        y: n.y + (c.source.includes(n.id) && n.type !== 'frame' ? 16 : 0),
+        link: keys.get(n.link) || n.link,
+        ref: keys.get(n.ref) || n.ref,
+      },
+    })),
+    c.source.map((k) => keys.get(k)),
+  )
+}
+function bounds(ns) {
+  const x = Math.min(...ns.map((n) => n.x)),
+    y = Math.min(...ns.map((n) => n.y))
+  return {
+    x,
+    y,
+    w: Math.max(...ns.map((n) => n.x + n.w)) - x,
+    h: Math.max(...ns.map((n) => n.y + n.h)) - y,
+  }
+}
+function group(type) {
+  const ns = roots().map((n) => layout.map.get(n.id))
+  if (!ns.length || ns.some((n) => n.parent !== ns[0].parent))
+    return notify('Select unlocked siblings to group.')
+  const box = bounds(ns),
+    id = uid()
+  apply(
+    [
+      {
+        op: 'add',
+        node: {
+          id,
+          type,
+          parent: ns[0].parent,
+          name: type === 'group' ? 'Group' : 'Component',
+          ...box,
+        },
+      },
+      ...ns.map((n) =>
+        set(n.id, { parent: id, x: n.x - box.x, y: n.y - box.y }),
+      ),
+    ],
+    [id],
+  )
+}
+function align(i) {
+  const ns = roots().map((n) => layout.map.get(n.id)),
+    b = bounds(ns),
+    k = i < 3 ? 'x' : 'y',
+    m = i < 3 ? 'w' : 'h'
+  if (ns.some((n) => n.parent !== ns[0].parent))
+    return notify('Align layers with a shared parent.')
+  apply(ns.map((n) => set(n.id, { [k]: b[k] + ((b[m] - n[m]) * (i % 3)) / 2 })))
+}
+function center() {
+  return {
+    x: Math.round((ws.clientWidth / 2 - ox) / zoom),
+    y: Math.round((ws.clientHeight / 2 - oy) / zoom),
+  }
+}
+function insert(type, props) {
+  const id = uid()
+  apply(
+    [
+      {
+        op: 'add',
+        node: {
+          id,
+          type,
+          name: type[0].toUpperCase() + type.slice(1),
+          parent: page,
+          ...props,
+        },
+      },
+    ],
+    [id],
+  )
+}
+function instance(id) {
+  const n = get(id),
+    p = center()
+  insert('instance', {
+    ref: id,
+    x: p.x - n.w / 2,
+    y: p.y - n.h / 2,
+    w: n.w,
+    h: n.h,
+    name: n.name,
+  })
+}
+const tools = [
+  ['select', 'MousePointer2', 'Move · V'],
+  ['hand', 'Hand', 'Pan · H'],
+  ['frame', 'Frame', 'Frame · F'],
+  ['rect', 'Square', 'Rectangle · R'],
+  ['ellipse', 'Circle', 'Ellipse · O'],
+  ['path', 'PenTool', 'Draw vector · P'],
+  ['text', 'Type', 'Text · T'],
+  ['image', 'Image', 'Place image'],
+  ['component', 'Component', 'Make component'],
+  ['html', 'CodeXml', 'Embed HTML'],
+]
+$('#toolbar').innerHTML = tools
+  .map(
+    ([k, i, t], j) =>
+      ([2, 8].includes(j) ? '<em></em>' : '') +
+      btn(i, t, 'data-tool="' + k + '"'),
+  )
+  .join('')
+function pick(t) {
+  if (t === 'component') return group('component')
+  if (t === 'image' || t === 'html') return file(t)
+  tool = t
+  ws.style.cursor =
+    t === 'hand' ? 'grab' : t === 'select' ? 'default' : 'crosshair'
+  all('[data-tool]').forEach((b) =>
+    b.classList.toggle('active', b.dataset.tool === t),
+  )
+}
+all('[data-tool]').forEach((b) => (b.onclick = () => pick(b.dataset.tool)))
+pick('select')
+function point(e) {
+  const r = ws.getBoundingClientRect()
+  return {
+    x: Math.round((e.clientX - r.left - ox) / zoom),
+    y: Math.round((e.clientY - r.top - oy) / zoom),
+  }
+}
+function containerAt(p) {
+  return [...layout.d.nodes]
+    .reverse()
+    .find(
+      (n) =>
+        ['frame', 'group', 'component'].includes(n.type) &&
+        n.ax != null &&
+        p.x >= n.ax &&
+        p.x <= n.ax + n.w &&
+        p.y >= n.ay &&
+        p.y <= n.ay + n.h &&
+        onPage(n),
+    )
+}
+function onPage(n) {
+  while (n.parent) n = get(n.parent)
+  return n.id === page
+}
+ws.onpointerdown = (e) => {
+  if (e.target.closest('button,#toolbar,#zoom') || e.button === 2 || busy)
+    return
+  e.preventDefault()
+  ws.setPointerCapture(e.pointerId)
+  const p = point(e),
+    id = e.target.closest('[data-id]')?.dataset.id,
+    handle = e.target.dataset.resize
+  drag = { p, cx: e.clientX, cy: e.clientY, ox, oy }
+  if (tool === 'hand' || space || e.button === 1) {
+    drag.pan = true
+    return
+  }
+  if (tool !== 'select') {
+    const parent = tool === 'frame' ? null : containerAt(p)
+    drag.draw = tool
+    drag.points = [p]
+    drag.parent = parent
+    return
+  }
+  if (!handle) {
+    if (!id) {
+      select()
+      drag.box = true
+      return
+    }
+    if (!ids.includes(id) || e.shiftKey) select(id, e.shiftKey)
+    if (!ids.includes(id)) {
+      drag = null
+      return
+    }
+  }
+  drag.handle = handle
+  drag.nodes = roots().map((n) => ({ ...n }))
+}
+function rubber(a, b) {
+  $('#ruler').style.cssText =
+    'position:absolute;pointer-events:none;border:1px solid #217dff;background:#217dff12;left:' +
+    (ox + Math.min(a.x, b.x) * zoom) +
+    'px;top:' +
+    (oy + Math.min(a.y, b.y) * zoom) +
+    'px;width:' +
+    Math.abs(a.x - b.x) * zoom +
+    'px;height:' +
+    Math.abs(a.y - b.y) * zoom +
+    'px'
+}
+ws.onpointermove = (e) => {
+  if (!drag) return
+  const d = drag,
+    b = point(e),
+    dx = b.x - d.p.x,
+    dy = b.y - d.p.y
+  if (d.pan) {
+    ox = d.ox + e.clientX - d.cx
+    oy = d.oy + e.clientY - d.cy
+    return transform()
+  }
+  if (d.box || d.draw) {
+    if (d.draw === 'path') {
+      d.points.push(b)
+      $('#ruler').style.cssText =
+        'position:absolute;inset:0;pointer-events:none'
+      $('#ruler').innerHTML =
+        '<svg width="100%" height="100%"><polyline fill="none" stroke="#207bff" stroke-width="2" points="' +
+        d.points
+          .map((v) => [ox + v.x * zoom, oy + v.y * zoom].join(','))
+          .join(' ') +
+        '"/></svg>'
+    } else rubber(d.p, b)
+    return
+  }
+  if (!dx && !dy && !d.ops) return
+  d.ops = d.nodes.map((n) => {
+    const k = d.handle
+    let props = { x: n.x + dx, y: n.y + dy }
+    if (k) {
+      const w = Math.max(1, n.w + (k[0] === '1' ? dx : -dx)),
+        h = Math.max(1, n.h + (k[1] === '1' ? dy : -dy))
+      props = {
+        w,
+        h,
+        x: n.x + (k[0] === '0' ? n.w - w : 0),
+        y: n.y + (k[1] === '0' ? n.h - h : 0),
+      }
+    }
+    Object.assign(get(n.id), props)
+    return set(n.id, props)
+  })
+  render()
+}
+ws.onpointerup = (e) => {
+  const d = drag
+  if (!d) return
+  drag = null
+  $('#ruler').removeAttribute('style')
+  $('#ruler').replaceChildren()
+  const a = d.p,
+    b = point(e),
+    x = Math.min(a.x, b.x),
+    y = Math.min(a.y, b.y),
+    w = Math.abs(a.x - b.x),
+    h = Math.abs(a.y - b.y)
+  if (d.box) {
+    ids = kids(page)
+      .filter(
+        (n) =>
+          !n.hidden &&
+          n.x >= x &&
+          n.y >= y &&
+          n.x + n.w <= x + w &&
+          n.y + n.h <= y + h,
+      )
+      .map((n) => n.id)
+    refresh()
+  } else if (d.draw) {
+    const t = d.draw,
+      p = d.parent,
+      props = {
+        x: x - (p?.ax || 0),
+        y: y - (p?.ay || 0),
+        w: w || 120,
+        h: h || 100,
+        parent: p?.id || page,
+        fill: '#c5c8d1',
+      }
+    if (t === 'frame')
+      Object.assign(props, {
+        w: w || 390,
+        h: h || 844,
+        clip: true,
+        fill: '#ffffff',
+      })
+    if (t === 'text')
+      Object.assign(props, {
+        text: 'Text',
+        size: 20,
+        fill: '#202124',
+        w: w || 180,
+        h: h || 32,
+      })
+    if (t === 'path') {
+      const ps = d.points,
+        bb = bounds(ps.map((q) => ({ ...q, w: 1, h: 1 })))
+      Object.assign(props, {
+        ...bb,
+        x: bb.x - (p?.ax || 0),
+        y: bb.y - (p?.ay || 0),
+        stroke: '#202124',
+        fill: 'none',
+        strokeWidth: 2,
+        path:
+          ps.length < 2
+            ? 'M0 24L24 0'
+            : 'M' + ps.map((q) => q.x + ' ' + q.y).join(' L'),
+        viewBox: [bb.x, bb.y, bb.w, bb.h].join(' '),
+      })
+      if (ps.length < 2)
+        Object.assign(props, { viewBox: '0 0 24 24', w: 100, h: 100 })
+    }
+    insert(t, props)
+    pick('select')
+  } else if (d.ops) {
+    d.nodes.forEach((n) => Object.assign(get(n.id), n))
+    apply(d.ops)
+  }
+}
+ws.onpointercancel = () => {
+  drag?.nodes?.forEach((n) => Object.assign(get(n.id), n))
+  drag = null
+  $('#ruler').removeAttribute('style')
+  $('#ruler').replaceChildren()
+  refresh()
+}
+ws.ondblclick = (e) => {
+  const n = get(e.target.closest('[data-id]')?.dataset.id)
+  if (n?.type === 'text') {
+    select(n.id)
+    tab = 0
+    inspector()
+    $('[data-key=text]').select()
+  }
+}
+ws.onwheel = (e) => {
+  e.preventDefault()
+  const r = ws.getBoundingClientRect()
+  if (e.ctrlKey || e.metaKey)
+    scaleBy(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top)
+  else {
+    ox -= e.deltaX
+    oy -= e.deltaY
+    transform()
+  }
+}
+$('#zoom button').onclick = () => scaleBy(0.8)
+$('#zoom button:last-child').onclick = () => scaleBy(1.25)
+$('#scale').onclick = () => fit()
+all('nav button').forEach(
+  (b, i) =>
+    (b.onclick = () => {
+      tab = i
+      inspector()
+      $('#properties').scrollTop = 0
+    }),
+)
+$('#undo').onclick = () => change({ action: 'undo' })
+$('#redo').onclick = () => change({ action: 'redo' })
+for (const [b, a] of [
+  ['left', 'tree'],
+  ['right', 'properties'],
+])
+  $('#' + b).onclick = () => {
+    $('#' + a).hidden = !$('#' + a).hidden
+    fit()
+  }
+if (innerWidth < 901) $('#tree').hidden = $('#properties').hidden = true
+function modal(title, html, player = false) {
+  dlg.classList.toggle('player', player)
+  $('dialog strong').textContent = title
+  $('#dialogbody').innerHTML = html
+  if (!dlg.open) dlg.showModal()
+}
+$('#close').onclick = () => dlg.close()
+dlg.onclose = () => $('#dialogbody').replaceChildren()
+function menu(title, rows) {
+  modal(
+    title,
+    rows
+      .map(
+        ([i, t], j) =>
+          '<button data-action="' + j + '">' + ic(i) + esc(t) + '</button>',
+      )
+      .join(''),
+  )
+  all('[data-action]').forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        dlg.close()
+        setTimeout(rows[i][2], 0)
+      }),
+  )
+}
+function target() {
+  let n = node()
+  while (n && n.parent !== page) n = get(n.parent)
+  return n || kids(page).find((n) => !n.hidden)
+}
+function play(n = target()) {
+  if (!n) return notify('Add a frame to play.')
+  const z = Math.min(1, (innerWidth - 65) / n.w, (innerHeight - 130) / n.h)
+  modal(n.name, E.svg(doc, n.id, {}, true), true)
+  const s = $('#dialogbody>svg')
+  s.style.width = n.w * z + 'px'
+  s.style.height = n.h * z + 'px'
+  s.onclick = (e) => {
+    const id = e.target.closest('[data-link]')?.dataset.link
+    if (id) play(get(id))
+  }
+}
+$('#play').onclick = () => play()
+function save(name, data, type) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(
+    data instanceof Blob ? data : new Blob([data], { type }),
+  )
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
+async function artwork(png) {
+  const n = node() || target()
+  if (!n) return notify('Select a layer.')
+  const s = await (await fetch('/svg?id=' + n.id)).text()
+  if (!png) return save(n.id + '.svg', s, 'image/svg+xml')
+  const c = document.createElement('canvas')
+  c.width = n.w * 2
+  c.height = n.h * 2
+  const img = new Image()
+  img.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }))
+  try {
+    await img.decode()
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    c.toBlob((b) => save(n.id + '.png', b))
+  } catch {
+    notify('PNG unavailable. Export SVG or use the HTML Lab.')
+  } finally {
+    URL.revokeObjectURL(img.src)
+  }
+}
+$('#export').onclick = () =>
+  menu('Export', [
+    ['Image', 'PNG · 2×', () => artwork(true)],
+    ['PenTool', 'SVG · Editable vector', () => artwork(false)],
+    [
+      'FileJson',
+      'Whole document · JSON',
+      () =>
+        save('design.json', JSON.stringify(doc, null, 2), 'application/json'),
+    ],
+    [
+      'ClipboardCheck',
+      'Review report',
+      () =>
+        save(
+          'review.json',
+          JSON.stringify(E.review(doc), null, 2),
+          'application/json',
+        ),
+    ],
+  ])
+function file(t) {
+  const f = $('#file')
+  f.value = ''
+  f.accept = {
+    html: '.html,.htm',
+    image: 'image/png,image/jpeg,image/webp,image/gif',
+    json: '.json',
+  }[t]
+  f.onchange = async () => {
+    const input = f.files[0]
+    if (!input) return
+    try {
+      const p = center(),
+        name = input.name
+      if (t === 'json') {
+        const d = E.validate(JSON.parse(await input.text()))
+        if (confirm('Replace this design with ' + name + '?')) {
+          await change({ document: d }, [])
+          fit()
+        }
+      }
+      if (t === 'html')
+        insert('html', {
+          name,
+          html: await input.text(),
+          x: p.x - 390,
+          y: p.y - 300,
+          w: 780,
+          h: 600,
+        })
+      if (t === 'image') {
+        const reader = new FileReader()
+        reader.onload = async () => {
+          const img = new Image()
+          img.src = reader.result
+          await img.decode()
+          let w = Math.min(440, img.width),
+            h = Math.round((w * img.height) / img.width)
+          insert('image', {
+            name,
+            src: img.src,
+            x: p.x - w / 2,
+            y: p.y - h / 2,
+            w,
+            h,
+          })
+        }
+        reader.readAsDataURL(input)
+      }
+    } catch (e) {
+      notify(e.message)
+    }
+  }
+  f.click()
+}
+$('#brand').onclick = () =>
+  menu('Forma Studio', [
+    [
+      'File',
+      'New document',
+      async () => {
+        const name = prompt(
+          'Document name · replaces the current document. Export a copy first.',
+        )
+        if (name) {
+          await change(
+            {
+              document: {
+                name,
+                brief: '',
+                tokens: doc.tokens,
+                nodes: [{ type: 'page', id: 'page1', name: 'Page 1' }],
+              },
+            },
+            [],
+          )
+          fit()
+        }
+      },
+    ],
+    ['Upload', 'Open design JSON', () => file('json')],
+    ['Image', 'Place image', () => file('image')],
+    ['CodeXml', 'Embed HTML harness', () => file('html')],
+    [
+      'ExternalLink',
+      'Open HTML Lab',
+      () => window.open('/Lab.html', '_blank', 'noopener'),
+    ],
+    [
+      'BookOpen',
+      'Keyboard shortcuts',
+      () =>
+        modal(
+          'Keyboard shortcuts',
+          '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
+        ),
+    ],
+  ])
+$('#agent').onclick = () =>
+  modal(
+    'Connect an agent',
+    '<p>Agents share this document through a local MCP server. Run the following in the Studio directory to inspect it from a terminal.</p><pre>node studio.cjs guide\nnode studio.cjs inspect\nnode studio.cjs review</pre><p>Run <code>node studio.cjs config</code> to print settings for your MCP client. It can start the local editor automatically.</p><p><a href="/coach.md" target="_blank">Design playbook</a> · <a href="/schema.md" target="_blank">Layer schema</a></p>',
+  )
+window.onkeydown = (e) => {
+  if (dlg.open || e.target.matches('input,select,textarea') || !doc) return
+  const k = e.key.toLowerCase(),
+    cmd = e.metaKey || e.ctrlKey
+  if (cmd) {
+    const action = {
+      z: () => $(e.shiftKey ? '#redo' : '#undo').click(),
+      d: () => duplicate(),
+      c: () => (clipboard = copy()),
+      v: () => clipboard && duplicate(clipboard),
+      g: () => group('group'),
+      a: () => {
+        ids = kids(page).map((n) => n.id)
+        refresh()
+      },
+      s: () => $('#export').click(),
+    }[k]
+    if (action) {
+      e.preventDefault()
+      action()
+    }
+    return
+  }
+  if (e.code === 'Space') {
+    space = true
+    e.preventDefault()
+  }
+  if (k === 'escape') {
+    pick('select')
+    select()
+  }
+  if (k === 'tab') {
+    e.preventDefault()
+    $('#tree').hidden = $('#properties').hidden = !$('#tree').hidden
+    fit()
+  }
+  if (k === 'backspace' || k === 'delete') {
+    e.preventDefault()
+    remove()
+  }
+  if (e.shiftKey && e.code === 'Digit1') fit()
+  if (e.shiftKey && e.code === 'Digit2' && ids.length)
+    fit(ids.map((i) => layout.map.get(i)))
+  const toolKey = {
+    v: 'select',
+    h: 'hand',
+    r: 'rect',
+    f: 'frame',
+    o: 'ellipse',
+    p: 'path',
+    t: 'text',
+  }[k]
+  if (toolKey) pick(toolKey)
+  if (k.startsWith('arrow') && ids.length) {
+    e.preventDefault()
+    const step = e.shiftKey ? 10 : 1
+    apply(
+      roots().map((n) =>
+        set(n.id, {
+          x: n.x + (k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0),
+          y: n.y + (k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0),
+        }),
+      ),
+    )
+  }
+}
+window.onkeyup = (e) => {
+  if (e.code === 'Space') space = false
+}
+window.onresize = () => doc && fit()
+load()
+setInterval(load, 1100)

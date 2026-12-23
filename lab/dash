@@ -1,0 +1,14 @@
+<div class="row"><b>Pulse / Analytics</b><select aria-label="Reporting period" onchange="render(this.selectedIndex)"><option>Last 7 days</option><option>Last 30 days</option></select></div>
+<section><small>Unique visitors</small><h1 id="total"></h1><p id="trend"></p>
+<div id="bars" style="height:180px;display:flex;align-items:end;gap:2%"></div></section>
+<h2>Top channels</h2><ul id="channels"></ul>
+<script>
+function render(n){
+ let data=n?[72100,34000,20200,14300]:[16420,8900,5120,3100]
+ total.textContent=data.reduce((a,b)=>a+b).toLocaleString('en-US')
+ trend.textContent=n?'↑ 12% over previous month':'↑ 8% over previous week'
+ bars.innerHTML=Array.from({length:n?30:7},(_,i)=>'<div style="background:var(--accent);border-radius:var(--radius) var(--radius) 0 0;flex:1;height:'+(45+Math.cos(i*4)*19+i*(n?1:5))+'%"></div>').join('')
+ channels.innerHTML=data.map((d,i)=>'<li class="row">'+['Organic search','Direct','Social','Referral'][i]+'<b>'+d.toLocaleString('en-US')+'</b></li>').join('')
+}
+render(0)
+</script>
