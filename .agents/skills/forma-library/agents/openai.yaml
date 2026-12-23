@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forma Library"
+  short_description: "Reuse and share Forma tokens and components"
+  default_prompt: "Use $forma-library to choose, install and verify a reusable design system in Forma."
