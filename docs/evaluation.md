@@ -24,8 +24,8 @@ No user study or screen reader session is implied by the test results. Record th
 
 | Transfer | Preserved | Limits |
 | --- | --- | --- |
-| Full project backup and saved versions | Pages, IDs, assets, layers, library bindings, private references, comments and draft records | Keep private. Back up the workspace and history directory together for undo |
-| Design-only JSON | Editable hierarchy, layout rules, variants, interactions, used shared images and styles | Excludes proposals, evidence, references, comments, presence and undo |
+| Full project backup and saved versions | Pages, IDs, assets, layers, library bindings, private references, comment threads, installed library baselines, handoffs and draft records | Keep private. Back up the workspace and history directory together for undo |
+| Design-only JSON | Editable hierarchy, layout rules, variants, interactions, used shared images and styles | Excludes proposals, evidence, references, comments, handoffs, release baselines, presence and undo |
 | Forma library v1 | Token trees, themes, aliases, nested masters, swaps, variant dependencies, text slots, paths and styles | IDs are namespaced on installation. No project links, HTML or images |
 | Token JSON and CSS | Supported typed values and group aliases in JSON, browser properties in CSS | JSON is editable. CSS is one-way. Composite values may resolve nested aliases. Unsupported token types are rejected |
 | SVG, static HTML and PNG | One computed layout, text weights and visual styling where supported | No automatic round trip for constraints or application logic. Font fallback and complex filters can differ. PNG is rasterized |

@@ -8,6 +8,12 @@
     lineHeight: 'number',
   }
   const bindings = {
+    text: 'string',
+    hidden: 'boolean',
+    w: 'dimension',
+    h: 'dimension',
+    x: 'dimension',
+    y: 'dimension',
     shadow: 'shadow',
     gradient: 'gradient',
     fill: 'color',
@@ -165,6 +171,8 @@
         return style
       }
       if (
+        (t === 'string' && typeof v === 'string' && v.length <= 16384) ||
+        (t === 'boolean' && typeof v === 'boolean') ||
         (t === 'color' &&
           v?.colorSpace === 'srgb' &&
           Array.isArray(v.components) &&
@@ -235,24 +243,59 @@
     }
     return active
   }
-  function resolve(d) {
-    if (!d.libraries && !d.nodes.some((n) => n.bindings)) return d.nodes
-    const libs = new Map(
+  function resolve(d, inherited = {}, preview = false, cacheScope = {}) {
+    if (!d.libraries && !d.nodes.some((n) => n.bindings || n.modes))
+      return d.nodes
+    const libs = (cacheScope.libs ??= new Map(
       Object.entries(d.libraries || {}).map(([k, v]) => {
         if (!valid(k)) throw Error('Invalid namespace')
         return [k, check(v)]
       }),
-    )
+    ))
+    const byId = new Map(d.nodes.map((n) => [n.id, n])),
+      cache = new Map(),
+      trees = (cacheScope.trees ??= new Map())
+    function scope(n) {
+      if (!n) return inherited
+      if (cache.get(n) === null) throw Error('Circular mode inheritance')
+      if (cache.has(n)) return cache.get(n)
+      cache.set(n, null)
+      const modes = scope(byId.get(n.parent))
+      if (n.modes != null) {
+        if (!obj(n.modes)) throw Error('Expected variable modes on ' + n.id)
+        for (const [ns, mode] of Object.entries(n.modes))
+          if (
+            !valid(ns) ||
+            !valid(mode) ||
+            !Object.hasOwn(d.libraries?.[ns]?.themes || {}, mode)
+          )
+            throw Error('Unknown mode ' + ns + '.' + mode + ' on ' + n.id)
+      }
+      const next = n.modes ? { ...modes, ...n.modes } : modes
+      cache.set(n, next)
+      return next
+    }
     const out = []
     for (const n of d.nodes) {
+      const modes = scope(n)
+      const extra =
+        preview && Object.keys(modes).length ? { effectiveModes: modes } : {}
       if (!n.bindings) {
-        out.push(n)
+        out.push(extra.effectiveModes ? { ...n, ...extra } : n)
         continue
       }
       const props = {}
       for (const [field, path] of Object.entries(n.bindings)) {
         const [ns, ...keys] = String(path).split('.')
-        const t = libs.get(ns)?.get(keys.join('.'))
+        if (field === 'text' && n.type !== 'text')
+          throw Error('Bind text only to text layers.')
+        let tokens = libs.get(ns)
+        if (tokens && Object.hasOwn(modes, ns)) {
+          const tree = d.libraries[ns].themes[modes[ns]]
+          if (!trees.has(tree)) trees.set(tree, compile(tree))
+          tokens = trees.get(tree)
+        }
+        const t = tokens?.get(keys.join('.'))
         if (!t || t.type !== bindings[field])
           throw Error(
             'Expected ' +
@@ -300,7 +343,12 @@
           props[field] =
             t.type === 'color' ? colour(v) : t.type === 'dimension' ? px(v) : v
       }
-      out.push({ ...n, ...props })
+      if (
+        (props.w != null && props.w <= 0) ||
+        (props.h != null && props.h <= 0)
+      )
+        throw Error('Invalid bound size on ' + n.id)
+      out.push({ ...n, ...props, ...extra })
     }
     return out
   }
@@ -329,38 +377,44 @@
     if (!valid(ns)) throw Error('Invalid CSS prefix')
     const name = (k) => '--' + ns + '-' + k.replaceAll('.', '-')
     const string = (t, v) =>
-      t === 'shadow'
-        ? (v.inset ? 'inset ' : '') +
-          [v.offsetX, v.offsetY, v.blur, v.spread, v.color]
-            .map((x, i) => string(i === 4 ? 'color' : 'dimension', x))
-            .join(' ')
-        : t === 'gradient'
-          ? 'linear-gradient(' +
-            v
-              .map((s) => colour(s.color) + ' ' + 100 * s.position + '%')
-              .join(', ') +
-            ')'
-          : t === 'transition'
-            ? string('duration', v.duration) +
-              ' ' +
-              string('cubicBezier', v.timingFunction) +
-              ' ' +
-              string('duration', v.delay)
-            : t === 'border'
-              ? string('dimension', v.width) +
-                ' ' +
-                v.style +
-                ' ' +
-                colour(v.color)
-              : t === 'color'
-                ? colour(v)
-                : t === 'fontFamily'
-                  ? [v].flat().join(', ')
-                  : t === 'cubicBezier'
-                    ? 'cubic-bezier(' + v.join(', ') + ')'
-                    : obj(v)
-                      ? v.value + v.unit
-                      : String(v)
+      t === 'string'
+        ? JSON.stringify(v).replaceAll('<', '\\3c ')
+        : t === 'boolean'
+          ? v
+            ? '1'
+            : '0'
+          : t === 'shadow'
+            ? (v.inset ? 'inset ' : '') +
+              [v.offsetX, v.offsetY, v.blur, v.spread, v.color]
+                .map((x, i) => string(i === 4 ? 'color' : 'dimension', x))
+                .join(' ')
+            : t === 'gradient'
+              ? 'linear-gradient(' +
+                v
+                  .map((s) => colour(s.color) + ' ' + 100 * s.position + '%')
+                  .join(', ') +
+                ')'
+              : t === 'transition'
+                ? string('duration', v.duration) +
+                  ' ' +
+                  string('cubicBezier', v.timingFunction) +
+                  ' ' +
+                  string('duration', v.delay)
+                : t === 'border'
+                  ? string('dimension', v.width) +
+                    ' ' +
+                    v.style +
+                    ' ' +
+                    colour(v.color)
+                  : t === 'color'
+                    ? colour(v)
+                    : t === 'fontFamily'
+                      ? [v].flat().join(', ')
+                      : t === 'cubicBezier'
+                        ? 'cubic-bezier(' + v.join(', ') + ')'
+                        : obj(v)
+                          ? v.value + v.unit
+                          : String(v)
     return Object.entries(lib.themes)
       .map(([theme, tree]) => {
         const declarations = new Map()

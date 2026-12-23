@@ -113,6 +113,7 @@ function impact(a, b) {
       if (
         [
           n.fill,
+          ...(n.fills || []),
           n.stroke,
           ...(n.gradient?.stops || []).map((s) => s.color),
         ].some((c) => tokens.some((t) => c === '$' + t)) ||

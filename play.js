@@ -19,6 +19,210 @@ function play(start = target(), clock = window, screen) {
       .map((n) => n.stateKey || n.id),
   )
   const value = (key) => values.get(key) ?? ''
+  // Expressions are validated by the engine. The player evaluates only
+  // scalar operators and never reads a password into a computed result.
+  const truth = (v) => !!v && v !== 'false'
+  function compute(expr) {
+    if (typeof expr !== 'object') return expr
+    if (typeof expr.var === 'string')
+      return secrets.has(expr.var) ? '' : value(expr.var)
+    const [a, b] = expr.args.map(compute)
+    const x = Number(a),
+      y = Number(b)
+    switch (expr.op) {
+      case 'not':
+        return !truth(a)
+      case 'and':
+        return truth(a) && truth(b)
+      case 'or':
+        return truth(a) || truth(b)
+      case 'number':
+        return x
+      case 'length':
+        return String(a).length
+      case 'concat':
+        return (String(a) + String(b)).slice(0, 4096)
+      case 'eq':
+        return String(a) === String(b)
+      case 'ne':
+        return String(a) !== String(b)
+      case 'lt':
+        return x < y
+      case 'lte':
+        return x <= y
+      case 'gt':
+        return x > y
+      case 'gte':
+        return x >= y
+      case 'min':
+        return Math.min(x, y)
+      case 'max':
+        return Math.max(x, y)
+      case 'add':
+        return x + y
+      case 'subtract':
+        return x - y
+      case 'multiply':
+        return x * y
+      case 'divide':
+        return y ? x / y : NaN
+    }
+  }
+  function trigger(view, layer, on, detail) {
+    if (view !== current) return false
+    let handled = false,
+      dirty = false
+    function flush() {
+      if (dirty) {
+        redraw(view)
+        if (background) redraw(background)
+        dirty = false
+      } else refreshValues(view)
+    }
+    for (const rule of layer.interactions || []) {
+      if (
+        rule.on !== on ||
+        (on === 'key' && rule.key !== detail) ||
+        (rule.direction && rule.direction !== detail)
+      )
+        continue
+      handled = true
+      const tasks =
+        rule.when == null || truth(compute(rule.when))
+          ? rule.actions
+          : rule.else || []
+      for (const action of tasks) {
+        const { type, key, target } = action
+        if (type === 'set') {
+          if (secrets.has(key)) continue
+          const v = compute(action.value)
+          const next =
+            typeof v === 'number' && !Number.isFinite(v) ? '' : String(v)
+          if (next !== value(key)) {
+            values.set(key, next)
+            if (d.nodes.some((n) => n.variantKey === key)) dirty = true
+          }
+          continue
+        }
+        flush()
+        if (type === 'validate') {
+          if (!validate(view)) return true
+          continue
+        }
+        if (type === 'scrollTo') {
+          view.svg
+            .querySelector('[data-play-id="' + target + '"]')
+            ?.scrollIntoView({ block: 'nearest' })
+          continue
+        }
+        if (type === 'back' || type === 'close') {
+          if (type === 'back' || background) back()
+        } else show(target, { ...action, id: layer.id, playAction: type })
+        return true
+      }
+    }
+    if (handled) flush()
+    return handled
+  }
+  function gestures(view, group, layer) {
+    const has = (on) => layer.interactions.some((r) => r.on === on)
+    if (has('hover')) group.onpointerenter = () => trigger(view, layer, 'hover')
+    if (has('leave')) group.onpointerleave = () => trigger(view, layer, 'leave')
+    if (has('doubleClick'))
+      group.ondblclick = (e) => {
+        e.stopPropagation()
+        trigger(view, layer, 'doubleClick')
+      }
+    if (has('key'))
+      group.onkeydown = (e) => {
+        if (!e.repeat && !e.isComposing && trigger(view, layer, 'key', e.key)) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }
+    if (!has('press') && !has('release') && !has('drag')) return
+    let point
+    if (has('drag')) group.style.touchAction = 'none'
+    group.onpointerdown = (e) => {
+      if (e.button !== 0) return
+      point = [e.clientX, e.clientY]
+      view.suppressClick = false
+      if (has('drag') || has('release')) group.setPointerCapture(e.pointerId)
+      trigger(view, layer, 'press')
+    }
+    group.onpointercancel = () => {
+      point = null
+    }
+    group.onpointerup = (e) => {
+      if (!point) return
+      const dx = e.clientX - point[0],
+        dy = e.clientY - point[1]
+      point = null
+      if (has('drag') && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
+        view.suppressClick = true
+        trigger(
+          view,
+          layer,
+          'drag',
+          Math.abs(dx) > Math.abs(dy)
+            ? dx > 0
+              ? 'right'
+              : 'left'
+            : dy > 0
+              ? 'down'
+              : 'up',
+        )
+      }
+      trigger(view, layer, 'release')
+    }
+  }
+  function motionLayers(view) {
+    const entries = new Map()
+    if (!view) return entries
+    for (const el of view.svg.querySelectorAll('[data-play-id]')) {
+      const layer = view.prepared.map.get(el.dataset.playId)
+      const key = layer.motionKey || layer.name
+      if (!key || layer.id === view.frame.id || !el.getClientRects().length)
+        continue
+      entries.set(
+        key,
+        entries.has(key) ? null : { el, box: el.getBoundingClientRect() },
+      )
+    }
+    return entries
+  }
+  function animateMatch(view, before) {
+    const moved = new Set()
+    for (const [key, next] of motionLayers(view)) {
+      const first = before.get(key)?.box
+      if (!next || !first) continue
+      const { box, el } = next
+      if (!box.width || !box.height || !first.width || !first.height) continue
+      let ancestor = el.parentElement
+      while (ancestor && !moved.has(ancestor)) ancestor = ancestor.parentElement
+      if (ancestor) continue
+      const matrix = el.getScreenCTM()
+      if (!matrix) continue
+      const local = el.transform.baseVal.consolidate()?.matrix
+      if (!local) continue
+      const start = new DOMMatrix()
+        .translate(first.x, first.y)
+        .scale(first.width / box.width, first.height / box.height)
+        .translate(-box.x, -box.y)
+      if (start.isIdentity) continue
+      const end = DOMMatrix.fromMatrix(local)
+      const from = end
+        .multiply(matrix.inverse())
+        .multiply(start)
+        .multiply(matrix)
+      if (!Number.isFinite(from.a)) continue
+      el.animate(
+        [{ transform: from.toString() }, { transform: end.toString() }],
+        { duration: 320, easing: 'cubic-bezier(.2,.75,.2,1)' },
+      )
+      moved.add(el)
+    }
+  }
   const matches = (rule) => {
     if (!rule) return true
     const v = value(rule.key)
@@ -176,10 +380,17 @@ function play(start = target(), clock = window, screen) {
     }
   }
   function show(id, action = {}, restore) {
+    const motion =
+      action.transition === 'smart' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? motionLayers(current)
+        : null
     const overlay = action.playAction === 'overlay' && !!current
     const prepared = resolve(id, overlay)
     const frame = prepared.map.get(id)
     if (!frame) return
+    for (const [key, v] of Object.entries(frame.initialValues || {}))
+      if (!secrets.has(key) && !values.has(key)) values.set(key, String(v))
     const holder = document.createElement('div')
     holder.innerHTML = E.svg(snapshot, id, canvasAssets, true, prepared)
     const svg = holder.firstElementChild
@@ -241,6 +452,7 @@ function play(start = target(), clock = window, screen) {
       action.transition &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
+      if (motion) animateMatch(view, motion)
       svg.animate(
         [
           {
@@ -356,6 +568,8 @@ function play(start = target(), clock = window, screen) {
       feedback.textContent = ''
       field.removeAttribute('aria-invalid')
       refreshValues(view, field)
+      trigger(view, layer, 'change')
+      if (view !== current) return
       if (!secrets.has(key) && d.nodes.some((n) => n.variantKey === key))
         redraw(view)
     }
@@ -385,6 +599,7 @@ function play(start = target(), clock = window, screen) {
     if (current !== view) return
     if (layer.playAction === 'submit' && !validate(view)) return
     feedback.hidden = true
+    if (trigger(view, layer, 'click')) return
     if (layer.setKey) {
       values.set(
         layer.setKey,
@@ -409,6 +624,7 @@ function play(start = target(), clock = window, screen) {
     const { svg, actions } = view
     for (const group of svg.querySelectorAll('[data-play-id]')) {
       const layer = view.prepared.map.get(group.dataset.playId)
+      if (layer.interactions?.length) gestures(view, group, layer)
       if (layer.visibleWhen)
         view.conditions.push({ group, rule: layer.visibleWhen })
       if (layer.inputType) {
@@ -422,7 +638,11 @@ function play(start = target(), clock = window, screen) {
       }
       if (
         !layer.inputType &&
-        (layer.link || layer.elseLink || layer.setKey || layer.playAction)
+        (layer.link ||
+          layer.elseLink ||
+          layer.setKey ||
+          layer.playAction ||
+          layer.interactions?.length)
       ) {
         group.setAttribute('tabindex', '0')
         group.setAttribute('role', 'button')
@@ -431,6 +651,10 @@ function play(start = target(), clock = window, screen) {
       }
     }
     svg.onclick = (e) => {
+      if (view.suppressClick) {
+        view.suppressClick = false
+        return
+      }
       if (e.target.closest('[data-play-key]')) return
       const layer = actions.get(e.target.closest('[role=button]'))
       if (layer) act(view, layer)
@@ -646,7 +870,8 @@ function prototypePanel(n) {
             '<p>Use the text layer as the field hint. Show its value in another layer with <code>{{' +
             esc(n.stateKey || n.id) +
             '}}</code>.</p>'
-          : text('stateKey', 'Display variable', 'Optional')),
+          : text('stateKey', 'Display variable', 'Optional') +
+            text('playTemplate', 'Play copy', 'Total {{total}}')),
     )
   }
   if (n && !kind) {
@@ -681,6 +906,7 @@ function prototypePanel(n) {
                   '': 'Instant',
                   fade: 'Fade',
                   slide: 'Slide in',
+                  smart: 'Match layers',
                 })
               : '')),
     )
@@ -703,6 +929,29 @@ function prototypePanel(n) {
           ? number('afterMs', 'Delay (ms)', 1, 2147483647, n.afterMs ?? 1000)
           : ''),
     )
+  if (n) {
+    const json = (id, title) =>
+      '<label>' +
+      title +
+      '<textarea spellcheck="false" rows="5" id="' +
+      id +
+      '">' +
+      esc(n[id] ? JSON.stringify(n[id], null, 2) : '') +
+      '</textarea></label>'
+    html += panel(
+      'Interactions',
+      '<details><summary>Triggers & actions · ' +
+        (n.interactions?.length || 0) +
+        '</summary><p>Use click, hover, leave, press, release, doubleClick, drag, key or change. Rules run in order.</p>' +
+        json('interactions', 'Rules (JSON)') +
+        '<button id="addTrigger">+ Add click counter</button>' +
+        (n.type === 'frame'
+          ? json('initialValues', 'Initial values (JSON)')
+          : '') +
+        text('motionKey', 'Motion key', 'Match by name') +
+        '</details>',
+    )
+  }
   if (n) html += panel('Visibility', rule('visibleWhen', 'Show when'))
   ins.innerHTML =
     '<div class="playOptions">' +
@@ -724,6 +973,13 @@ function prototypePanel(n) {
           : field.type === 'checkbox'
             ? field.checked
             : field.value
+      if (['interactions', 'initialValues'].includes(key)) {
+        try {
+          v = v.trim() ? JSON.parse(v) : null
+        } catch {
+          return notify('Check the JSON syntax. No changes saved.')
+        }
+      }
       if (key === 'choices')
         v = v
           .split('\n')
@@ -738,5 +994,26 @@ function prototypePanel(n) {
       apply([set(n.id, props)])
     }
   }
+  if ($('#addTrigger'))
+    $('#addTrigger').onclick = () => {
+      const field = $('#interactions')
+      try {
+        const rules = JSON.parse(field.value || '[]')
+        rules.push({
+          on: 'click',
+          actions: [
+            {
+              type: 'set',
+              key: 'count',
+              value: { op: 'add', args: [{ var: 'count' }, 1] },
+            },
+          ],
+        })
+        field.value = JSON.stringify(rules, null, 2)
+        field.onchange()
+      } catch {
+        notify('Use a JSON array for rules.')
+      }
+    }
   $('#start').onclick = () => play()
 }

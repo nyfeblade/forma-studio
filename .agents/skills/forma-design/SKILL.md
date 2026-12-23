@@ -36,3 +36,7 @@ Read the Play interactions section of `guide` topic schema. Give fields stable s
 - Keep imported reference images in the library. Use proper design layers for delivered artwork. Never write abbreviated image or HTML placeholders from `inspect` into the document.
 
 Take a `snapshot` of each changed frame. Run `review` and `contrast` and inspect the intended hierarchy and text wrapping. Compare relevant reference IDs with `compareTo`. Repair the highest-impact issues, verify and report the affected frames, design choices and remaining limitations.
+
+## Use the full editor
+
+Call guide topic tools for the complete checklist. Inspect existing modes and bindings before changing a shared layer. Prefer instance overrides or nested swaps before detaching. Use geometric clips, blend modes and stacked colors when the brief calls for them. Check clip edges, independent corner radii and legibility at 1× and 2×. Use Play copy for dynamic text while keeping realistic fallback content for static exports.

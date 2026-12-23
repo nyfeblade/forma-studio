@@ -164,6 +164,8 @@ function describeLayer(g) {
     if (layer.elseLink) info.elseLink = layer.elseLink
     if (layer.branch) info.branch = layer.branch
   } else info.kind = layer.type
+  if (layer.interactions?.length)
+    info.triggers = [...new Set(layer.interactions.map((r) => r.on))]
   if (layer.scroll) info.scroll = regionInfo(scrollContainer(g))
   if (layer.type === 'text' && !layer.inputType)
     info.text = [...g.querySelectorAll('text > tspan')]

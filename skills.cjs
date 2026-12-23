@@ -18,10 +18,11 @@ function readSkill(topic) {
 function guide(topic) {
   if (topics.includes(topic)) return readSkill(topic).text
   const read = (f) => fs.readFileSync(path.join(__dirname, f + '.md'), 'utf8')
+  if (topic === 'tools') return read('AGENT-TOOLS')
   if (topic === 'schema' || topic === 'coach') return read(topic)
   if (topic && topic !== 'all') throw Error('Unknown guide topic.')
   return [
-    '# Forma workflows',
+    '# Forma workflows · use guide topic tools for the complete MCP checklist',
     ...topics.map((t) => t + ' — ' + readSkill(t).description),
     'Call guide with a topic to read a workflow. For a website use capture_url. Use references with an ID to retrieve screenshots.',
     read('coach'),

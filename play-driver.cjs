@@ -27,6 +27,9 @@ const conditions = {
 const actions = [
   'resize',
   'click',
+  'hover',
+  'doubleClick',
+  'drag',
   'fill',
   'type',
   'select',
@@ -89,7 +92,7 @@ const props = {
   },
 }
 const tool = [
-  'Interact with native prototypes in a private browser. Start with frame ID, optionally revision, width, height, manualTime and steps. Use resize with width and height to reflow the same session. Assert width, height, overflow or target x/y/w/h. Inspect state for layer IDs and keyboard order. Use audit to check active artwork with axe-core. Perform one action per call or run steps. Assert or wait with expect. Failures stop the batch and include the observed state. Use synthetic inputs. Play does not edit artwork. After a fix start on the latest revision. See guide topic schema.',
+  'Interact with native prototypes in a private browser. Start with frame ID, optionally revision, width, height, manualTime and steps. Use resize with width and height to reflow the same session. Assert width, height, overflow or target x/y/w/h. Inspect state for layer IDs and keyboard order. Use audit to check active artwork with axe-core. Use click, doubleClick, hover or drag with x/y deltas, enter values, scroll, or press keys. Perform one action per call or run steps. Assert or wait with expect. Failures stop the batch and include the observed state. Use synthetic inputs. Play does not edit artwork. After a fix start on the latest revision. See guide topic schema.',
   props,
   ['action'],
 ]
@@ -131,7 +134,23 @@ function validateStep(s) {
       s.width == null && s.height == null,
       'Use dimensions on resize or start.',
     )
-  if (['click', 'fill', 'type', 'select', 'check'].includes(s.action))
+  if (s.action === 'drag')
+    check(
+      (s.x || s.y) && Math.max(Math.abs(s.x || 0), Math.abs(s.y || 0)) <= 4096,
+      'Supply a drag delta x or y up to 4096.',
+    )
+  if (
+    [
+      'click',
+      'hover',
+      'doubleClick',
+      'drag',
+      'fill',
+      'type',
+      'select',
+      'check',
+    ].includes(s.action)
+  )
     check(s.target, 'Supply target layer ID.')
   if (['fill', 'type', 'select'].includes(s.action))
     check(typeof s.value === 'string', 'Supply value.')
@@ -417,7 +436,23 @@ async function perform(page, s) {
       )
       if (['fill', 'type', 'select'].includes(action))
         await el.click({ trial: true })
-      if (action === 'click') await el.click()
+      if (action === 'hover') await el.hover()
+      else if (action === 'doubleClick') await el.dblclick()
+      else if (action === 'drag') {
+        await el.hover()
+        const b = await el.boundingBox()
+        check(b, 'Missing drag target.')
+        await page.mouse.down()
+        try {
+          await page.mouse.move(
+            b.x + b.width / 2 + (s.x || 0),
+            b.y + b.height / 2 + (s.y || 0),
+            { steps: 8 },
+          )
+        } finally {
+          await page.mouse.up()
+        }
+      } else if (action === 'click') await el.click()
       else if (action === 'press') {
         if (s.key === 'Escape')
           check(

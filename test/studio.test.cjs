@@ -118,7 +118,12 @@ test(
     assert.equal(cfg.env.FORMA_PORT, env.FORMA_PORT)
     const c = client()
     await c.init()
-    assert.equal((await c.request('tools/list')).tools.length, 21)
+    const { tools } = await c.request('tools/list')
+    const checklist = await c.tool('guide', { topic: 'tools' })
+    assert.deepEqual(
+      [...checklist.matchAll(/^\| \*\*(\w+)\*\* \|/gm)].map((m) => m[1]).sort(),
+      tools.map((v) => v.name).sort(),
+    )
     assert.match(await c.tool('guide'), /critique/i)
     assert.match(await (await fetch(base)).text(), /Forma Studio/)
     const doc = await c.tool('inspect')
@@ -2727,6 +2732,271 @@ test(
       })
     } finally {
       await a.close()
+    }
+  },
+)
+
+test('two agents inspect responsive CSS, annotate, compare a saved version and re-review changed work', async (t) => {
+  const { client, env } = await temporaryWorkspace(t)
+  fs.copyFileSync(
+    path.resolve(__dirname, '../responsive.json'),
+    env.FORMA_PROJECT,
+  )
+  const a = client(),
+    b = client()
+  await a.init()
+  await b.init()
+  const d = await a.tool('inspect'),
+    id = 'journal'
+  const { id: version } = await a.tool('checkpoint', { revision: d.revision })
+  const read = await a.tool('handoff', { action: 'inspect', id, width: 390 })
+  assert.equal(read.geometry.w, 390)
+  assert.match(read.css, /390px/)
+  const [first, second] = (
+    await a.tool('handoff', { action: 'inspect', id: read.children[0].id })
+  ).children.filter((c) => c.geometry)
+  const gap = await a.tool('handoff', {
+    action: 'inspect',
+    id: first.id,
+    compareTo: second.id,
+  })
+  assert.ok(Number.isFinite(gap.distance.y))
+  const mark = await a.tool('handoff', {
+    action: 'ready',
+    id,
+    revision: d.revision,
+    source: 'src/View.tsx',
+    note: 'handoff private',
+  })
+  assert.equal(
+    (await b.tool('handoff', { action: 'inspect', id })).record.status,
+    'ready',
+  )
+  const edited = await b.tool('apply', {
+    revision: mark.revision,
+    ops: [{ op: 'set', id: first.id, props: { opacity: 0.78 } }],
+  })
+  const changed = await a.tool('handoff', { action: 'inspect', id })
+  assert.equal(changed.record.status, 'changed')
+  assert.ok(changed.record.changes.modified.includes(first.id))
+  const diff = await b.tool('handoff', { action: 'compare', id, version })
+  assert.ok(diff.changes.modified.includes(first.id))
+  await assert.rejects(
+    b.tool('handoff', { action: 'done', id, revision: edited.revision }),
+    /ready/,
+  )
+  assert.doesNotMatch(
+    (await b.tool('export_html', { id })).html,
+    /handoff private/,
+  )
+  assert.ok(!E.exportDesign(await b.tool('inspect', { full: true })).handoffs)
+  const undo = await b.tool('undo', { revision: edited.revision })
+  assert.equal(
+    (await a.tool('handoff', { action: 'inspect', id })).record.status,
+    'ready',
+  )
+  await a.tool('undo', { revision: undo.revision })
+  assert.equal(
+    (await a.tool('handoff', { action: 'inspect', id })).record.status,
+    'draft',
+  )
+  const revision = (await a.tool('inspect')).revision
+  const pin = await a.tool('comments', {
+    action: 'add',
+    frame: id,
+    x: 8,
+    y: 6,
+    text: 'Feedback',
+    revision,
+  })
+  const reply = await b.tool('comments', {
+    action: 'reply',
+    id: pin.comment.id,
+    revision: pin.revision,
+    text: 'Verified',
+  })
+  assert.equal(reply.comment.replies[0].text, 'Verified')
+  await a.close()
+  await b.close()
+})
+test('review a library upgrade, block conflicting text, retain local edits, undo version', async (t) => {
+  const { client } = await temporaryWorkspace(t)
+  const c = client()
+  await c.init()
+  const doc = await c.tool('inspect')
+  const base = structuredClone(require('../essentials.json'))
+  base.name = 'kit'
+  const kit = await c.tool('library', {
+    action: 'install',
+    bundle: base,
+    namespace: 'ui',
+    revision: doc.revision,
+  })
+  const change = await c.tool('apply', {
+    revision: kit.revision,
+    ops: [{ op: 'set', id: 'ui_button_label', props: { text: 'Local copy' } }],
+  })
+  const bundle = structuredClone(base)
+  bundle.version = '1.1.0'
+  bundle.nodes[0].name = 'Action'
+  bundle.nodes[1].text = 'Upstream copy'
+  const args = { namespace: 'ui', bundle, revision: change.revision }
+  const plan = () =>
+    c.tool('library', { action: 'planUpdate', preview: true, ...args })
+  assert.ok((await plan()).conflicts.includes('ui_button_label.text'))
+  await assert.rejects(
+    c.tool('library', { action: 'update', ...args }),
+    /conflict/i,
+  )
+  assert.equal((await c.tool('inspect')).revision, change.revision)
+  bundle.nodes[1].text = base.nodes[1].text
+  const report = await plan()
+  assert.deepEqual(report.conflicts, [])
+  assert.equal(
+    report.preview.nodes.find((n) => n.id === 'ui_button').name,
+    'Action',
+  )
+  assert.ok(!report.preview.libraries.ui.baseline)
+  const result = await c.tool('library', { action: 'update', ...args })
+  const now = await c.tool('inspect')
+  assert.equal(now.libraries.ui.version, '1.1.0')
+  assert.equal(
+    now.nodes.find((n) => n.id === 'ui_button_label').text,
+    'Local copy',
+  )
+  await c.tool('undo', { revision: result.revision })
+  assert.equal((await c.tool('inspect')).libraries.ui.version, base.version)
+  await c.close()
+})
+
+test(
+  'Play calculates a cart total with hover, drag, keys, conditions, resize, back and restart',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 40000 },
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    const board = require('../examples/cart.json')
+    fs.writeFileSync(env.FORMA_PROJECT, JSON.stringify(board))
+    const c = client()
+    await c.init()
+    const result = await c.tool('play', require('../examples/cart.play.json'))
+    assert.equal(result.state.frame, 'cart')
+    assert.equal((await c.tool('inspect')).revision, board.revision)
+    await c.close()
+  },
+)
+
+test(
+  'editor finds a layer, shares a Dev annotation with MCP and animates a matching layer',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 40000 },
+  async (t) => {
+    const { client, env, base } = await temporaryWorkspace(t)
+    fs.copyFileSync(
+      path.resolve(__dirname, '../examples/cart.json'),
+      env.FORMA_PROJECT,
+    )
+    const c = client()
+    await c.init()
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      await c.tool('inspect')
+      const p = await browser.newPage({
+        viewport: { width: 1320, height: 852 },
+        reducedMotion: 'no-preference',
+      })
+      const errors = []
+      p.on('pageerror', (e) => errors.push(e.message))
+      p.setDefaultTimeout(4500)
+      await p.goto(base)
+      await p.waitForSelector('.art')
+      await p.click('#findLayer')
+      await p.fill('#layerQuery', 'Your order')
+      await p.click('[data-hit="cart"]')
+      await p.click('nav button:text-is("Dev")')
+      await p.fill('#devEdit textarea[name=note]', 'Stock limit is three bags')
+      await p.click('#devEdit [value=ready]')
+      await p.waitForSelector('#devEdit [value=done]')
+      assert.equal(
+        (await c.tool('handoff', { action: 'inspect', id: 'cart' })).record
+          .note,
+        'Stock limit is three bags',
+      )
+      assert.ok(
+        await p.evaluate(
+          () =>
+            document.querySelector('#properties nav').scrollWidth <=
+            document.querySelector('#properties').clientWidth + 1,
+        ),
+      )
+      await p.click('nav button:text-is("Prototype")')
+      await p.click('#start')
+      await p.click('[data-play-id=plus]')
+      assert.match(await p.textContent('[data-play-id=amount]'), /56/)
+      await p.evaluate(() => {
+        window.motions = []
+        const original = Element.prototype.animate
+        Element.prototype.animate = function (...args) {
+          if (this.dataset.playId) window.motions.push(this.dataset.playId)
+          return original.call(this, ...args)
+        }
+      })
+      await p.click('[data-play-id=continue]')
+      await p.waitForSelector('[data-play-id=due]')
+      assert.deepEqual(errors, [])
+      assert.ok((await p.evaluate(() => window.motions)).includes('due'))
+    } finally {
+      await browser.close()
+      await c.close()
+    }
+  },
+)
+test(
+  'library shelf reviews a published upgrade against an installed copy before applying',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 35000 },
+  async (t) => {
+    const { client, base } = await temporaryWorkspace(t)
+    const c = client()
+    await c.init()
+    const original = await c.tool('inspect')
+    const bundle = structuredClone(require('../essentials.json'))
+    bundle.name = 'studioKit'
+    const install = await c.tool('library', {
+      action: 'install',
+      bundle,
+      namespace: 'ui',
+      revision: original.revision,
+    })
+    await c.tool('library', {
+      action: 'publish',
+      namespace: 'ui',
+      name: bundle.name,
+      version: '1.1.0',
+      revision: install.revision,
+    })
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      const page = await browser.newPage()
+      page.setDefaultTimeout(5000)
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.goto(base)
+      await page.waitForSelector('.art')
+      await page.getByText('Libraries', { exact: true }).first().click()
+      await page.getByText('Review v1.1.0', { exact: true }).click()
+      await page.waitForSelector('.comparePair img')
+      assert.equal((await c.tool('inspect')).revision, install.revision)
+      await page.getByText('Update this board', { exact: true }).click()
+      await page.waitForSelector('.chosen:has-text("1.1.0")')
+      assert.equal((await c.tool('inspect')).libraries.ui.version, '1.1.0')
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+      await c.close()
     }
   },
 )

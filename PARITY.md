@@ -1,0 +1,24 @@
+# Forma 1.9 feature coverage
+
+The comparison covers [Figma Design](https://www.figma.com/design/), [prototyping](https://www.figma.com/prototyping/) and [developer handoff](https://www.figma.com/resource-library/figma-for-developers/). It excludes separate applications and services in [Figma’s product suite](https://help.figma.com/hc/en-us/articles/14563969806359-What-is-Figma). This is a workflow comparison. A check in one workflow does not establish file compatibility, visual equivalence or complete product parity.
+
+| Area | Working in Forma | Remaining gaps |
+| --- | --- | --- |
+| Canvas and precision | Layer search, snapping to edges and centers, distribution, groups, alignment, grids, responsive constraints, pins and breakpoint tests | Sections, persistent guides and rulers, advanced grid tracks, canvas measurement overlays and complete transform controls |
+| Graphics | Editable path handles, four Boolean operations, gradients, stacked colors, shadows, blur, blend modes, dashed strokes, independent radii, vector clips and image focal points | Full vector networks, editable shape operations, alpha and luminance masks, arbitrary paint stacks, full stroke controls, advanced image editing and color management |
+| Text | Variable Inter, tracking, line height, rich ranges, style tokens and mixed weights | Font discovery, advanced font axes, OpenType features, paragraph controls, exact shaping, complex scripts and wrapping fidelity |
+| [Variables and modes](https://help.figma.com/hc/en-us/articles/14506821864087-Overview-of-variables-collections-and-modes) | Typed aliases, text and visibility values, dimension bindings, inherited modes per library, theme previews and portable tokens | Full variable management UI, arbitrary property scopes, cross-collection aliasing and richer expressions for design values |
+| Components and [library updates](https://help.figma.com/hc/en-us/articles/360039234193-Review-and-accept-library-updates) | Responsive masters, text slots, nested swaps, named variants, detach, immutable releases, board-level merge preview, conflict blocking and undo | Multi-axis variant properties, finer overrides, selective per-item acceptance, organization-wide publishing and conflict resolution UI |
+| [Play](https://www.figma.com/prototyping/) | Forms, validation, scrolling, timers, overlays, state, arithmetic and branching, pointer and key triggers, matching-layer motion, offline MCP testing and assertions | Full timeline and easing controls, path and paint interpolation, advanced overlay positioning, mobile device mirroring, gesture physics and integrated media playback |
+| Sharing and recovery | Teams, board grants, live cursors, comment threads, frame reservations, personal undo, checkpoints, protected pages and private proposals | Concurrent text editing, offline merge, durable branches, external guest review links, mentions and notifications, enterprise identity provisioning and audit controls |
+| [Developer handoff](https://help.figma.com/hc/en-us/articles/15023124644247-Guide-to-Dev-Mode-in-Figma) | Dev tab and handoff tool, spacing, responsive CSS guidance, annotation, source and snippet mappings, readiness and checkpoint comparison | Live source synchronization, IDE extensions, framework-aware component matching, native mobile output and pixel-accurate production code generation |
+| Files and ecosystem | Forma JSON, packaged libraries, CSS tokens, URL capture and layer reconstruction, static HTML, SVG and 1× or 2× PNG | Native .fig import and export, comprehensive layered import, print and PDF workflows, plugin and widget runtimes, marketplace and third-party connectors |
+
+## Verify the workflows
+
+Use [the agent tool checklist](AGENT-TOOLS.md), [schema](schema.md), [automated editor and Play tests](test/studio.test.cjs) and [system tests](test/system.test.cjs). To reproduce locally, install dependencies with `npm ci --ignore-scripts` and run `npm test` with FORMA_RENDER_TESTS set to 1. The suite creates disposable projects.
+
+- Try the coffee order board in Play and replay [the 16-step session](examples/cart.play.json). The prototype is local and has no checkout service.
+- For library updates, inspect changed masters and their instances before committing. Older installations without the original package require the matching immutable catalog release. If neither is available, keep the original and compare a separately installed copy.
+- Use two agents for readiness and saved-version comparisons. Handoff measurements use layout boxes. Rotation and visual effects can extend beyond them. Scaled detach approximates typography when scaling differs by axis. HTML approximates non-path dashed borders. Use a rendered comparison to confirm the result.
+- Follow the [human evaluation plan](docs/evaluation.md) for screen readers, native-language and RTL review, and blinded task testing. Automated contrast, keyboard and axe checks cannot replace those evaluations.

@@ -21,3 +21,7 @@ Read `inspect`, `review` and open `comments` on the frame. Check relevant compon
 For authorized repairs, use `apply` with the latest revision and target only the affected properties. On conflict re-read and reconcile. Re-run the failed checks and compare new renders. Include actual outcomes, residual risks and any untested states. Use `guide` with `topic` set to `coach` for the full rubric.
 
 Use `layout` for the narrowest width, a tablet, desktop and one pixel on each side of a breakpoint. Compare the reported bounds, actual snapshots and Play after a resize. Include `state.keyboard`, Tab and Shift+Tab results and the rule IDs from `play` action audit. Distinguish automated findings from pending manual checks. For a proposal, inspect each affected master use and counterexamples before recommending acceptance. Attach evidence to the decision only within the approved scope.
+
+## Check implementation details
+
+Use handoff action inspect with a layer ID and viewport width. Compare gaps with compareTo, confirm the effective mode, review any implementation mapping and compare to a checkpoint. Treat CSS as a starting point. Recheck wrapping, paint effects and focus in the implementation. Report unresolved issues in the original comment thread. Mark ready only when authorized and the acceptance criteria have been verified.

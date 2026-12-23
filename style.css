@@ -680,3 +680,68 @@ a {
 [data-combine] {
   text-transform: capitalize;
 }
+
+#properties nav {
+  display: flex;
+  gap: 2px;
+  padding: 10px 8px;
+}
+#properties nav button {
+  padding: 7px 6px;
+  flex: auto;
+  justify-content: center;
+}
+.devPanel pre,
+.devPanel code {
+  user-select: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font:
+    11px/1.55 ui-monospace,
+    monospace;
+}
+.devPanel pre {
+  padding: 10px;
+  border-radius: 6px;
+  background: #f6f6f8;
+}
+.devPanel fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.devPanel label {
+  display: block;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+.devPanel input,
+.devPanel textarea {
+  width: 100%;
+  margin-top: 5px;
+}
+.devItem {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  min-height: 30px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.devItem span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.devItem small {
+  text-transform: capitalize;
+  color: var(--muted);
+}
+.devItem [data-status='ready'],
+.devItem [data-status='done'] {
+  color: #087453;
+}
+.devItem [data-status='changed'] {
+  color: #a14b0d;
+}

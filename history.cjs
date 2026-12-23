@@ -76,7 +76,7 @@ function inverse(doc, from, to) {
         out[key] = ordered.map((id) => c.get(id))
       }
       if (!out[key].length && !to[key]) delete out[key]
-    } else if (['libraries', 'tokens', 'assets'].includes(key)) {
+    } else if (['libraries', 'tokens', 'assets', 'handoffs'].includes(key)) {
       const a = from[key] || {},
         b = to[key] || {}
       const dest = (out[key] ??= {})

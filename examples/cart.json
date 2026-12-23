@@ -1,0 +1,590 @@
+{
+  "revision": 1,
+  "formatVersion": 1,
+  "name": "Fieldwork",
+  "brief": "Adjust an order and review the subtotal.",
+  "tokens": {},
+  "references": [],
+  "nodes": [
+    {
+      "id": "main",
+      "type": "page",
+      "name": "Cart"
+    },
+    {
+      "id": "cart",
+      "type": "frame",
+      "parent": "main",
+      "name": "Your order",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 510,
+      "fill": "#F5F4EF",
+      "clip": true,
+      "initialValues": {
+        "qty": 1,
+        "total": 28,
+        "hint": "Up to three bags"
+      }
+    },
+    {
+      "id": "brand",
+      "name": "brand",
+      "type": "text",
+      "text": "FIELDWORK    /    COFFEE",
+      "parent": "cart",
+      "x": 22,
+      "y": 28,
+      "w": 320,
+      "h": 18,
+      "size": 14,
+      "weight": 745,
+      "fill": "#203A2D",
+      "letterSpacing": 1.5
+    },
+    {
+      "id": "heading",
+      "name": "heading",
+      "type": "text",
+      "text": "Your order",
+      "parent": "cart",
+      "x": 22,
+      "y": 68,
+      "w": 340,
+      "h": 54,
+      "size": 36,
+      "weight": 710,
+      "fill": "#203A2D",
+      "letterSpacing": -1.4
+    },
+    {
+      "id": "card",
+      "type": "rect",
+      "name": "card",
+      "parent": "cart",
+      "x": 22,
+      "y": 138,
+      "w": 346,
+      "h": 167,
+      "fill": "#FFFFFF",
+      "radius": 14
+    },
+    {
+      "id": "product",
+      "name": "product",
+      "type": "text",
+      "text": "Santa Isabel",
+      "parent": "cart",
+      "x": 42,
+      "y": 158,
+      "w": 250,
+      "h": 30,
+      "size": 20,
+      "weight": 700,
+      "fill": "#203A2D"
+    },
+    {
+      "id": "origin",
+      "name": "origin",
+      "type": "text",
+      "text": "Guatemala   ·   250 g",
+      "parent": "cart",
+      "x": 42,
+      "y": 188,
+      "w": 276,
+      "h": 21,
+      "size": 14,
+      "weight": 480,
+      "fill": "#607368"
+    },
+    {
+      "id": "less",
+      "name": "less",
+      "type": "text",
+      "text": "−",
+      "parent": "cart",
+      "x": 42,
+      "y": 238,
+      "w": 48,
+      "h": 35,
+      "size": 22,
+      "weight": 530,
+      "fill": "#203A2D",
+      "align": "center"
+    },
+    {
+      "id": "minus",
+      "type": "rect",
+      "name": "Decrease quantity",
+      "parent": "cart",
+      "x": 42,
+      "y": 230,
+      "w": 48,
+      "h": 48,
+      "fill": "#203A2D0D",
+      "radius": 14,
+      "interactions": [
+        {
+          "on": "click",
+          "when": {
+            "op": "gt",
+            "args": [
+              {
+                "var": "qty"
+              },
+              1
+            ]
+          },
+          "actions": [
+            {
+              "type": "set",
+              "key": "qty",
+              "value": {
+                "op": "subtract",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  1
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "total",
+              "value": {
+                "op": "multiply",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  28
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Up to three bags"
+            }
+          ],
+          "else": [
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Minimum one bag"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "count",
+      "name": "count",
+      "type": "text",
+      "text": "1",
+      "parent": "cart",
+      "x": 94,
+      "y": 242,
+      "w": 48,
+      "h": 27,
+      "size": 17,
+      "weight": 650,
+      "fill": "#203A2D",
+      "align": "center",
+      "playTemplate": "{{qty}}"
+    },
+    {
+      "id": "more",
+      "name": "more",
+      "type": "text",
+      "text": "+",
+      "parent": "cart",
+      "x": 146,
+      "y": 238,
+      "w": 48,
+      "h": 35,
+      "size": 22,
+      "weight": 530,
+      "fill": "#203A2D",
+      "align": "center"
+    },
+    {
+      "id": "plus",
+      "type": "rect",
+      "name": "Increase quantity",
+      "parent": "cart",
+      "x": 146,
+      "y": 230,
+      "w": 48,
+      "h": 48,
+      "fill": "#203A2D0D",
+      "radius": 14,
+      "interactions": [
+        {
+          "on": "click",
+          "when": {
+            "op": "lt",
+            "args": [
+              {
+                "var": "qty"
+              },
+              3
+            ]
+          },
+          "actions": [
+            {
+              "type": "set",
+              "key": "qty",
+              "value": {
+                "op": "add",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  1
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "total",
+              "value": {
+                "op": "multiply",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  28
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Up to three bags"
+            }
+          ],
+          "else": [
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Only three available"
+            }
+          ]
+        },
+        {
+          "on": "drag",
+          "direction": "right",
+          "when": {
+            "op": "lt",
+            "args": [
+              {
+                "var": "qty"
+              },
+              3
+            ]
+          },
+          "actions": [
+            {
+              "type": "set",
+              "key": "qty",
+              "value": {
+                "op": "add",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  1
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "total",
+              "value": {
+                "op": "multiply",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  28
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Up to three bags"
+            }
+          ],
+          "else": [
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Only three available"
+            }
+          ]
+        },
+        {
+          "on": "key",
+          "key": "ArrowUp",
+          "when": {
+            "op": "lt",
+            "args": [
+              {
+                "var": "qty"
+              },
+              3
+            ]
+          },
+          "actions": [
+            {
+              "type": "set",
+              "key": "qty",
+              "value": {
+                "op": "add",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  1
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "total",
+              "value": {
+                "op": "multiply",
+                "args": [
+                  {
+                    "var": "qty"
+                  },
+                  28
+                ]
+              }
+            },
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Up to three bags"
+            }
+          ],
+          "else": [
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Only three available"
+            }
+          ]
+        },
+        {
+          "on": "hover",
+          "actions": [
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Add a bag"
+            }
+          ]
+        },
+        {
+          "on": "leave",
+          "actions": [
+            {
+              "type": "set",
+              "key": "hint",
+              "value": "Up to three bags"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "price",
+      "name": "price",
+      "type": "text",
+      "text": "$28 / bag",
+      "parent": "cart",
+      "x": 214,
+      "y": 244,
+      "w": 132,
+      "h": 23,
+      "size": 14,
+      "weight": 580,
+      "fill": "#203A2D",
+      "align": "right"
+    },
+    {
+      "id": "notice",
+      "name": "notice",
+      "type": "text",
+      "text": "Up to three bags",
+      "parent": "cart",
+      "x": 22,
+      "y": 319,
+      "w": 330,
+      "h": 21,
+      "size": 14,
+      "weight": 500,
+      "fill": "#203A2D",
+      "playTemplate": "{{hint}}"
+    },
+    {
+      "id": "subtotal",
+      "name": "subtotal",
+      "type": "text",
+      "text": "Subtotal",
+      "parent": "cart",
+      "x": 22,
+      "y": 375,
+      "w": 135,
+      "h": 27,
+      "size": 17,
+      "weight": 620,
+      "fill": "#203A2D"
+    },
+    {
+      "id": "amount",
+      "name": "amount",
+      "type": "text",
+      "text": "$28",
+      "parent": "cart",
+      "x": 190,
+      "y": 372,
+      "w": 172,
+      "h": 33,
+      "size": 22,
+      "weight": 700,
+      "fill": "#203A2D",
+      "align": "right",
+      "playTemplate": "${{total}}"
+    },
+    {
+      "id": "checkout",
+      "type": "rect",
+      "name": "checkout",
+      "parent": "cart",
+      "x": 22,
+      "y": 427,
+      "w": 346,
+      "h": 57,
+      "fill": "#203A2D",
+      "radius": 14
+    },
+    {
+      "id": "buy",
+      "name": "buy",
+      "type": "text",
+      "text": "Review order",
+      "parent": "cart",
+      "x": 22,
+      "y": 444,
+      "w": 346,
+      "h": 26,
+      "size": 17,
+      "weight": 620,
+      "fill": "#FFFFFF",
+      "align": "center"
+    },
+    {
+      "id": "continue",
+      "type": "rect",
+      "name": "Review order",
+      "parent": "cart",
+      "x": 22,
+      "y": 427,
+      "w": 346,
+      "h": 57,
+      "fill": "none",
+      "radius": 14,
+      "interactions": [
+        {
+          "on": "click",
+          "actions": [
+            {
+              "type": "navigate",
+              "target": "review",
+              "transition": "smart"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "type": "frame",
+      "parent": "main",
+      "name": "Review order",
+      "x": 450,
+      "y": 0,
+      "w": 390,
+      "h": 510,
+      "fill": "#F5F4EF",
+      "clip": true,
+      "initialValues": {}
+    },
+    {
+      "id": "summary",
+      "name": "heading",
+      "type": "text",
+      "text": "Review order",
+      "parent": "review",
+      "x": 22,
+      "y": 66,
+      "w": 338,
+      "h": 54,
+      "size": 36,
+      "weight": 710,
+      "fill": "#203A2D",
+      "letterSpacing": -1.3
+    },
+    {
+      "id": "bags",
+      "name": "bags",
+      "type": "text",
+      "text": "Santa Isabel  ×  1",
+      "parent": "review",
+      "x": 22,
+      "y": 150,
+      "w": 338,
+      "h": 29,
+      "size": 20,
+      "weight": 600,
+      "fill": "#203A2D",
+      "playTemplate": "Santa Isabel  ×  {{qty}}"
+    },
+    {
+      "id": "due",
+      "name": "amount",
+      "type": "text",
+      "text": "Total   $28",
+      "parent": "review",
+      "x": 22,
+      "y": 198,
+      "w": 338,
+      "h": 33,
+      "size": 22,
+      "weight": 700,
+      "fill": "#203A2D",
+      "playTemplate": "Total   ${{total}}"
+    },
+    {
+      "id": "edit",
+      "name": "edit",
+      "type": "text",
+      "text": "←  Edit order",
+      "parent": "review",
+      "x": 22,
+      "y": 312,
+      "w": 320,
+      "h": 26,
+      "size": 17,
+      "weight": 620,
+      "fill": "#203A2D",
+      "playAction": "back"
+    }
+  ]
+}

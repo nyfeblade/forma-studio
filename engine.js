@@ -239,7 +239,14 @@
       }))
   }
   function exportDesign(doc) {
-    const { references, comments, proposals, ...design } = doc
+    const { references, comments, proposals, handoffs, ...design } = doc
+    if (design.libraries)
+      design.libraries = Object.fromEntries(
+        Object.entries(design.libraries).map(([k, { baseline, ...rest }]) => [
+          k,
+          rest,
+        ]),
+      )
     if (design.assets) {
       const used = new Set(
         design.nodes.filter((n) => n.type === 'image').map((n) => n.asset),
@@ -302,6 +309,13 @@
         (typeof n[prop] !== 'string' || n[prop].length > 2000)
       )
         fail('Invalid ' + prop)
+    if (
+      n.playTemplate != null &&
+      (n.type !== 'text' ||
+        typeof n.playTemplate !== 'string' ||
+        n.playTemplate.length > 4096)
+    )
+      fail('Invalid Play template')
     if (n.required != null && typeof n.required !== 'boolean')
       fail('Invalid required flag')
     if (
@@ -325,7 +339,116 @@
       )
     )
       fail('Invalid Play action')
-    if (n.transition != null && !['', 'fade', 'slide'].includes(n.transition))
+    const transition = (v) => ['', 'fade', 'slide', 'smart'].includes(v)
+    const scalar = (v) =>
+      typeof v === 'boolean' ||
+      Number.isFinite(v) ||
+      (typeof v === 'string' && v.length <= 4096)
+    if (
+      n.initialValues != null &&
+      (n.type !== 'frame' ||
+        typeof n.initialValues !== 'object' ||
+        Array.isArray(n.initialValues) ||
+        Object.keys(n.initialValues).length > 100 ||
+        Object.entries(n.initialValues).some(([k, v]) => !key(k) || !scalar(v)))
+    )
+      fail('Use up to 100 initial frame values')
+    if (n.motionKey != null && typeof n.motionKey !== 'string')
+      fail('Expected a motion key')
+    if (n.interactions != null) {
+      let remaining = 500
+      function expression(v, depth = 0) {
+        if (depth > 12 || --remaining < 0) fail('Expression too complex')
+        if (scalar(v)) return
+        if (!v || typeof v !== 'object') fail('Invalid expression')
+        if (key(v.var)) return
+        const unary = ['not', 'length', 'number'].includes(v.op)
+        if (
+          (!unary &&
+            ![
+              'add',
+              'subtract',
+              'multiply',
+              'divide',
+              'min',
+              'max',
+              'concat',
+              'eq',
+              'ne',
+              'lt',
+              'lte',
+              'gt',
+              'gte',
+              'and',
+              'or',
+            ].includes(v.op)) ||
+          !Array.isArray(v.args) ||
+          v.args.length !== (unary ? 1 : 2)
+        )
+          fail('Invalid expression operator or arguments')
+        v.args.forEach((a) => expression(a, depth + 1))
+      }
+      if (!Array.isArray(n.interactions) || n.interactions.length > 24)
+        fail('Expected up to 24 interactions')
+      for (const rule of n.interactions) {
+        if (
+          !rule ||
+          ![
+            'click',
+            'doubleClick',
+            'hover',
+            'leave',
+            'press',
+            'release',
+            'drag',
+            'key',
+            'change',
+          ].includes(rule.on)
+        )
+          fail('Unknown trigger')
+        if (rule.on === 'key' && (!rule.key || typeof rule.key !== 'string'))
+          fail('Choose a keyboard key')
+        if (
+          rule.direction &&
+          !['up', 'down', 'left', 'right'].includes(rule.direction)
+        )
+          fail('Invalid drag direction')
+        if (rule.when != null) expression(rule.when)
+        for (const actions of [rule.actions, rule.else ?? []]) {
+          if (!Array.isArray(actions) || actions.length > 24)
+            fail('Use up to 24 actions')
+          for (const a of actions) {
+            if (
+              !a ||
+              ![
+                'set',
+                'navigate',
+                'overlay',
+                'close',
+                'back',
+                'scrollTo',
+                'validate',
+              ].includes(a.type)
+            )
+              fail('Unknown action')
+            if (a.type === 'set') {
+              if (!key(a.key)) fail('Invalid state variable')
+              expression(a.value)
+            }
+            if (
+              ['navigate', 'overlay'].includes(a.type) &&
+              ids.get(a.target)?.type !== 'frame'
+            )
+              fail('Missing target frame')
+            if (a.type === 'scrollTo' && !ids.has(a.target))
+              fail('Missing scroll target')
+            if (a.transition != null && !transition(a.transition))
+              fail('Invalid transition')
+          }
+        }
+      }
+    }
+    if (n.transition != null && !transition(n.transition))
       fail('Invalid transition')
     for (const rule of [n.branch, n.visibleWhen]) {
       if (
@@ -336,6 +459,181 @@
       )
         fail('Invalid Play condition')
     }
+  }
+  const blendModes = [
+    'normal',
+    'multiply',
+    'screen',
+    'overlay',
+    'darken',
+    'lighten',
+    'color-dodge',
+    'color-burn',
+    'hard-light',
+    'soft-light',
+    'difference',
+    'exclusion',
+    'hue',
+    'saturation',
+    'color',
+    'luminosity',
+  ]
+  function validatePaint(n, ids) {
+    const fail = (key) => {
+      throw Error('Invalid ' + key + ' on ' + n.id)
+    }
+    if (n.blendMode != null && !blendModes.includes(n.blendMode))
+      fail('blend mode')
+    const lengths = (v) =>
+      Array.isArray(v) &&
+      v.every((x) => Number.isFinite(x) && x >= 0 && x <= 100000)
+    if (n.corners != null && (!lengths(n.corners) || n.corners.length !== 4))
+      fail('corner radii')
+    if (
+      n.strokeDash != null &&
+      (!lengths(n.strokeDash) || n.strokeDash.length > 32)
+    )
+      fail('dash pattern')
+    if (
+      n.fills != null &&
+      (!['rect', 'frame', 'group', 'component', 'ellipse'].includes(n.type) ||
+        !Array.isArray(n.fills) ||
+        n.fills.length > 16 ||
+        n.fills.some(
+          (v) =>
+            typeof v !== 'string' ||
+            !/^([#][a-fA-F0-9]{6}([a-fA-F0-9]{2})?|[$][\w-]+)$/.test(v),
+        ))
+    )
+      fail('fill layers')
+    if (n.maskId != null) {
+      const m = ids.get(n.maskId)
+      if (
+        !m ||
+        m === n ||
+        m.parent !== n.parent ||
+        !['rect', 'ellipse', 'path'].includes(m.type) ||
+        m.maskId
+      )
+        fail('sibling mask')
+      if (m.type === 'path') {
+        const a = (m.viewBox || '0 0 24 24').trim().split(/[ ,]+/).map(Number)
+        if (
+          a.length !== 4 ||
+          !a.every(Number.isFinite) ||
+          a[2] <= 0 ||
+          a[3] <= 0
+        )
+          fail('mask viewBox')
+      }
+    }
+  }
+  function boxShape(n) {
+    const { w, h } = n
+    if (!n.corners)
+      return (
+        '<rect width="' +
+        w +
+        '" height="' +
+        h +
+        '" rx="' +
+        (n.radius || 0) +
+        '"'
+      )
+    const [a, b, c, d] = n.corners.map((r) => Math.min(r, w / 2, h / 2))
+    return (
+      '<path d="M' +
+      a +
+      ' 0H' +
+      (w - b) +
+      'A' +
+      b +
+      ' ' +
+      b +
+      ' 0 0 1 ' +
+      w +
+      ' ' +
+      b +
+      'V' +
+      (h - c) +
+      'A' +
+      c +
+      ' ' +
+      c +
+      ' 0 0 1 ' +
+      (w - c) +
+      ' ' +
+      h +
+      'H' +
+      d +
+      'A' +
+      d +
+      ' ' +
+      d +
+      ' 0 0 1 0 ' +
+      (h - d) +
+      'V' +
+      a +
+      'A' +
+      a +
+      ' ' +
+      a +
+      ' 0 0 1 ' +
+      a +
+      ' 0Z"'
+    )
+  }
+  // A vector clip stays in the common parent's coordinate system. It is
+  // independent of the mask source's fill, stroke and layer visibility.
+  function clipGeometry(n, m) {
+    let t =
+      'rotate(' +
+      -(n.rotation || 0) +
+      ' ' +
+      n.w / 2 +
+      ' ' +
+      n.h / 2 +
+      ') translate(' +
+      (m.x - n.x) +
+      ' ' +
+      (m.y - n.y) +
+      ') rotate(' +
+      (m.rotation || 0) +
+      ' ' +
+      m.w / 2 +
+      ' ' +
+      m.h / 2 +
+      ')'
+    let el = boxShape(m)
+    if (m.type === 'ellipse')
+      el =
+        '<ellipse cx="' +
+        m.w / 2 +
+        '" cy="' +
+        m.h / 2 +
+        '" rx="' +
+        m.w / 2 +
+        '" ry="' +
+        m.h / 2 +
+        '"'
+    if (m.type === 'path') {
+      const [x, y, w, h] = (m.viewBox || '0 0 24 24')
+        .trim()
+        .split(/[ ,]+/)
+        .map(Number)
+      t +=
+        ' scale(' +
+        m.w / w +
+        ' ' +
+        m.h / h +
+        ') translate(' +
+        -x +
+        ' ' +
+        -y +
+        ')'
+      el = '<path d="' + escape(m.path) + '"'
+    }
+    return el + ' transform="' + t + '"/>'
   }
   function validate(d) {
     if (d.formatVersion !== undefined && d.formatVersion !== 1)
@@ -429,6 +727,7 @@
         throw Error('Invalid parent for ' + n.id)
       if (n.type === 'instance' && ids.get(n.ref)?.type !== 'component')
         throw Error('Missing component for ' + n.id)
+      validatePaint(n, ids)
       validateInteraction(n, ids)
       L.validate(n)
       if (n.runs != null) {
@@ -501,6 +800,19 @@
         ![c.x, c.y].every(Number.isFinite)
       )
         throw Error('Invalid frame comment')
+      if (
+        c.replies != null &&
+        (!Array.isArray(c.replies) ||
+          c.replies.some(
+            (r) =>
+              !r ||
+              typeof r.author !== 'string' ||
+              typeof r.text !== 'string' ||
+              !r.text.trim() ||
+              r.text.length > 4000,
+          ))
+      )
+        throw Error('Invalid comment reply')
     }
     if (
       new Set((d.comments || []).map((c) => c.id)).size !==
@@ -547,6 +859,132 @@
     indices.delete(d)
     return d
   }
+  function remapActions(rules, keys) {
+    return rules?.map((rule) => {
+      const r = { ...rule }
+      for (const k of ['actions', 'else'])
+        if (r[k])
+          r[k] = r[k].map((a) =>
+            keys.has(a.target) ? { ...a, target: keys.get(a.target) } : a,
+          )
+      return r
+    })
+  }
+  function detach(d, n) {
+    if (n?.type !== 'instance') throw Error('Choose an instance to detach.')
+    const { d: tree, map } = layout(d),
+      instance = map.get(n.id)
+    const {
+      tree: branch,
+      master,
+      swaps,
+      overrides,
+    } = expand(tree, map, instance)
+    const sx = instance.w / master.w,
+      sy = instance.h / master.h
+    const ids = new Set(map.keys()),
+      keys = new Map()
+    let serial = 0
+    const parts = branch.nodes.filter((x) => x.type !== 'page')
+    for (const item of parts) {
+      let key
+      do {
+        key = n.id.slice(0, 78) + '_part' + ++serial
+      } while (ids.has(key))
+      ids.add(key)
+      keys.set(item.id, key)
+    }
+    const scaled = Math.abs(sx - 1) > 0.0001 || Math.abs(sy - 1) > 0.0001
+    for (const item of parts) {
+      const root = item.id === master.id
+      const { ax, ay, effectiveModes, ...props } = item
+      const copy = clone(props)
+      copy.id = keys.get(item.id)
+      copy.parent = root ? n.id : keys.get(item.parent)
+      if (root) {
+        copy.type = 'group'
+        copy.x = 0
+        copy.y = 0
+        delete copy.responsive
+      }
+      for (const k of playTargets)
+        if (keys.has(copy[k])) copy[k] = keys.get(copy[k])
+      if (copy.maskId) copy.maskId = keys.get(copy.maskId)
+      if (copy.interactions)
+        copy.interactions = remapActions(copy.interactions, keys)
+      if (copy.type === 'instance') {
+        copy.ref = swaps[item.id] || copy.ref
+        if (swaps[item.id]) {
+          delete copy.variants
+          delete copy.variant
+          delete copy.variantKey
+        }
+        copy.swaps = { ...copy.swaps, ...swaps }
+        copy.overrides = { ...copy.overrides, ...overrides }
+      }
+      if (
+        copy.bindings?.text &&
+        (Object.hasOwn(overrides, item.id) ||
+          (item.slot && Object.hasOwn(overrides, item.slot)))
+      )
+        delete copy.bindings.text
+      if (scaled) {
+        for (const k of [
+          'x',
+          'w',
+          'padLeft',
+          'padRight',
+          'columnGap',
+          'minW',
+          'maxW',
+        ])
+          if (copy[k] != null) copy[k] *= sx
+        for (const k of [
+          'y',
+          'h',
+          'padTop',
+          'padBottom',
+          'rowGap',
+          'size',
+          'lineHeight',
+          'minH',
+          'maxH',
+          'letterSpacing',
+          'pad',
+          'radius',
+          'gap',
+          'strokeWidth',
+        ])
+          if (copy[k] != null) copy[k] *= sy
+        if (copy.type === 'text' && !copy.size) copy.size = 16 * sy
+        if (copy.bindings)
+          for (const k of Object.keys(copy.bindings))
+            if (
+              ![
+                'text',
+                'fill',
+                'stroke',
+                'hidden',
+                'opacity',
+                'gradient',
+                'shadow',
+              ].includes(k)
+            )
+              delete copy.bindings[k]
+      }
+      d.nodes.push(copy)
+    }
+    for (const k of [
+      'ref',
+      'variant',
+      'variants',
+      'variantKey',
+      'overrides',
+      'swaps',
+    ])
+      delete n[k]
+    n.type = 'group'
+  }
   function apply(doc, ops) {
     const d = {
       ...doc,
@@ -559,12 +997,14 @@
       d.libraries = ops.some((o) => o.op === 'setToken' || o.op === 'theme')
         ? clone(doc.libraries)
         : { ...doc.libraries }
+    if (doc.handoffs) d.handoffs = { ...doc.handoffs }
     if (doc.comments) d.comments = doc.comments.map((c) => ({ ...c }))
     if (doc.references) d.references = doc.references.map((r) => ({ ...r }))
     for (const o of ops) {
       const n = o.id ? d.nodes.find((n) => n.id === o.id) : null
       if (o.op === 'add') d.nodes.push(clone(o.node))
       else if (o.op === 'boolean') require('./vector').combine(d, o, layout(d))
+      else if (o.op === 'detach') detach(d, n)
       else if (o.op === 'point' && n) require('./vector').point(n, o)
       else if (['theme', 'setToken'].includes(o.op)) T.edit(d, o)
       else if (o.op === 'installLibrary') {
@@ -584,6 +1024,13 @@
           author: o.author || 'Editor',
           resolved: false,
         })
+      } else if (o.op === 'reply') {
+        const comment = d.comments?.find((c) => c.id === o.id)
+        if (!comment) throw Error('Unknown comment')
+        comment.replies = [
+          ...(comment.replies || []),
+          { author: o.author || 'Editor', text: o.text },
+        ]
       } else if (o.op === 'resolveComment') {
         const comment = d.comments?.find((c) => c.id === o.id)
         if (!comment) throw Error('Unknown comment')
@@ -658,10 +1105,19 @@
           if (ids.has(ref.frame)) ref.frame = ''
           if (ref.frames) ref.frames = ref.frames.filter((id) => !ids.has(id))
         }
+        if (d.handoffs) for (const id of ids) delete d.handoffs[id]
         if (d.comments) d.comments = d.comments.filter((c) => !ids.has(c.frame))
         d.nodes = d.nodes.filter((c) => !ids.has(c.id))
         d.nodes.forEach((c) => {
           for (const prop of playTargets) if (ids.has(c[prop])) delete c[prop]
+          if (ids.has(c.maskId)) delete c.maskId
+          if (c.interactions)
+            c.interactions = c.interactions.map((rule) => {
+              const r = { ...rule }
+              for (const k of ['actions', 'else'])
+                if (r[k]) r[k] = r[k].filter((a) => !ids.has(a.target))
+              return r
+            })
         })
       } else if (o.op === 'order') {
         d.nodes.splice(d.nodes.indexOf(n), 1)
@@ -733,15 +1189,18 @@
         )
     }
   }
+  const tokenCaches = new WeakMap()
   function layout(doc, options = {}) {
+    const cache = {}
     const d = index({
         ...doc,
-        nodes: T.resolve(doc).map((n) => ({ ...n })),
+        nodes: T.resolve(doc, {}, true, cache).map((n) => ({ ...n })),
         references: undefined,
         proposals: undefined,
         comments: undefined,
       }),
       map = new Map(d.nodes.map((n) => [n.id, n]))
+    tokenCaches.set(d, cache)
     if (
       options.frame &&
       (!map.has(options.frame) ||
@@ -985,17 +1444,26 @@
     function visit(child) {
       const node = { ...child }
       if (child === master) node.parent = '__instance'
+      nodes.push(node)
+      children(d, node.id).forEach(visit)
+    }
+    visit(master)
+    const scoped = n.effectiveModes
+      ? T.resolve(
+          { nodes, libraries: d.libraries },
+          n.effectiveModes,
+          true,
+          tokenCaches.get(d),
+        )
+      : nodes
+    for (const node of scoped)
       if (node.type === 'text')
         node.text =
           overrides[node.id] ??
           (node.slot ? (overrides[node.slot] ?? slots.get(node.slot)) : null) ??
           node.text
-      nodes.push(node)
-      children(d, node.id).forEach(visit)
-    }
-    visit(master)
-    const tree = index({ nodes })
-    const scope = new Map(nodes.map((item) => [item.id, item]))
+    const tree = index({ nodes: scoped })
+    const scope = new Map(scoped.map((item) => [item.id, item]))
     if (master.responsive)
       L.resolve(
         tree,
@@ -1026,8 +1494,7 @@
       if (n.hidden) return ''
       const k = 'c' + id + '_' + ++serial,
         w = n.w,
-        h = n.h,
-        r = n.radius || 0
+        h = n.h
       const paint = (v) => {
         const c = color(d, v)
         return /^(none|transparent|#[0-9a-f]{3,8})$/i.test(c) ? c : 'none'
@@ -1083,9 +1550,12 @@
         stroke +
         '" stroke-width="' +
         (n.strokeWidth ?? 1) +
-        '"'
+        '"' +
+        (n.strokeDash?.length
+          ? ' stroke-dasharray="' + n.strokeDash.join(' ') + '"'
+          : '')
       let body = ''
-      const box = '<rect width="' + w + '" height="' + h + '" rx="' + r + '"'
+      const box = boxShape(n)
       if (n.type === 'text') {
         const size = n.size || 16,
           step = textStep(n)
@@ -1247,9 +1717,32 @@
       if (
         interactive &&
         !n.inputType &&
-        (n.link || n.elseLink || n.setKey || n.playAction)
+        (n.link ||
+          n.elseLink ||
+          n.setKey ||
+          n.playAction ||
+          n.interactions?.length)
       )
         body = box + ' fill="transparent" pointer-events="all"/>' + body
+      if (n.fills?.length) {
+        const shape =
+          n.type === 'ellipse'
+            ? '<ellipse cx="' +
+              w / 2 +
+              '" cy="' +
+              h / 2 +
+              '" rx="' +
+              w / 2 +
+              '" ry="' +
+              h / 2 +
+              '"'
+            : box
+        body += n.fills
+          .map((v) => shape + ' fill="' + paint(v) + '"/>')
+          .join('')
+        if (stroke !== 'none')
+          body += shape + attrs.replace(/^ fill="[^"]*"/, ' fill="none"') + '/>'
+      }
       if (n.backdropBlur && backdrop) {
         defs +=
           '<defs><clipPath id="' +
@@ -1318,6 +1811,18 @@
         defs += '<defs><clipPath id="' + k + '">' + box + '/></clipPath></defs>'
         body = '<g clip-path="url(#' + k + ')">' + body + '</g>'
       }
+      if (n.maskId) {
+        const m = children(tree, n.parent).find((v) => v.id === n.maskId)
+        if (m) {
+          defs +=
+            '<defs><clipPath id="' +
+            k +
+            'mask">' +
+            clipGeometry(n, m) +
+            '</clipPath></defs>'
+          body = '<g clip-path="url(#' + k + 'mask)">' + body + '</g>'
+        }
+      }
       let filter = ''
       if (n.blur || n.shadow) {
         const v = n.shadow
@@ -1349,13 +1854,21 @@
         (interactive &&
         n.type === 'text' &&
         !n.inputType &&
-        (n.stateKey || String(overrides[n.id] ?? n.text).includes('{{'))
-          ? 'data-template="' + e(overrides[n.id] ?? n.text) + '" '
+        (n.stateKey ||
+          n.playTemplate ||
+          String(overrides[n.id] ?? n.text).includes('{{'))
+          ? 'data-template="' +
+            e(n.playTemplate || overrides[n.id] || n.text) +
+            '" '
           : '') +
         (interactive ? 'data-play-id="' + n.id + '" ' : '') +
         (!instance ? 'data-id="' + n.id + '" ' : '') +
-        (n.link
-          ? 'data-link="' + e(n.link) + '" style="cursor:pointer" '
+        (n.link ? 'data-link="' + e(n.link) + '" ' : '') +
+        (n.link || n.blendMode
+          ? 'style="' +
+            (n.link ? 'cursor:pointer;' : '') +
+            (n.blendMode ? 'mix-blend-mode:' + n.blendMode : '') +
+            '" '
           : '') +
         'transform="translate(' +
         (top ? 0 : n.x) +
@@ -1531,11 +2044,13 @@
           !n.link &&
           !n.scroll &&
           !n.afterLink &&
+          !n.interactions?.length &&
           !kids.some(
             (x) =>
               x.link ||
               x.setKey ||
               x.playAction ||
+              x.interactions?.length ||
               x.inputType ||
               x.scroll ||
               x.type === 'html',
@@ -1591,6 +2106,9 @@
     layout,
     measure,
     expand,
+    remapActions,
+    blendModes,
+    clipGeometry,
     rich,
     textStep,
     svg,

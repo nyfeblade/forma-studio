@@ -6,7 +6,7 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 ![Forma's canvas with two editable hiking app frames, a layer list and color tokens](docs/preview.png)
 
-[Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
+[Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 22 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
 ## Start locally
 
@@ -25,6 +25,7 @@ node studio.cjs config
 
 | MCP tool | Purpose |
 | --- | --- |
+| `handoff` | Inspect CSS, variables and spacing, compare saved versions and track implementation status |
 | `guide` | Learn a workflow, review rubric or layer schema |
 | `boards` | List and organize local or team projects and boards, and select a board for this client |
 | `collaborate` | See who is working, claim a frame or release it |
@@ -40,8 +41,8 @@ node studio.cjs config
 | `snapshot` | Render a frame to PNG for visual critique |
 | `play` | Interact with a native prototype, test flows, inspect state and capture screenshots |
 | `contrast` | Estimate contrast behind text from a rendered frame |
-| `library` | Discover, install, place, export or publish versioned components and tokens |
-| `comments` | Read, add, resolve and reopen frame feedback |
+| `library` | Discover, install, place, preview updates, upgrade, export or publish components and tokens |
+| `comments` | Read, pin, reply, resolve and reopen frame feedback |
 | `import_url` | Recreate a visible web viewport as editable layers |
 | `export_html` | Return a standalone static frame with embedded CSS and images |
 | `undo` / `redo` | Reverse or replay your own edits, preserving independent changes |
@@ -146,6 +147,14 @@ Each [skill](.agents/skills) ships as a SKILL.md file and an MCP prompt with an 
 
 Run `node studio.cjs skills` to list them and `node studio.cjs guide team` to read one. To copy them into another existing checkout, run `node studio.cjs install-skills "/path/to/project"`. Existing skill folders are preserved. This copies files under `.agents/skills`. Connect the MCP server separately.
 
+## Design and developer review
+
+- **Find** a layer by name, copy, type or ID with Ctrl or Cmd + F. Free layers snap to nearby edges and centers while dragging. Hold Alt or Option to bypass. Select three or more free siblings to distribute gaps with Space X or Space Y.
+- **Appearance** adds blend modes, independent corners, layered colors, dashed strokes and vector clips. Select a sibling rectangle, ellipse or path as a clip and hide the source if you want only the clipped result. Detach an instance to edit one copy or reset its overrides to keep the master link.
+- **Prototype** supports triggers, calculations and conditions under Interactions. Choose the Interactive coffee order template in Boards. Try the plus button, drag it right or press ArrowUp while focused. Check the three-bag limit, the subtotal, Back and Restart with [the replay script](examples/cart.play.json).
+- **Dev** displays resolved CSS, bindings and measurements. Select two layers for gaps. Save an annotation, component name, source path and example usage. Mark ready after review. If the design changes, review the changed layers before completing the handoff. Mapping text is stored on the board. Forma does not run the code.
+- **Agents** can call `guide` with `{"topic":"tools"}` to find the relevant workflow. Consult the [agent checklist](AGENT-TOOLS.md) for verification steps and the [coverage matrix](PARITY.md) for limitations.
+
 ## Share a design system between projects
 
 Inspect all five Essentials controls in the [visual comparison report](https://nyfeblade.github.io/forma-studio/component-comparison.html). Run `npm run compare` to generate `_comparison/index.html` and `results.json` offline. Each row compares rendered pixels from the same theme and text in canvas SVG and a native HTML example. Differences include font metrics, focus rings and browser control styling. The report records disagreement without assuming that either side is the correct design.
@@ -157,6 +166,7 @@ Open **Libraries** and install **essentials** in a new namespace such as `ui`. E
 With MCP, follow [forma-library](.agents/skills/forma-library/SKILL.md) or call `guide` with `{"topic":"library"}`. With the CLI, run `node studio.cjs library` to list installed and available sets. Save a request such as `{"action":"export","name":"essentials","format":"library"}` and run `node studio.cjs library request.json kit.forma-library.json`.
 
 - **Library JSON** keeps master dependencies, text overrides and token aliases. **Import JSON** accepts a kit or one tree of supported [DTCG tokens](https://www.designtokens.org/tr/2025.10/format/). **Theme JSON** exports a single token tree. **CSS** includes the default theme and `[data-theme]` selectors. See the [supported subset](schema.md#tokens-and-components).
+- **Variables** in the inspector lets a layer inherit its parent mode or select a theme per library. Compare two modes without changing the whole board. Use **Libraries → Review** to inspect newer local releases. Resolve conflicts before updating. Existing installations without a stored baseline need the original release in the catalog.
 - **Publish** writes a new, immutable version to the local catalog under the application data directory. Set `FORMA_LIBRARY_DIR` on the server to choose another folder. Back this folder up with the project. Transfer JSON to share across machines. Install a new version under a fresh namespace to try it without changing previous instances.
 - Portable masters support text, shapes, vectors and nested components. Keep images, HTML and frame links out of packages. Review master copy and token descriptions before sharing. References and comments stay in the project.
 
@@ -294,7 +304,7 @@ If another editor writes first, inspect again and reconcile the change. The play
 
 ## Scope and verification
 
-This is a local design editor with a custom JSON format. It does not read .fig files, provide cloud multiplayer cursors, support arbitrary vector Boolean operations or produce production app code from drawings. Layout supports single-axis stacks. Rotation, text wrapping, clipping, grouping and constraints are simpler than a mature design suite. Text wrapping uses estimated widths. Check the rendered image before delivery.
+Forma uses its own JSON format. It includes shared cursors, vector Boolean operations, responsive stacks and grids. It cannot open native .fig files. HTML export is a static visual implementation. Text wrapping uses estimated widths. Check a rendered frame before delivery. See [feature coverage and remaining gaps](PARITY.md).
 
 Review is heuristic. Contrast compares text fill against sampled backgrounds underneath glyphs. It skips component instances, rotated text and unsupported colors. Overlaps, transparency, merged masks and gradients require manual review. It does not certify accessibility. Run keyboard, assistive technology and task-based testing on the working implementation.
 

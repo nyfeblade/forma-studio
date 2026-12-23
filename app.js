@@ -504,7 +504,10 @@ function tree() {
       )
       .join('') +
     '</div><div class="tree"><div class="row between"><h3>Layers</h3>' +
+    '<div class="row">' +
+    btn('Search', 'Find a layer · ⌘ / Ctrl F', 'id="findLayer"') +
     btn('Layers', 'Collapse or expand all', 'id="collapse"') +
+    '</div>' +
     '</div>' +
     branch(page) +
     '</div><div class="foot"><button id="lab">' +
@@ -523,6 +526,7 @@ function tree() {
       fit()
     }
   }
+  $('#findLayer').onclick = findLayer
   $('#collapse').onclick = () => {
     collapsed = collapsed.size ? new Set() : new Set(doc.nodes.map((n) => n.id))
     tree()
@@ -612,6 +616,7 @@ function inspector() {
       : null,
     scroll = $('#properties').scrollTop
   all('nav button').forEach((b, i) => b.classList.toggle('active', i === tab))
+  if (tab === 3) return devPanel(n || target())
   if (tab === 2) {
     const checks = E.review(doc, layout),
       grouped = new Map()
@@ -795,7 +800,11 @@ function inspector() {
             ),
           )
           .join('') +
-        '</div><button id="group">' +
+        '</div>' +
+        (ids.length > 2
+          ? '<div class="grid"><button data-space="x">Space X</button><button data-space="y">Space Y</button></div>'
+          : '') +
+        '<button id="group">' +
         ic('Group') +
         ' Group selection</button><button id="stack">Auto layout · ⇧A</button><button id="make">' +
         ic('Component') +
@@ -808,6 +817,9 @@ function inspector() {
               .join('') +
             '</div>'
           : ''),
+    )
+    all('[data-space]').forEach(
+      (b) => (b.onclick = () => distribute(b.dataset.space)),
     )
     all('[data-align]').forEach(
       (b) => (b.onclick = () => align(+b.dataset.align)),
@@ -1070,7 +1082,7 @@ function inspector() {
                 )
                 .join('') +
               '</select>' +
-              '<label>Text overrides</label>' +
+              '<div class="row"><button id="goMain">Go to master</button><button id="detach">Detach</button></div><button id="resetInstance">Reset overrides</button><label>Text overrides</label>' +
               area('overrides', JSON.stringify(n.overrides || {})) +
               '<details><summary>Variants & nested swaps</summary><label>State → master ID</label>' +
               area('variants', JSON.stringify(n.variants || {}, null, 2)) +
@@ -1174,6 +1186,41 @@ function inspector() {
               .join('') + '<button id="commentHere">Pin a comment · C</button>',
           )
         : '') +
+      panel(
+        'Appearance',
+        pickList('blendMode', 'Blend', E.blendModes) +
+          '<details><summary>Shape & paints</summary>' +
+          (['frame', 'component', 'group', 'rect', 'image'].includes(n.type)
+            ? '<label>Corner radii · TL TR BR BL</label>' +
+              area('corners', JSON.stringify(n.corners || null), 1)
+            : '') +
+          '<label>Stroke dashes</label>' +
+          area('strokeDash', JSON.stringify(n.strokeDash || []), 1) +
+          (['frame', 'component', 'group', 'rect', 'ellipse'].includes(n.type)
+            ? '<label>Fill layers · bottom to top</label>' +
+              area('fills', JSON.stringify(n.fills || []), 2)
+            : '') +
+          '<label>Clip to sibling shape</label><select id="clipMask" aria-label="Clip to sibling shape"><option value="">None</option>' +
+          kids(n.parent)
+            .filter(
+              (v) =>
+                v.id !== n.id &&
+                !v.maskId &&
+                ['rect', 'ellipse', 'path'].includes(v.type),
+            )
+            .map(
+              (v) =>
+                '<option value="' +
+                esc(v.id) +
+                '" ' +
+                (n.maskId === v.id ? 'selected' : '') +
+                '>' +
+                esc(v.name || v.id) +
+                '</option>',
+            )
+            .join('') +
+          '</select></details>',
+      ) +
       effectsPanel(n, f, grid) +
       bindPanel(n) +
       panel(
@@ -1251,7 +1298,15 @@ function inspector() {
         ])
       }
     }
+    if ($('#detach')) {
+      $('#goMain').onclick = () => jump(n.variants?.[n.variant] || n.ref)
+      $('#resetInstance').onclick = () =>
+        apply([set(n.id, { overrides: {}, swaps: {} })])
+      $('#detach').onclick = () => apply([{ op: 'detach', id: n.id }])
+    }
     if ($('#editPath')) $('#editPath').onclick = () => editVector(n)
+    $('#clipMask').onchange = (e) =>
+      apply([set(n.id, { maskId: e.target.value || null })])
     wireEffects(n)
     if ($('#commentHere')) $('#commentHere').onclick = () => pick('comment')
     all('[data-key]').forEach(
@@ -1262,6 +1317,9 @@ function inspector() {
             apply([
               set(n.id, {
                 [k]: [
+                  'corners',
+                  'fills',
+                  'strokeDash',
                   'overrides',
                   'breakpoints',
                   'runs',
@@ -1347,6 +1405,8 @@ function duplicate(c = copy()) {
           n.x +
           (c.source.includes(n.id) ? (n.type === 'frame' ? n.w + 48 : 16) : 0),
         y: n.y + (c.source.includes(n.id) && n.type !== 'frame' ? 16 : 0),
+        maskId: keys.get(n.maskId) || (c.page === page ? n.maskId : undefined),
+        interactions: E.remapActions(n.interactions, keys),
         link: keys.get(n.link) || n.link,
         afterLink: keys.get(n.afterLink) || n.afterLink,
         elseLink: keys.get(n.elseLink) || n.elseLink,
@@ -1398,6 +1458,141 @@ function group(type, auto = false) {
     ],
     [id],
   )
+}
+function distribute(axis) {
+  const size = axis === 'x' ? 'w' : 'h',
+    ns = roots()
+      .map((n) => layout.map.get(n.id))
+      .sort((a, b) => a[axis] - b[axis])
+  if (
+    ns.length < 3 ||
+    ns.some(
+      (n) =>
+        n.parent !== ns[0].parent ||
+        (!n.absolute &&
+          ['row', 'column', 'grid'].includes(get(n.parent).layout)),
+    )
+  )
+    return notify('Choose three free layers under one parent.')
+  const total = ns.at(-1)[axis] + ns.at(-1)[size] - ns[0][axis],
+    gap = (total - ns.reduce((v, n) => v + n[size], 0)) / (ns.length - 1)
+  let pos = ns[0][axis] + ns[0][size] + gap
+  apply(
+    ns.slice(1, -1).map((n) => {
+      const prop = set(n.id, { [axis]: pos })
+      pos += n[size] + gap
+      return prop
+    }),
+  )
+}
+function snapTargets(nodes) {
+  if (!nodes.length) return
+  const p = get(nodes[0].parent),
+    flow = ['row', 'column', 'grid'].includes(p.layout)
+  if (nodes.some((n) => n.parent !== p.id || (flow && !n.absolute))) return
+  const selected = new Set(nodes.map((n) => n.id))
+  const siblings = kids(p.id)
+    .filter((n) => !selected.has(n.id))
+    .map((n) => layout.map.get(n.id))
+    .filter((n) => n.ax != null && !n.hidden)
+  const parent = layout.map.get(p.id)
+  if (parent.ax != null) siblings.push(parent)
+  const moving = nodes.map((n) => layout.map.get(n.id))
+  return ['ax', 'ay'].map((k, i) => {
+    const size = i ? 'h' : 'w',
+      start = Math.min(...moving.map((n) => n[k])),
+      end = Math.max(...moving.map((n) => n[k] + n[size]))
+    return {
+      anchors: [start, (start + end) / 2, end],
+      marks: siblings.flatMap((n) => [
+        n[k],
+        n[k] + n[size] / 2,
+        n[k] + n[size],
+      ]),
+    }
+  })
+}
+function snapMove(d, dx, dy, alt) {
+  const ruler = $('#ruler')
+  ruler.replaceChildren()
+  if (!d.snap || alt) return [dx, dy]
+  ruler.style.cssText =
+    'position:absolute;inset:0;pointer-events:none;overflow:hidden'
+  return [dx, dy].map((delta, i) => {
+    const axis = d.snap[i]
+    let best = 4 / zoom,
+      point,
+      value = delta
+    for (const a of axis.anchors)
+      for (const m of axis.marks) {
+        const distance = Math.abs(m - a - delta)
+        if (distance < best) {
+          best = distance
+          point = m
+          value = m - a
+        }
+      }
+    if (point != null) {
+      const line = document.createElement('div')
+      line.style.cssText =
+        'position:absolute;background:#ec4173;' +
+        (i
+          ? 'left:0;right:0;height:1px;top:'
+          : 'top:0;bottom:0;width:1px;left:') +
+        Math.round((i ? oy : ox) + point * zoom) +
+        'px'
+      ruler.append(line)
+    }
+    return value
+  })
+}
+function findLayer() {
+  modal(
+    'Find a layer',
+    '<input id="layerQuery" type="search" aria-label="Layer search" placeholder="Name, text, type or layer ID"><div id="layerHits"></div>',
+  )
+  const input = $('#layerQuery')
+  input.oninput = () => {
+    const q = input.value.toLowerCase().trim()
+    const hits = doc.nodes
+      .filter(
+        (n) =>
+          n.type !== 'page' &&
+          [n.name, n.text, n.type, n.id].some((v) =>
+            String(v || '')
+              .toLowerCase()
+              .includes(q),
+          ),
+      )
+      .slice(0, 100)
+    $('#layerHits').innerHTML =
+      hits
+        .map(
+          (n) =>
+            '<button class="devItem" data-hit="' +
+            esc(n.id) +
+            '"><span>' +
+            esc(n.name || n.id) +
+            '</span><small>' +
+            esc(get(n.parent)?.name) +
+            ' / ' +
+            esc(n.type) +
+            '</small></button>',
+        )
+        .join('') || '<p>No matching layers.</p>'
+    all('[data-hit]').forEach(
+      (el) =>
+        (el.onclick = () => {
+          dlg.close()
+          jump(el.dataset.hit)
+        }),
+    )
+  }
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') $('#layerHits button')?.click()
+  }
+  input.oninput()
+  input.focus()
 }
 function align(i) {
   const ns = roots().map((n) => layout.map.get(n.id)),
@@ -1540,6 +1735,7 @@ ws.onpointerdown = (e) => {
   }
   drag.handle = handle
   drag.nodes = roots().map((n) => ({ ...n }))
+  if (!handle) drag.snap = snapTargets(drag.nodes)
   if (handle) {
     drag.base = new Map(drag.nodes.map((n) => [n.id, n]))
     drag.sizes = new Map(drag.nodes.map((n) => [n.id, layout.map.get(n.id)]))
@@ -1559,7 +1755,7 @@ function rubber(a, b) {
 }
 ws.onpointermove = (e) => {
   if (!drag) return
-  const d = drag,
+  let d = drag,
     b = point(e),
     dx = b.x - d.p.x,
     dy = b.y - d.p.y
@@ -1583,6 +1779,7 @@ ws.onpointermove = (e) => {
     return
   }
   if (!dx && !dy && !d.ops) return
+  if (!d.handle) [dx, dy] = snapMove(d, dx, dy, e.altKey)
   d.ops = d.nodes.map((n) => {
     const k = d.handle
     let props = { x: n.x + dx, y: n.y + dy }
@@ -2031,7 +2228,7 @@ $('#brand').onclick = () =>
         () =>
           modal(
             'Keyboard shortcuts',
-            '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw     C   Comment\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
+            '<pre>V   Move     H   Hand     F   Frame\nR   Rectangle     O   Ellipse     T   Text     P   Draw     C   Comment\nSpace + drag   Pan     Pinch or Ctrl + wheel   Zoom\nShift + 1   Fit     Shift + 2   Zoom to selection\nShift + click   Multi-select     Tab   Toggle panels\n⌘ / Ctrl + G   Group     ⌘ / Ctrl + D   Duplicate\n⌘ / Ctrl + Z   Undo     Add Shift to redo\n⌘ / Ctrl + F   Find a layer     Alt + drag   Ignore snapping\nArrow keys   Nudge     Hold Shift for 10 px</pre>',
           ),
       ],
     ].filter(([icon, title]) => {
@@ -2279,6 +2476,7 @@ window.onkeydown = (e) => {
     const action = {
       z: () => $(e.shiftKey ? '#redo' : '#undo').click(),
       d: () => duplicate(),
+      f: findLayer,
       c: () => (clipboard = copy()),
 
       g: () => group('group'),

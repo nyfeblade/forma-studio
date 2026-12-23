@@ -468,3 +468,151 @@ test(
     }
   },
 )
+
+test('frame modes scope copy, visibility, dimensions and instances, survive detach and export', () => {
+  const b = structuredClone(kit)
+  for (const [key, tree] of Object.entries(b.themes)) {
+    tree.test = {
+      title: { $type: 'string', $value: key === 'light' ? 'Hi' : 'Hello' },
+      hidden: { $type: 'boolean', $value: key === 'dark' },
+      width: {
+        $type: 'dimension',
+        $value: { value: key === 'light' ? 300 : 320, unit: 'px' },
+      },
+    }
+  }
+  const doc = E.apply(base, [
+    ...L.install(b, 'ui'),
+    set('discover', { modes: { ui: 'dark' } }),
+    set('intro', { bindings: { text: 'ui.test.title', w: 'ui.test.width' } }),
+    {
+      op: 'add',
+      node: {
+        type: 'instance',
+        name: 'Select',
+        id: 'buttonHere',
+        ref: 'ui_button',
+        overrides: { label: 'Buy' },
+        parent: 'discover',
+        x: 0,
+        y: 0,
+        w: 184,
+        h: 46,
+      },
+    },
+  ])
+  assert.match(E.svg(doc, 'buttonHere'), /#b7a7ff/)
+  assert.match(E.svg(doc, 'ui_button'), /#5334cc/)
+  assert.match(frameHTML(doc, 'buttonHere', {}), /#b7a7ff/)
+  assert.equal(E.layout(doc).map.get('intro').text, 'Hello')
+  assert.equal(E.layout(doc).map.get('intro').w, 320)
+  const hidden = E.apply(doc, [
+    set('intro', { bindings: { hidden: 'ui.test.hidden' } }),
+  ])
+  assert.equal(E.layout(hidden).map.get('intro').hidden, true)
+  assert.throws(
+    () => E.apply(doc, [set('discover', { modes: { ui: 'missing' } })]),
+    /Unknown mode/,
+  )
+  const detached = E.apply(doc, [{ op: 'detach', id: 'buttonHere' }])
+  assert.equal(detached.nodes.find((n) => n.id === 'buttonHere').type, 'group')
+  assert.match(E.svg(detached, 'buttonHere'), />Buy</)
+  assert.match(E.svg(detached, 'buttonHere'), /#b7a7ff/)
+  assert.equal(doc.nodes.find((n) => n.id === 'buttonHere').type, 'instance')
+  assert.match(T.css(b), /--forma-test-title: "Hello"/)
+})
+test('paints, blending and sibling vector masks render and can be removed without losing the artwork', () => {
+  const add = (id, props) => ({
+    op: 'add',
+    node: {
+      id,
+      parent: 'discover',
+      type: 'rect',
+      name: id,
+      w: 140,
+      h: 112,
+      x: 5,
+      y: 10,
+      ...props,
+    },
+  })
+  const d = E.apply(base, [
+    add('cut', { type: 'ellipse', hidden: true }),
+    add('paper', {
+      maskId: 'cut',
+      blendMode: 'screen',
+      corners: [2, 4, 6, 8],
+      strokeDash: [6, 3],
+      stroke: '#000000',
+      fill: '#ffffff',
+      fills: ['#00000088', '#ededed20'],
+    }),
+  ])
+  const svg = E.svg(d, 'discover')
+  for (const text of [
+    'stroke-dasharray="6 3"',
+    'mix-blend-mode:screen',
+    'M2 0H136',
+    'mask"><ellipse',
+    '#00000088',
+  ])
+    assert.ok(svg.includes(text), text)
+  const html = frameHTML(d, 'discover', {})
+  assert.match(html, /clip-path:url\(#formaMask/)
+  assert.match(html, /border-radius:2px 4px 6px 8px/)
+  assert.throws(
+    () => E.apply(d, [set('paper', { blendMode: 'invalid' })]),
+    /blend mode/,
+  )
+  const next = E.apply(d, [{ op: 'remove', id: 'cut' }])
+  assert.equal(next.nodes.find((n) => n.id === 'paper').maskId, undefined)
+})
+test('interaction expressions are bounded and linked actions respect layer removal', () => {
+  const d = require('../examples/cart.json')
+  for (const value of [
+    { op: 'code', args: [] },
+    { op: 'add', args: [1] },
+    Array(15)
+      .fill(0)
+      .reduce((v) => ({ op: 'not', args: [v] }), false),
+  ]) {
+    assert.throws(
+      () =>
+        E.apply(d, [
+          set('plus', {
+            interactions: [
+              { on: 'click', actions: [{ type: 'set', key: 'qty', value }] },
+            ],
+          }),
+        ]),
+      /expression/i,
+    )
+  }
+  const next = E.apply(d, [{ op: 'remove', id: 'review' }])
+  assert.equal(
+    next.nodes.find((n) => n.id === 'continue').interactions[0].actions.length,
+    0,
+  )
+  assert.equal(
+    d.nodes.find((n) => n.id === 'continue').interactions[0].actions.length,
+    1,
+  )
+})
+
+test('team viewers may read layer CSS and preview library upgrades but cannot write or read previous revisions', () => {
+  const { authorize } = require('../hosting.cjs'),
+    viewer = { role: 'viewer' }
+  for (const action of ['list', 'inspect'])
+    authorize(viewer, '/handoff', { action })
+  for (const action of ['updates', 'planUpdate'])
+    authorize(viewer, '/library', { action })
+  for (const action of ['compare', 'annotate', 'ready', 'draft', 'done'])
+    assert.throws(() => authorize(viewer, '/handoff', { action }), /read-only/)
+  assert.throws(
+    () => authorize(viewer, '/library', { action: 'update' }),
+    /read-only/,
+  )
+  const op = { op: 'reply', author: 'Other person' }
+  authorize({ role: 'editor', name: 'Reviewer' }, '/doc', { ops: [op] })
+  assert.equal(op.author, 'Reviewer')
+})

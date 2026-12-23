@@ -244,7 +244,7 @@ function create(type, p, b) {
       escapeText(item?.name || '') +
       '"></label>' +
       (action === 'createBoard'
-        ? '<label>Start with<select name="template"><option value="blank">Blank board</option><option value="signup">Interactive signup flow</option><option value="responsive">Responsive travel guide</option></select></label>'
+        ? '<label>Start with<select name="template"><option value="blank">Blank board</option><option value="signup">Interactive signup flow</option><option value="responsive">Responsive travel guide</option><option value="cart">Interactive coffee order</option></select></label>'
         : '') +
       (item || state.local
         ? ''

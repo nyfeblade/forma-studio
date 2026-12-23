@@ -1,0 +1,91 @@
+{
+  "action": "start",
+  "frame": "cart",
+  "steps": [
+    {
+      "action": "hover",
+      "target": "plus"
+    },
+    {
+      "action": "assert",
+      "target": "notice",
+      "expect": {
+        "text": "Add a bag"
+      }
+    },
+    {
+      "action": "drag",
+      "target": "plus",
+      "x": 60
+    },
+    {
+      "action": "assert",
+      "target": "amount",
+      "expect": {
+        "text": "$56"
+      }
+    },
+    {
+      "action": "press",
+      "target": "plus",
+      "key": "ArrowUp"
+    },
+    {
+      "action": "resize",
+      "width": 430
+    },
+    {
+      "action": "click",
+      "target": "plus"
+    },
+    {
+      "action": "assert",
+      "target": "notice",
+      "expect": {
+        "text": "Only three available"
+      }
+    },
+    {
+      "action": "click",
+      "target": "continue",
+      "expect": {
+        "frame": "review"
+      }
+    },
+    {
+      "action": "assert",
+      "target": "due",
+      "expect": {
+        "text": "$84"
+      }
+    },
+    {
+      "action": "back"
+    },
+    {
+      "action": "doubleClick",
+      "target": "minus"
+    },
+    {
+      "action": "assert",
+      "target": "amount",
+      "expect": {
+        "text": "$28"
+      }
+    },
+    {
+      "action": "click",
+      "target": "plus"
+    },
+    {
+      "action": "restart"
+    },
+    {
+      "action": "assert",
+      "target": "count",
+      "expect": {
+        "text": "1"
+      }
+    }
+  ]
+}

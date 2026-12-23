@@ -18,7 +18,16 @@ const keys =
   )
 keys.push(
   ...require('./layout').keys,
+  'modes',
   'variants',
+  'maskId',
+  'blendMode',
+  'strokeDash',
+  'corners',
+  'fills',
+  'interactions',
+  'motionKey',
+  'playTemplate',
   'swaps',
   'variant',
   'variantKey',
@@ -58,9 +67,12 @@ function validate(b) {
     if (n.type === 'instance' && !ids.has(n.ref))
       throw Error('Missing master ' + n.ref)
     if (
-      [n.fill, n.stroke, ...(n.gradient?.stops || []).map((s) => s.color)].some(
-        (c) => String(c).startsWith('$'),
-      )
+      [
+        n.fill,
+        n.stroke,
+        ...(n.fills || []),
+        ...(n.gradient?.stops || []).map((s) => s.color),
+      ].some((c) => String(c).startsWith('$'))
     )
       throw Error('Use token bindings in portable libraries.')
   }
@@ -90,6 +102,16 @@ function install(b, ns, theme = b.theme) {
       : []),
     ...b.nodes.map((n) => {
       const node = { ...n, id: id(n.id), parent: id(n.parent || 'page') }
+      if (n.maskId) node.maskId = id(n.maskId)
+      if (n.interactions)
+        node.interactions = E.remapActions(
+          n.interactions,
+          new Map(b.nodes.map((x) => [x.id, id(x.id)])),
+        )
+      if (n.modes)
+        node.modes = Object.hasOwn(n.modes, 'self')
+          ? { [ns]: n.modes.self }
+          : {}
       if (n.ref) node.ref = id(n.ref)
       if (n.variants)
         node.variants = Object.fromEntries(
@@ -181,6 +203,11 @@ function pack(d, a) {
   if (!ns && !masters.length) Object.keys(d.tokens || {}).forEach(local)
   for (const n of d.nodes.filter((n) => selected.has(n.id))) {
     if (
+      n.interactions?.some((r) =>
+        [...r.actions, ...(r.else || [])].some(
+          (a) => a.target && !selected.has(a.target),
+        ),
+      ) ||
       E.playTargets.some((key) => n[key]) ||
       n.type === 'html' ||
       n.type === 'image'
@@ -193,6 +220,17 @@ function pack(d, a) {
     const node = { ...restrict(n), id: rename(n.id) }
     if (!selected.has(n.parent)) delete node.parent
     else node.parent = rename(n.parent)
+    if (n.maskId) node.maskId = rename(n.maskId)
+    if (n.interactions)
+      node.interactions = E.remapActions(
+        n.interactions,
+        new Map([...selected].map((id) => [id, rename(id)])),
+      )
+    if (n.modes) {
+      if (Object.keys(n.modes).some((k) => k !== ns))
+        throw Error('Pack one namespace at a time for variable modes.')
+      node.modes = n.modes[ns] ? { self: n.modes[ns] } : {}
+    }
     if (n.ref) node.ref = rename(n.ref)
     if (n.variants)
       node.variants = Object.fromEntries(
@@ -284,6 +322,50 @@ function source(a, home) {
 }
 function request(d, a, home = defaultHome) {
   const revision = d.revision
+  if (['updates', 'planUpdate', 'update'].includes(a.action)) {
+    const all = catalog(home),
+      { newer, update } = require('./library-update.cjs')
+    const updates = Object.entries(d.libraries || {}).flatMap(
+      ([namespace, v]) =>
+        all
+          .filter((b) => v.name === b.name && newer(b.version, v.version))
+          .map((b) => ({
+            namespace,
+            name: b.name,
+            from: v.version,
+            to: b.version,
+          })),
+    )
+    if (a.action === 'updates') return { revision, updates }
+    if (!ident(a.namespace) || !d.libraries?.[a.namespace])
+      throw Error('Choose an installed namespace.')
+    const v = d.libraries[a.namespace]
+    const previous = v.baseline
+      ? validate(v.baseline)
+      : all.find((b) => b.name === v.name && v.version === b.version)
+    if (!previous)
+      throw Error(
+        'Missing original library version. Keep this copy and install the update in another namespace.',
+      )
+    if (!a.version && !a.bundle) throw Error('Select a target library version.')
+    const incoming = source(
+      { name: v.name, version: a.version, bundle: a.bundle },
+      home,
+    )
+    const { report, next } = update(d, a.namespace, previous, incoming, install)
+    if (a.action === 'planUpdate') {
+      if (a.preview && !report.conflicts.length)
+        report.preview = E.exportDesign(next)
+      return report
+    }
+    if (a.revision !== revision)
+      throw Error('Revision conflict. Review the updated board.')
+    if (report.conflicts.length)
+      throw Error(
+        'Update conflict. No changes saved. ' + report.conflicts.join(', '),
+      )
+    return { ...report, candidate: next }
+  }
   if (a.action === 'list')
     return {
       revision,
@@ -336,6 +418,7 @@ function request(d, a, home = defaultHome) {
     const b = source(a, home),
       ns = a.namespace || b.name
     const ops = install(b, ns, a.theme)
+    ops[0].library.baseline = structuredClone(b)
     E.apply(d, ops)
     return {
       ops,

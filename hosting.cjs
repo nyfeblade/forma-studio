@@ -285,6 +285,8 @@ function authorize(user, route, body) {
       ['list', 'inspect', 'preview', 'guidance'].includes(body.action)
     )
       return
+    if (route === '/handoff' && ['inspect', 'list'].includes(body.action))
+      return
     if (route === '/export-html') return
     if (
       route === '/team' &&
@@ -293,7 +295,14 @@ function authorize(user, route, body) {
       return
     if (
       route === '/library' &&
-      ['list', 'inspect', 'export', 'preview'].includes(body.action)
+      [
+        'list',
+        'inspect',
+        'export',
+        'preview',
+        'updates',
+        'planUpdate',
+      ].includes(body.action)
     )
       return
     const error = Error(
@@ -303,7 +312,8 @@ function authorize(user, route, body) {
     throw error
   }
   if (route === '/doc' && Array.isArray(body.ops))
-    for (const op of body.ops) if (op.op === 'comment') op.author = user.name
+    for (const op of body.ops)
+      if (['comment', 'reply'].includes(op.op)) op.author = user.name
 }
 function client() {
   const base = origin(process.env.FORMA_SERVER)

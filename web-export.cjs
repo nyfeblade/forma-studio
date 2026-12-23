@@ -4,6 +4,7 @@ function frameHTML(doc, id, assets, viewport = {}) {
   const frame = map.get(id)
   if (!frame || frame.type === 'page') throw Error('Choose a frame.')
   const e = E.escape
+  let serial = 0
   const images = new Map()
   const color = (v) => {
     const c = String(v || '').startsWith('$') ? d.tokens?.[v.slice(1)] : v
@@ -25,6 +26,11 @@ function frameHTML(doc, id, assets, viewport = {}) {
       'border-radius': (n.radius || 0) + 'px',
       overflow: n.clip || n.scroll || n.type === 'image' ? 'hidden' : 'visible',
     }
+    if (n.blendMode) css['mix-blend-mode'] = n.blendMode
+    if (n.corners)
+      css['border-radius'] = n.corners
+        .map((x) => Math.min(x, n.w / 2, n.h / 2) + 'px')
+        .join(' ')
     if (n.rotation) css.transform = 'rotate(' + n.rotation + 'deg)'
     if (n.blur) css.filter = 'blur(' + n.blur + 'px)'
     if (n.backdropBlur)
@@ -113,13 +119,20 @@ function frameHTML(doc, id, assets, viewport = {}) {
         color(n.stroke) +
         '" stroke-width="' +
         (n.strokeWidth ?? 1) +
-        '" stroke-linejoin="round" stroke-linecap="round"/></svg>'
+        '" ' +
+        (n.strokeDash?.length
+          ? 'stroke-dasharray="' + n.strokeDash.join(' ') + '" '
+          : '') +
+        'stroke-linejoin="round" stroke-linecap="round"/></svg>'
     } else {
       css.background = color(n.fill)
 
       if (n.type === 'ellipse') css['border-radius'] = '50%'
       if (n.stroke && n.stroke !== 'none') {
-        css.outline = (n.strokeWidth ?? 1) + 'px solid ' + color(n.stroke)
+        css.outline =
+          (n.strokeWidth ?? 1) +
+          (n.strokeDash?.length ? 'px dashed ' : 'px solid ') +
+          color(n.stroke)
         css['outline-offset'] = -(n.strokeWidth ?? 1) / 2 + 'px'
       }
     }
@@ -135,6 +148,25 @@ function frameHTML(doc, id, assets, viewport = {}) {
     if (n.type === 'text' && n.gradient) {
       css['background-clip'] = 'text'
       css.color = 'transparent'
+    }
+    if (n.fills?.length) {
+      const fills = [...n.fills]
+        .reverse()
+        .map((v) => 'linear-gradient(' + color(v) + ',' + color(v) + ')')
+      css.background = [...fills, css.background || color(n.fill)].join(',')
+    }
+    if (n.maskId) {
+      const m = E.children(tree, n.parent).find((v) => v.id === n.maskId)
+      if (m) {
+        const k = 'formaMask' + ++serial
+        content +=
+          '<svg width="0" height="0" style="position:absolute"><defs><clipPath id="' +
+          k +
+          '">' +
+          E.clipGeometry(n, m) +
+          '</clipPath></defs></svg>'
+        css['clip-path'] = 'url(#' + k + ')'
+      }
     }
     content += E.children(tree, n.id)
       .map((c) => draw(c, false, overrides, tree, swaps))

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Agent tools · Forma Studio</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="site.css" />
+    <link rel="stylesheet" href="agent-tools.css" />
+    <script defer src="agent-tools.js"></script>
+  </head>
+  <body>
+    <header class="wrap">
+      <a href="./" class="brand"
+        ><img src="mark.svg" width="30" height="30" alt="" />Forma</a
+      >
+      <nav aria-label="Documentation">
+        <a href="./">Studio</a
+        ><a
+          href="https://github.com/nyfeblade/forma-studio/tree/main/.agents/skills"
+          >Skills ↗</a
+        ><a href="https://github.com/nyfeblade/forma-studio/blob/main/schema.md"
+          >Layer schema ↗</a
+        >
+      </nav>
+      <a class="github" href="https://github.com/nyfeblade/forma-studio"
+        >GitHub ↗</a
+      >
+    </header>
+    <main class="wrap">
+      <div class="lead">
+        <div class="kicker">
+          <i></i> MCP reference <span>/</span> TOOL_COUNT tools
+        </div>
+        <h1>Agent tools</h1>
+        <p>
+          From the first reference to a tested prototype. Find a tool and copy
+          its arguments for your MCP client.
+        </p>
+      </div>
+      <div class="columns">
+        <aside>
+          <label
+            ><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" /></svg
+            ><input
+              type="search"
+              placeholder="Search tools"
+              aria-label="Search tools"
+          /></label>
+          <div class="filters" aria-label="Workflow filters" role="group">
+            <button aria-pressed="true">
+              All tools <span>TOOL_COUNT</span>
+            </button>
+            <button aria-pressed="false">Start & coordinate</button>
+            <button aria-pressed="false">References & libraries</button>
+            <button aria-pressed="false">Design & decide</button>
+            <button aria-pressed="false">Verify & hand off</button>
+          </div>
+          <a
+            class="workflow"
+            href="https://github.com/nyfeblade/forma-studio/blob/main/AGENT-TOOLS.md"
+            >Full workflow checklist ↗</a
+          >
+        </aside>
+        <div class="directory">
+          <div class="note">
+            <strong>Before you run an example</strong>
+            <p>
+              Use <code>inspect</code> to confirm the board. Replace sample IDs
+              and revisions with live values. Examples use the responsive travel
+              guide board.
+            </p>
+          </div>
+          <p role="status" id="result"></p>
+          <!--directory-->
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

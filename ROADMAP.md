@@ -1,11 +1,16 @@
 # From design canvas to open design system
 
-## Release status for 1.8
+## Release status for 1.9
+
+See [the coverage matrix](PARITY.md) for remaining editor gaps, [the MCP checklist](AGENT-TOOLS.md) for all agent tools and [the evaluation plan](docs/evaluation.md) for manual testing.
 
 Forma ships the following workflows in the MIT-licensed local application and self-hosted server. This tracker distinguishes implemented capabilities from evaluations that still require participants. See [the evaluation guide](docs/evaluation.md) for the remaining checks.
 
 | Editor capability | Available now | Reproduction |
 | --- | --- | --- |
+| Library lifecycle | Inherited modes, local overrides, release previews, conflict detection and reversible updates | [System tests](test/system.test.cjs) |
+| Design inspection | Dev tab, dimensions, CSS, notes, mappings and changed-since-review status | [Two-agent tests](test/studio.test.cjs) |
+| Prototype logic | Trigger rules, calculations, gestures, matching-layer transitions and scripted tests | [Cart replay](examples/cart.play.json) |
 | Responsive layout | Row, column and grid, wrapping, hug and fill, min/max, grow, alignment, absolute positioning, pins and breakpoints | [Travel board](responsive.json) and [live Play resize test](examples/responsive.play.json) |
 | Interactive components | State-driven variants, nested swaps, shared text slots, reflowing masters and portable dependencies | [Variant and package tests](test/layout.test.cjs) |
 | Paths and typography | Draggable Bézier anchors and handles, four Boolean operations, mixed ranges, signed tracking and real variable Inter weights | [Editor tests](test/studio.test.cjs) and [font tests](test/system.test.cjs) |

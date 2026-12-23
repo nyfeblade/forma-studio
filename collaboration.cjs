@@ -132,7 +132,7 @@ function createTeam(now = Date.now) {
     if (!Array.isArray(body.ops) || body.action || body.document)
       return { barrier: true, writes, reads, nodes, strict: true }
     for (const o of body.ops) {
-      if (o.op === 'proposal')
+      if (['proposal', 'libraryUpdate', 'handoff', 'detach'].includes(o.op))
         return { barrier: true, writes, reads, nodes, strict: true }
       if (
         [
@@ -142,6 +142,7 @@ function createTeam(now = Date.now) {
           'asset',
           'comment',
           'resolveComment',
+          'reply',
         ].includes(o.op)
       ) {
         strict = true

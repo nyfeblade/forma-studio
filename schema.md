@@ -133,3 +133,45 @@ Reference records live separately from layers. Read inspect for the current revi
 Call references with query and/or frame to find metadata. A frame includes both project-wide and matching frame examples. Call references with id to inspect the saved content. For a website, set viewport to desktop, mobile or both (default). Search includes sampled typography, colors, headings, responsive observations and design suggestions. Include compareTo with the current frame ID to get reference content followed by the rendered design. Use the returned revision when editing.
 
 Use apply for metadata edits or removal. For example, {"revision":2,"ops":[{"op":"editReference","id":"REFERENCE_ID","props":{"frame":"detail","notes":"Use the section spacing."}}]}. Set frames to the complete list of associated frame IDs or [] for project scope. To delete, use {"op":"removeReference","id":"REFERENCE_ID"}. Saved projects retain references while design exports exclude them.
+
+## Scoped variables and library upgrades
+
+Set `modes` to a map of namespace to theme name, for example `{"ui":"dark"}`. Descendants, including instances, inherit the nearest choice per namespace. Remove that entry to restore inheritance. The library's active theme supplies the default. Merge existing maps before updating. Bind w, h, x and y to dimensions. Bind text to string and hidden to boolean. String and boolean are Forma extensions to its typed interchange subset.
+
+Call `library` with action updates. For a published version use `{"action":"planUpdate","namespace":"ui","version":"1.1.0"}`. An incoming bundle can replace version. Inspect changes, conflicts, local edits and affected instances and frames. With preview true the response includes a design-only document when conflict-free. Apply the same request with action update and the latest board revision. The server recomputes the merge against the original installation. Conflicting properties and incompatible dependencies block the entire update. Collections on older boards require the original release in the catalog. Recheck the board after any update.
+
+## Additional layer controls
+
+- `{"op":"detach","id":"buttonHere"}` converts the chosen instance into a group of editable copies. The outer ID survives. Nested instances retain their own masters. Check text and effects on scaled copies. To keep the link, use set with overrides and swaps as empty objects.
+- Set corners to four pixel radii in top-left, top-right, bottom-right, bottom-left order. Null restores the shared radius. Supply strokeDash as alternating dash and gap lengths, e.g. `[6,3]`. Use blendMode values such as normal, multiply, screen, overlay, color or luminosity.
+- Rectangles, ellipses, frames, groups and component backgrounds accept up to 16 additional fills from bottom to top. Use hex colors with optional alpha or local color references. Try `{"fills":["#3344aa33","#fffcee11"]}`.
+- Set maskId to a sibling rectangle, ellipse or vector path ID for a geometric clip. Hide the source to omit its paint. The outline remains active until maskId is cleared or the source is deleted. Use free positioning for a stable mask.
+- Reply in a feedback thread with `comments` and `{"action":"reply","id":"COMMENT_ID","revision":1,"text":"Checked the corrected total at 390 px."}`.
+
+## Play expressions and triggers
+
+A frame may declare initialValues, e.g. `{"qty":1,"total":28}`. On first visiting a frame, missing values are initialized. Restart clears session values and seeds the entry frame again. On a text layer, playTemplate such as `Total ${{total}}` supplies dynamic copy while text supplies the design and static export fallback. A stateKey takes precedence. Use motionKey or a unique shared layer name across frames with transition smart. The player animates matched bounding rectangles, skipping nested matches under a moving parent. Reduced motion suppresses animations.
+
+Each layer accepts up to 24 interactions. A matching rule runs actions or else in order. A custom click rule supersedes ordinary click navigation. Navigation, overlay, close and back terminate the sequence. Use a validate action before a submit branch. Set reads updated values from earlier steps. Password values are excluded from expressions.
+
+```json
+{
+  "on": "click",
+  "when": {"op":"lt","args":[{"var":"qty"},3]},
+  "actions": [
+    {"type":"set","key":"qty","value":{"op":"add","args":[{"var":"qty"},1]}},
+    {"type":"set","key":"total","value":{"op":"multiply","args":[{"var":"qty"},28]}}
+  ],
+  "else": [{"type":"set","key":"hint","value":"Only three available"}]
+}
+```
+
+- Supply this rule inside the interactions array. Use on click, doubleClick, hover, leave, press, release, change, drag or key. The key trigger requires a browser key such as ArrowUp. Optional drag direction is up, down, left or right. Use target with navigate, overlay or scrollTo. Use transition smart, fade or slide for navigation.
+- Values are scalar literals, variable reads or expressions up to depth 12. The unary operations are number, length and not. The binary operations are add, subtract, multiply, divide, min, max, concat, eq, ne, lt, lte, gt, gte, and and or. State is stored as strings. Equality compares text, arithmetic and inequalities use numeric conversion. Invalid numeric results store empty text.
+- MCP Play accepts hover, doubleClick and drag with target and optional instance. For drag, supply signed x or y deltas in rendered pixels. Use press for keyboard input. Example scripts are in examples/cart.play.json and examples/signup.play.json.
+
+## Developer handoff
+
+Use `handoff` action list to find review status. Inspect with id, optional width and height, and compareTo for the other visible layer on the same page. Coordinates and gaps use layout rectangles. The response includes CSS guidance, bindings, effective modes, constraints, direct children, interaction fields and any master mapping. Compare an earlier checkpoint with `{"action":"compare","id":"journal","version":"CHECKPOINT_ID"}` to see added, modified and removed IDs.
+
+Use action annotate to save note, component, source and snippet on a layer with id and revision. Supply plain text, no credentials. Ready records the current state, including referenced masters. Changed flags a difference from the review baseline. Recheck before marking ready again. Done requires a ready record. Draft clears its baseline. Viewers can list and inspect. Saved-version comparison and changes require editor access. Handoff records stay out of design-only and static exports.

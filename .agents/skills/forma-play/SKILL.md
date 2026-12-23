@@ -37,3 +37,7 @@ A failed assertion stops the batch. Read the failing step, the preceding trace, 
 If editing is authorized, check `collaborate` for other agents' work, respect claims and locks, then `apply` a minimal fix against the latest inspected revision. An obsolete session cannot validate a changed board. Start a fresh session with the new revision and the same input sequence and assertions. Verify the alternate path too. For review-only tasks report the failing step and proposed fix without editing.
 
 Use `stop` when finished. Include board ID, tested revision, starting frame, exact steps, expected and observed outcome and remaining gaps in the handoff. See `guide` topic schema for the action reference. The checkout includes a replayable `examples/signup.play.json` flow.
+
+## Exercise gestures and calculations
+
+Use state to find triggers. Test hover, doubleClick and drag with a target. For drag use signed x and y deltas in rendered pixels. Check keyboard alternatives with press. Verify computed totals at zero, the upper limit and one attempt beyond it. Test changes after resizing, navigating back and restarting. On the cart template, the plus layer accepts a rightward drag or ArrowUp. Use guide topic schema for expression syntax and read the examples/cart.play.json replay when available.

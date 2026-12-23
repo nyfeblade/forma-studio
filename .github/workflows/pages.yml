@@ -5,6 +5,8 @@ on:
     paths:
       - site/**
       - scripts/build-site.cjs
+      - scripts/build-tools.cjs
+      - AGENT-TOOLS.md
       - docs/references.png
       - docs/component-comparison.html
       - signup.json

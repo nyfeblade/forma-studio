@@ -6,6 +6,7 @@
 !history.cjs
 !hosting.cjs
 !libraries.cjs
+!library-update.cjs
 !measure.cjs
 !renderer.cjs
 !skills.cjs
@@ -16,6 +17,7 @@
 !app.js
 !comparison.cjs
 !proposals.cjs
+!handoff.cjs
 !vector.js
 !layout.js
 !engine.js
@@ -40,6 +42,7 @@
 !example.json
 !essentials.json
 !coach.md
+!AGENT-TOOLS.md
 !schema.md
 
 !sign-in.html
@@ -53,5 +56,8 @@
 !play.css
 !signup.json
 !responsive.json
+!examples/cart.json
 !play-driver.cjs
 !play-probe.js
+
+!.agents/skills/forma-*/SKILL.md

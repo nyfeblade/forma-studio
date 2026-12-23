@@ -23,3 +23,7 @@ For desktop work, use one local studio per workspace, with one stdio connection 
 - Use inspect with the proposal ID to review changed fields, tokens and affected instances. Use preview for each affected frame and shared use at phone and desktop sizes. Ask for a decision if approval is outside your assigned scope. On authorized acceptance send accept with the latest revision and evidence. Review any newly affected uses before acknowledging confirmImpact.
 - Record counterexamples with action counterexample and evidence. A maintainer can retire guidance with a reason. Revert targets the accepted changes. Resolve a conflict by rereading the board and proposing a smaller change.
 - To indicate a precise location, use `collaborate` action cursor with page, x, y and selection IDs. Let it expire after pointing something out. A pointer does not claim the frame.
+
+## Close the loop
+
+Read existing comment threads. Use comments action reply with the comment ID, revision and text to add evidence. Resolve only verified issues. Inspect handoff status for the frame. If the design changed after review, compare with the checkpoint ID, describe changed layers and ask the responsible reviewer to recheck before marking ready. Keep credentials and personal data out of source paths and usage examples.

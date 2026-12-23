@@ -27,3 +27,7 @@ Export tokens once per theme for DTCG JSON, css for all themes and html for the 
 Inspect an Essentials component's guide and states, then call `library` with `{"action":"preview","component":"field","state":"invalid","theme":"dark"}`. Compare the returned SVG and HTML with the same text slots. Run `npm run compare` in the checkout for every state. Inspect focus, truncation and native control differences. Verify behavior separately using the invitation example, including its German and Arabic options and a second brand token tree.
 
 For interactive instances, map states to master IDs with variants and connect variantKey to a Play variable. Match text layers by slot across masters. Map nested instance IDs to replacement master IDs with swaps. Export, install under a fresh namespace and test a state change there. Check effects and motion using the binding and interchange limits in the schema.
+
+## Review a release
+
+Use a modes map such as `{"ui":"dark"}` on a frame to check theme inheritance, overrides and nested instances alongside another theme. Use library action updates, then planUpdate with namespace and version. Check local edits, conflicts and affected frames. Keep a checkpoint. Use update with the latest revision only for an authorized upgrade. Reinspect affected instances, compare screenshots in each mode and verify interactive states. If the installed baseline is unavailable or the merge conflicts, preserve the original copy.

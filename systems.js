@@ -64,6 +64,32 @@ function showComment(c) {
     c.resolved ? 'Resolved comment' : 'Frame comment',
     `<b>${esc(get(c.frame)?.name)}</b><p class="noteText">${esc(c.text)}</p><div class="row between"><small>${esc(c.author)} · ${c.x}, ${c.y}</small><button id="resolve" class="primary">${c.resolved ? 'Reopen' : 'Resolve'}</button></div>`,
   )
+  $('#dialogbody').insertAdjacentHTML(
+    'beforeend',
+    (c.replies || [])
+      .map(
+        (r) =>
+          '<hr><small>' +
+          esc(r.author) +
+          '</small><p class="noteText">' +
+          esc(r.text) +
+          '</p>',
+      )
+      .join(''),
+  )
+  if (document.body.dataset.role === 'viewer') {
+    $('#resolve').hidden = true
+    return
+  }
+  $('#dialogbody').insertAdjacentHTML(
+    'beforeend',
+    '<form id="replyNote"><textarea aria-label="Reply" required maxlength="4000" rows="3" placeholder="Add a reply"></textarea><button class="primary">Reply</button></form>',
+  )
+  $('#replyNote').onsubmit = async (e) => {
+    e.preventDefault()
+    const text = e.target.querySelector('textarea').value.trim()
+    if (text && (await apply([{ op: 'reply', id: c.id, text }]))) dlg.close()
+  }
   $('#resolve').onclick = async () => {
     if (
       await apply([{ op: 'resolveComment', id: c.id, resolved: !c.resolved }])
@@ -157,8 +183,31 @@ function bindPanel(n) {
     [...FormaTokens.check(x)].map(([k, v]) => [ns + '.' + k, v.type]),
   )
   return panel(
-    'Token bindings',
-    '<details ' +
+    'Variables',
+    lib
+      .map(
+        ([ns, x]) =>
+          '<label class="binding">' +
+          esc(ns) +
+          '<select data-mode-ns="' +
+          esc(ns) +
+          '" aria-label="' +
+          esc(ns) +
+          ' mode"><option value="">Inherit</option>' +
+          Object.keys(x.themes)
+            .map(
+              (t) =>
+                '<option ' +
+                (n.modes?.[ns] === t ? 'selected' : '') +
+                '>' +
+                esc(t) +
+                '</option>',
+            )
+            .join('') +
+          '</select></label>',
+      )
+      .join('') +
+      '<details ' +
       (Object.keys(n.bindings || {}).length ? 'open' : '') +
       '><summary>Use library values</summary>' +
       Object.entries(FormaTokens.bindings)
@@ -166,6 +215,7 @@ function bindPanel(n) {
           ([k]) =>
             n.type === 'text' ||
             ![
+              'text',
               'typography',
               'size',
               'lineHeight',
@@ -247,6 +297,13 @@ function wireEffects(n) {
           [el.dataset.shadow]: el.type === 'number' ? +el.value : el.value,
         },
       })
+  for (const el of all('[data-mode-ns]'))
+    el.onchange = () => {
+      const modes = { ...n.modes }
+      if (el.value) modes[el.dataset.modeNs] = el.value
+      else delete modes[el.dataset.modeNs]
+      update({ modes })
+    }
   for (const el of all('[data-binding]'))
     el.onchange = () => {
       const bindings = { ...n.bindings },
@@ -295,6 +352,7 @@ async function systems(active = '', section = 'Components') {
           ...data.nodes.map((n) => ({
             ...n,
             parent: n.parent || 'page',
+            modes: n.modes?.self ? { kit: n.modes.self } : undefined,
             bindings: Object.fromEntries(
               Object.entries(n.bindings || {}).map(([k, v]) => [k, 'kit.' + v]),
             ),
@@ -352,6 +410,91 @@ async function systems(active = '', section = 'Components') {
             el.dataset.section,
           )),
     )
+    if (ns) {
+      const updates = (await call({ action: 'updates' })).updates.filter(
+        (u) => u.namespace === ns,
+      )
+      if (!box.isConnected) return
+      for (const item of updates) {
+        const review = document.createElement('button')
+        review.className = 'primary'
+        review.textContent = 'Review v' + item.to
+        $('#systemStatus').before(review)
+        review.onclick = handle(async () => {
+          const request = { namespace: ns, version: item.to }
+          const plan = await call({
+            ...request,
+            action: 'planUpdate',
+            preview: true,
+          })
+          if (!box.isConnected) return
+          const content = $('#systemContent')
+          content.innerHTML =
+            '<h3>Review v' +
+            esc(plan.to) +
+            '</h3><p>' +
+            plan.changes.length +
+            ' changes · ' +
+            (plan.impact?.instances.length || 0) +
+            ' affected instances</p><pre>' +
+            esc(
+              (plan.conflicts.length ? plan.conflicts : plan.changes).join(
+                '\n',
+              ),
+            ) +
+            '</pre>'
+          if (plan.conflicts.length)
+            return message(
+              'Conflicting edits. The current library is unchanged.',
+            )
+          const before = E.layout(doc),
+            after = E.layout(plan.preview)
+          for (const id of new Set([
+            ...plan.impact.instances,
+            ...result.components.map((c) => ns + '_' + c.id),
+            ...plan.preview.nodes
+              .filter(
+                (n) => n.type === 'component' && n.parent === ns + '_page',
+              )
+              .map((n) => n.id),
+          ])) {
+            const pair = document.createElement('div')
+            pair.className = 'comparePair'
+            content.append(pair)
+            for (const [label, d] of [
+              ['Current', doc],
+              ['New', plan.preview],
+            ]) {
+              const figure = document.createElement('figure')
+              figure.textContent = label + ' · ' + id
+              if (d.nodes.some((n) => n.id === id)) {
+                const img = new Image()
+                img.src =
+                  'data:image/svg+xml;charset=utf-8,' +
+                  encodeURIComponent(
+                    E.svg(d, id, {}, false, d === doc ? before : after),
+                  )
+                figure.append(img)
+              }
+              pair.append(figure)
+            }
+          }
+          const accept = document.createElement('button')
+          accept.className = 'primary'
+          accept.textContent = 'Update this board'
+          accept.onclick = handle(async () => {
+            await call({
+              ...request,
+              action: 'update',
+              revision: plan.revision,
+            })
+            await readUpdated()
+            systems(ns)
+          })
+          if (document.body.dataset.role !== 'viewer') content.prepend(accept)
+        })
+      }
+    }
     const install = async (args) => {
       const namespace = prompt(
         'Library namespace in this project',
@@ -661,4 +804,177 @@ function reviewDrafts() {
         error(err)
       }
     }
+}
+
+let devRequest = 0
+async function devPanel(n) {
+  const ticket = ++devRequest,
+    revision = doc.revision,
+    viewer = document.body.dataset.role === 'viewer'
+  const valid = () =>
+    ticket === devRequest && tab === 3 && revision === doc.revision
+  const compareTo = ids.length === 2 ? ids[0] : undefined
+  ins.innerHTML = panel('Handoff', '<p class="muted">Reading the design…</p>')
+  try {
+    const [{ items }, layer] = await Promise.all([
+      postStudio('handoff', { action: 'list' }),
+      n && postStudio('handoff', { action: 'inspect', id: n.id, compareTo }),
+    ])
+    if (!valid()) return
+    const list = panel(
+      'On this board',
+      items
+        .map(
+          (v) =>
+            '<button class="devItem" data-dev="' +
+            esc(v.id) +
+            '"><span>' +
+            esc(v.name) +
+            '</span><small data-status="' +
+            esc(v.status) +
+            '">' +
+            esc(v.status) +
+            '</small></button>',
+        )
+        .join('') || '<p>Create a frame to start a handoff.</p>',
+    )
+    if (!layer) {
+      ins.innerHTML = list
+    } else {
+      const {
+        geometry: g,
+        distance,
+        master,
+        record: r,
+        bindings,
+        modes,
+      } = layer
+      const round = (v) => Math.round(v * 100) / 100
+      const stat = (k, v) =>
+        '<div class="row between"><span class="muted">' +
+        esc(k) +
+        '</span><code>' +
+        esc(String(v)) +
+        '</code></div>'
+      const field = (k, label, placeholder, rows) =>
+        '<label>' +
+        label +
+        (rows
+          ? '<textarea name="' +
+            k +
+            '" rows="' +
+            rows +
+            '" placeholder="' +
+            placeholder +
+            '">' +
+            esc(r[k] || '') +
+            '</textarea>'
+          : '<input name="' +
+            k +
+            '" value="' +
+            esc(r[k] || '') +
+            '" placeholder="' +
+            placeholder +
+            '">') +
+        '</label>'
+      ins.innerHTML =
+        '<div class="devPanel">' +
+        panel(
+          esc(layer.name),
+          stat('Handoff', r.status) +
+            (r.changes && r.status === 'changed'
+              ? '<p>Changes since review · ' +
+                Object.entries(r.changes)
+                  .map(([k, v]) => v.length + ' ' + k)
+                  .join(', ') +
+                '</p>'
+              : '') +
+            (g
+              ? stat('W × H', round(g.w) + ' × ' + round(g.h)) +
+                stat('X / Y', round(g.x) + ' / ' + round(g.y))
+              : '') +
+            (distance
+              ? stat('Gap X / Y', round(distance.x) + ' / ' + round(distance.y))
+              : '<p class="muted">Shift-select a second layer to measure the gap.</p>') +
+            (master
+              ? '<button class="devItem" data-dev="' +
+                esc(master.id) +
+                '">↗ ' +
+                esc(master.record.component || master.name) +
+                '</button><p>' +
+                esc(master.record.source || '') +
+                '</p>' +
+                (master.record.snippet
+                  ? '<pre>' + esc(master.record.snippet) + '</pre>'
+                  : '')
+              : ''),
+        ) +
+        (Object.keys({ ...bindings, ...modes }).length
+          ? panel(
+              'Variables',
+              Object.entries({ ...modes, ...bindings })
+                .map(([k, v]) => stat(k, v))
+                .join(''),
+            )
+          : '') +
+        panel(
+          'CSS',
+          '<pre>' +
+            esc(layer.css) +
+            '</pre><button id="copyCSS">Copy CSS</button>',
+        ) +
+        panel(
+          'Implementation',
+          '<form id="devEdit"><fieldset ' +
+            (viewer ? 'disabled' : '') +
+            '>' +
+            field('note', 'Annotation', 'Behavior and edge cases', 3) +
+            field('component', 'Component', 'Button') +
+            field('source', 'Source', 'src/Button.tsx') +
+            field('snippet', 'Usage', '<Button />', 3) +
+            '</fieldset>' +
+            (viewer
+              ? ''
+              : '<div class="row"><button value="annotate">Save</button><button class="primary" value="' +
+                (r.status === 'ready' ? 'done' : 'ready') +
+                '">' +
+                (r.status === 'ready' ? 'Mark done' : 'Mark ready') +
+                '</button></div>' +
+                (r.status !== 'draft'
+                  ? '<button value="draft">Return to draft</button>'
+                  : '')) +
+            '</form>',
+        ) +
+        list +
+        '</div>'
+      $('#copyCSS').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(layer.css)
+          notify('CSS copied')
+        } catch {
+          notify('Select and copy the CSS above.')
+        }
+      }
+      $('#devEdit').onsubmit = async (e) => {
+        e.preventDefault()
+        if (!valid() || viewer) return
+        try {
+          await postStudio('handoff', {
+            ...Object.fromEntries(new FormData(e.target)),
+            action: e.submitter?.value || 'annotate',
+            id: n.id,
+            revision,
+          })
+          await readUpdated()
+          notify('Handoff saved')
+        } catch (err) {
+          notify(err.message)
+        }
+      }
+    }
+    all('[data-dev]').forEach((el) => (el.onclick = () => jump(el.dataset.dev)))
+  } catch (err) {
+    if (valid())
+      ins.innerHTML = panel('Handoff', '<p>' + esc(err.message) + '</p>')
+  }
 }

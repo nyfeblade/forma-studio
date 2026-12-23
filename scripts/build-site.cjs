@@ -19,6 +19,8 @@ for (const sample of [
 fs.mkdirSync(out, { recursive: true })
 for (const file of [
   'site/index.html',
+  'site/agent-tools.css',
+  'site/agent-tools.js',
   'site/site.css',
   'site/site.js',
   'site/mark.svg',
@@ -43,3 +45,4 @@ for (const file of [
 ]) {
   fs.copyFileSync(path.join(root, file), path.join(out, path.basename(file)))
 }
+require('./build-tools.cjs')
