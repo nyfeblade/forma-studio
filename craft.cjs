@@ -1,6 +1,7 @@
 // Evidence for a second look, never a prediction of human taste.
 // Work in resolved frame coordinates, including responsive overrides.
 const E = require('./engine')
+const review = require('./comparison-review.js')
 const midX = (b) => b.x + b.w / 2
 const midY = (b) => b.y + b.h / 2
 function rgb(paint) {
@@ -40,7 +41,16 @@ function analyze(p, frame, { paths = true } = {}) {
   const resolved = new WeakMap()
   const measurement = E.measure(p, frame, (b, n) => resolved.set(b, n))
   const findings = inspect(p, frame, measurement.bounds, resolved, paths)
-  return { measurement, findings }
+  const layers = review.layers(E, p, frame, measurement, resolved)
+  for (const item of review.hierarchy(layers))
+    findings.push({
+      ...item,
+      advisory: true,
+      layers: [
+        item.instance ? { id: item.id, instance: item.instance } : item.id,
+      ],
+    })
+  return { measurement, findings, layers }
 }
 function inspect(p, frame, bounds, resolved, paths) {
   const { w, h } = p.map.get(frame)
@@ -266,7 +276,7 @@ function inspect(p, frame, bounds, resolved, paths) {
 }
 function needsRevision(findings) {
   // A single design choice (including generous whitespace) is never a veto.
-  const codes = new Set(findings.map((f) => f.code))
+  const codes = new Set(findings.filter((f) => !f.advisory).map((f) => f.code))
   return (
     (codes.has('control-group') && codes.has('status-cue')) ||
     (codes.size >= 3 &&

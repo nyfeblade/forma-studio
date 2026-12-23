@@ -24,7 +24,7 @@ const actions = [
   'discard',
 ]
 const tool = [
-  'For new UI or redesigns start here after inspect. start returns local issues, visual studies and a recipe. directions previews 2–3 private native designs using shared ops plus per-direction ops. refine with additional ops, check before and after renders and resolved findings, then commit only on improvement and a pass. critique checks an existing frame. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
+  'For new UI or redesigns start here after inspect. start returns local issues, visual studies and a recipe. directions previews 2–3 private native designs using shared ops plus per-direction ops. refine with additional ops, check before and after renders and resolved findings, then commit only on improvement and a pass. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
   {
     action: { ...str, enum: actions },
     frame: str,
@@ -78,6 +78,15 @@ const tool = [
       description: 'Another frame ID for blind comparison.',
     },
     reference: str,
+    app: {
+      ...str,
+      description: 'With critique, select a saved app screenshot.',
+    },
+    appState: {
+      ...str,
+      description:
+        'With critique, request both widths from a named loopback capture state.',
+    },
     region: {
       type: 'object',
       description:
@@ -476,7 +485,7 @@ function blindBallot(trial) {
     ],
   }
 }
-function createVisual({ api, render, normalize, review }) {
+function createVisual({ api, render, normalize, review, compare }) {
   let studio, trial
   function reset() {
     studio = trial = undefined
@@ -545,7 +554,7 @@ function createVisual({ api, render, normalize, review }) {
           image,
         })),
         craft:
-          'Use unique layer IDs, including across references. Design the real content first. Author editable paths, layers, components and type, or use supplied assets. If an image is unavailable, use a deliberate typographic or graphic concept. Avoid empty illustrations, stock filler and fake controls. Inspect a full-size render for weight, tracking, rhythm, cropping and awkward dead space. Compare the real app, frame and reference with references if supplied.',
+          'Use unique layer IDs, including across references. Design the real content first. Author editable paths, layers, components and type, or use supplied assets. If an image is unavailable, use a deliberate typographic or graphic concept. Avoid empty illustrations, stock filler and fake controls. Inspect a full-size render for weight, tracking, rhythm, cropping and awkward dead space. Run visual critique for matched app and reference evidence after editing. Use references with proof difference to investigate drift.',
         plan,
         example: {
           action: 'directions',
@@ -772,14 +781,43 @@ function createVisual({ api, render, normalize, review }) {
       }
     }
     if (a.action === 'critique') {
-      const item = await renderPair(doc, a.frame, render)
+      const frames = []
+      const item = await renderPair(doc, a.frame, async (d, id, size) => {
+        const png = await render(d, id, size)
+        frames.push({ ...size, png })
+        return png
+      })
+      // The optional external reviewer sees only its usual frame previews.
+      const { results: comparisons, unselected } = compare
+        ? await compare(doc, a, frames)
+        : { results: [], unselected: [] }
       await assessAll([item], a.goal || doc.brief, review)
-      return output([item], {
+      const response = output([item], {
+        ...(unselected.length
+          ? {
+              otherCaptures: unselected,
+              selection:
+                'Equal matches are left open. Specify app or reference by ID to inspect another source.',
+            }
+          : {}),
+        ...(comparisons.length
+          ? { comparisons: comparisons.map((c) => c.comparison) }
+          : {}),
         revision,
         frame: a.frame,
-        advice:
-          'If revise, correct the issue and repeat. Check Play, references and blind comparison separately.',
+        advice: comparisons.length
+          ? 'Study the matched views after the frame previews. Distinguish app drift from intentional design choices. Check the pins, explain one design decision, fix the responsible layer or implementation and recapture the same state.'
+          : 'If revise, correct the issue and repeat. Supply an active reference, app capture or configured appState to check fidelity. Test Play separately.',
       })
+      for (const c of comparisons)
+        response.content.push(
+          {
+            type: 'text',
+            text: 'Local comparison · ' + c.comparison.width + ' px',
+          },
+          c.images[0],
+        )
+      return response
     }
     requireRevision()
     if (a.action === 'directions') {

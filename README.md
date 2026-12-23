@@ -8,6 +8,14 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 [Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 23 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
+## Review a design against a running app
+
+In **Coach → App · Frame · Reference**, choose the target frame and one or both sources. Compare side by side, blend an overlay or inspect the change map. Select a finding to locate it. The Reference tab traces colors in pinned details into similar frame fills. The Frame tab checks hierarchy, repeated panels and alignment. A local file stays in the dialog.
+
+An MCP agent can use `visual {"action":"critique","frame":"checkout"}` to compare eligible captures at phone and desktop sizes. Add `"appState":"order"` for a named running state with the [local capture example](schema.md#run-a-local-preview-adapter). For one width, request `references {"compareTo":"checkout","app":"build","id":"poster","width":390,"proof":"difference"}` using your own IDs. Omit the inspiration ID for an app-only comparison. The [comparison contract](schema.md#review-implementation-drift) explains the evidence, limitations and exact inputs.
+
+Use the measurements to locate a problem, inspect the images and repeat the same test after a correction. Visual taste and usability still need judgment. See the [release scope and roadmap](ROADMAP.md).
+
 ## Start locally
 
 Use Node.js 20 or newer on Windows, macOS or Linux. Install the locked dependencies for website capture, layer import, snapshots and contrast. This uses an existing browser and downloads no browser binaries. The core editor works without the npm install step.

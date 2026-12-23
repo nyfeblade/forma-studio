@@ -27,6 +27,7 @@
 !references.js
 !systems.js
 !pixel.js
+!comparison-review.js
 !style.css
 !systems.css
 !references.css
@@ -71,3 +72,4 @@
 !decisions.cjs
 !studies/catalog.json
 !app-capture.cjs
+!compare-screens.cjs

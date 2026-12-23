@@ -3852,6 +3852,37 @@ test(
     assert.deepEqual(pixel(462, 88), [255, 255, 255])
     assert.deepEqual(pixel(462, 568), [50, 100, 255])
     assert.deepEqual(pixel(864, 88), [192, 0, 40])
+    const review = JSON.parse(image.content[0].text).critique
+    assert.equal(review.implementation.changedPct, 100)
+    assert.equal(review.implementation.findings[0].id, 'panel')
+    assert.equal(review.implementation.findings[0].bounds.y, 438)
+    assert.equal(review.reference.guide.surface, '#c00028')
+    const proof = await compare({
+      id: undefined,
+      appFile: 'app.png',
+      proof: 'difference',
+    })
+    assert.ok(!proof.isError, proof.content[0].text)
+    assert.equal(proof.content.length, 3)
+    const changed = PNG.sync.read(Buffer.from(proof.content[2].data, 'base64'))
+    assert.deepEqual([changed.width, changed.height], [390, 844])
+    assert.deepEqual([...changed.data.slice(0, 4)], [212, 22, 103, 255])
+    const referenceOnly = await compare({ critique: true })
+    const study = JSON.parse(referenceOnly.content[0].text)
+    assert.equal(study.columns.length, 2)
+    assert.ok(study.critique.reference)
+    assert.equal(study.critique.implementation, undefined)
+    assert.ok((await compare({ proof: 'difference' })).isError)
+    assert.ok((await compare({ app: 'goal' })).isError)
+    const auto = await visual({ action: 'critique', frame: 'screen' })
+    assert.deepEqual(
+      auto.comparisons.map((v) => [v.width, v.app, v.reference]),
+      [
+        [390, 'app', 'goal'],
+        [1440, 'app', 'goal'],
+      ],
+    )
+    assert.equal(auto.comparisons[1].critique.implementation.scaled, true)
     assert.equal((await compare({ appFile: 'app.png' })).content.length, 2)
     assert.ok((await compare({ appFile: '../app.png' })).isError)
     const blind = await visual({
@@ -4204,6 +4235,10 @@ test(
       assert.ok(!result.isError, result.content[0].text)
       const evidence = JSON.parse(result.content[0].text)
       assert.equal(evidence.play.hasError, true)
+      assert.ok(evidence.critique.implementation.comparedPixels > 0)
+      assert.ok(evidence.critique.reference)
+      assert.equal(evidence.play.visible, undefined)
+      assert.ok(!JSON.stringify(evidence.critique).includes('Ada'))
       assert.equal(evidence.play.width, width)
       assert.equal(evidence.columns[1].scale, 1)
       assert.equal(evidence.columns[0].scale, 1)
@@ -4226,6 +4261,24 @@ test(
       assert.equal(await page.textContent('#error'), 'Complete')
     }
     assert.equal(requests.length, 2)
+    const live = await c.tool('visual', {
+      action: 'critique',
+      frame: 'signup',
+      appState: 'invalidEmail',
+      reference: 'newDirection',
+    })
+    assert.equal(requests.length, 4)
+    assert.deepEqual(
+      live.comparisons.map((v) => [
+        v.app,
+        v.reference,
+        v.critique.implementation.scaled,
+      ]),
+      [
+        ['invalidEmail', 'newDirection', false],
+        ['invalidEmail', 'newDirection', false],
+      ],
+    )
     assert.doesNotMatch(JSON.stringify(requests), /Ada|signup|newDirection/)
     await c.close()
   },
@@ -4276,6 +4329,106 @@ test(
       )
     }
     assert.equal((await c.tool('inspect')).revision, before.revision)
+    await c.close()
+  },
+)
+
+test(
+  'Coach can inspect drift, overlay, pin and local-only evidence without modifying a board',
+  renderChecks,
+  async (t) => {
+    const { client, base, env, dir } = await temporaryWorkspace(t)
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+    })
+    t.after(() => browser.close())
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    p.setDefaultTimeout(5000)
+    await p.setContent(
+      '<body style="margin:24px"><h1>Review order</h1><button>Submit</button></body>',
+    )
+    const pathName = path.join(dir, 'local.png')
+    const src =
+      'data:image/png;base64,' +
+      (await p.screenshot({ path: pathName })).toString('base64')
+    const doc = structuredClone(require('../examples/cart.json'))
+    doc.references = [
+      { id: 'appSample', role: 'app', src, name: 'Shop' },
+      { id: 'study', role: 'inspiration', src, name: 'Price' },
+      { id: 'retired', src, name: 'Previous', status: 'superseded' },
+    ]
+    doc.preferences = [
+      {
+        id: 'detail',
+        reference: 'study',
+        frame: 'cart',
+        stance: 'keep',
+        aspect: 'Type',
+        feedback: 'Let the action lead',
+        region: { viewport: 'desktop', x: 0, y: 0, w: 1, h: 0.24 },
+      },
+    ]
+    const bytes = JSON.stringify(doc)
+    fs.writeFileSync(env.FORMA_PROJECT, bytes)
+    const c = client()
+    await c.init()
+    await c.tool('inspect', { frame: 'cart' })
+    const r = await c.tool('references', {
+      id: 'study',
+      app: 'appSample',
+      compareTo: 'cart',
+      width: 390,
+    })
+    assert.equal(r.critique.reference.regions[0].bounds.h, 203)
+    await assert.rejects(
+      c.tool('references', { app: 'retired', compareTo: 'cart', width: 390 }),
+      /active/,
+    )
+    await p.setViewportSize({ width: 1440, height: 960 })
+    await p.goto(base)
+    await p.click('nav button:text("Coach")')
+    await p.click('#reviewScreens')
+    await p.selectOption('#frameSource', 'cart')
+    await p.waitForSelector('#reviewPanel h3')
+    assert.equal(
+      await p.innerText('#reviewPanel h3'),
+      r.critique.implementation.changedPct + '% changed',
+    )
+    assert.equal(await p.locator('#screenStrip img').count(), 3)
+    assert.equal(await p.locator('#refSource option[value=retired]').count(), 0)
+    await p.locator('.reviewDetails button').first().click()
+    assert.equal(await p.locator('.regionMark').count(), 2)
+    await p.click('[data-view="overlay"]')
+    await p.locator('#reviewModes input').press('ArrowRight')
+    assert.equal(
+      await p.locator('#screenStrip canvas').evaluate((el) => el.style.opacity),
+      '0.51',
+    )
+    await p.click('[data-view="changes"]')
+    assert.equal(await p.locator('#screenStrip figure:visible').count(), 1)
+    await p.click('.reviewTabs button:text("Reference")')
+    await p.click('button:has-text("Keep · Type")')
+    assert.equal(await p.locator('#screenStrip figure:visible').count(), 3)
+    assert.equal(await p.locator('.regionMark').count(), 1)
+    await p.selectOption('#appSource', '')
+    await p.waitForSelector('#reviewPanel h3')
+    assert.equal(await p.locator('#screenStrip img').count(), 2)
+    assert.equal(await p.locator('[data-view="changes"]').count(), 0)
+    await p.selectOption('#refSource', '')
+    await p.selectOption('#appSource', ':local')
+    await p.setInputFiles('#localApp', pathName)
+    await p.waitForSelector('[data-view="changes"]')
+    assert.equal(await p.locator('#screenStrip img').count(), 2)
+    await p.setViewportSize({ width: 390, height: 844 })
+    await p.click('[data-preset="1440"]')
+    await p.waitForSelector('#reviewPanel h3')
+    assert.ok((await p.innerText('#reviewPanel')).includes('scaled from 390'))
+    assert.ok(
+      await p
+        .locator('dialog')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
     await c.close()
   },
 )

@@ -601,33 +601,38 @@ function screenComparison(blind = false) {
     (r) => r.image && r.status !== 'superseded',
   )
   const current = frames.find((n) => n.id === target()?.id) || frames[0]
-  if (!current || (!refs.length && (!blind || frames.length < 2)))
-    return notify('Add a frame and an active screenshot to compare.')
+  if (!current || (blind && !refs.length && frames.length < 2))
+    return notify(
+      'Choose a visible frame and a second screen for a blind comparison.',
+    )
   const options = (list) =>
     list
       .map(
         (n) => `<option value="${esc(n.id)}">${esc(n.name || n.id)}</option>`,
       )
       .join('')
-  const reference =
-    refs.find((r) => r.role !== 'app' && E.scopes(r).includes(current.id)) ||
-    refs.find((r) => r.role !== 'app') ||
-    refs[0]
-  const app =
-    refs.find((r) => r.role === 'app' && r.id !== reference?.id) ||
-    refs.find((r) => r.id !== reference?.id)
+  const inScope = (r, id) => !E.scopes(r).length || E.scopes(r).includes(id)
+  const candidates = (id) =>
+    refs
+      .filter((r) => inScope(r, id))
+      .sort(
+        (a, b) => Number(!!E.scopes(b).length) - Number(!!E.scopes(a).length),
+      )
+  const reference = blind
+    ? refs.find((r) => r.role !== 'app') || refs[0]
+    : candidates(current.id).find((r) => r.role !== 'app')
   dlg.classList.add('comparisonView')
   modal(
     blind ? 'Blind comparison' : 'Compare screens',
     `<div id="compareTools">
- ${blind ? '' : `<label>Real app<select id="appSource"><option value="">Local screenshot</option>${options(refs)}</select></label><input type="file" id="localApp" aria-label="Local app screenshot" accept="image/png,image/jpeg,image/webp,image/gif">`}
+ ${blind ? '' : `<label>Real app<select id="appSource"><option value="">No app</option><option value=":local">Local screenshot…</option></select></label><input type="file" id="localApp" aria-label="Local app screenshot" accept="image/png,image/jpeg,image/webp,image/gif" hidden>`}
  <label>Forma frame<select id="frameSource">${options(frames)}</select></label>
- <label>${blind ? 'Compare with' : 'Reference'}<select id="refSource">${options(refs)}${blind ? options(frames) : ''}</select></label>
+ <label>${blind ? 'Compare with' : 'Reference'}<select id="refSource">${blind ? options(refs) + options(frames) : ''}</select></label>
  <label>Width<input id="screenWidth" type="number" min="240" max="1920" value="390" step="1"></label>
  <div class="row"><button data-preset="390">Phone</button><button data-preset="1440">Desktop</button></div>
  ${blind ? '<button class="primary" id="startBlind">Compare both orders</button>' : ''}</div>
  <div id="compareStatus" class="row between"><span role="status"></span><button id="zoomCompare">100%</button></div>
- <div id="screenStrip"></div><div id="compareChoice" class="row"></div>`,
+ <div id="reviewWorkspace"><div id="screenStrip"></div>${blind ? '' : '<section id="reviewPanel" aria-label="Comparison findings" hidden></section>'}</div><div id="compareChoice"  class="row"></div>`,
   )
   const tools = $('#compareTools'),
     strip = $('#screenStrip'),
@@ -639,8 +644,23 @@ function screenComparison(blind = false) {
     file = $('#localApp'),
     real = $('#appSource')
   dest.value = current.id
-  source.value = reference?.id || frames.find((n) => n.id !== current.id).id
-  if (real) real.value = app?.id || ''
+  function selectSources() {
+    const eligible = candidates(dest.value)
+    const local = real.value === ':local'
+    real.options.length = 2
+    real.insertAdjacentHTML('beforeend', options(eligible))
+    source.innerHTML =
+      '<option value="">No reference</option>' + options(eligible)
+    const pins = E.preferencesFor(doc, dest.value)
+    real.value = local
+      ? ':local'
+      : ComparisonReview.pick(eligible, dest.value, pins, true)?.id || ''
+    source.value =
+      ComparisonReview.pick(eligible, dest.value, pins, false)?.id || ''
+  }
+  if (blind)
+    source.value = reference?.id || frames.find((n) => n.id !== current.id).id
+  else selectSources()
   let tick = 0
   async function draw() {
     const ticket = ++tick,
@@ -652,14 +672,23 @@ function screenComparison(blind = false) {
     strip.replaceChildren()
     choice.replaceChildren()
     status.textContent = ''
-    if (file) file.hidden = !!real.value
+    const panel = $('#reviewPanel')
+    if (panel) {
+      panel.hidden = true
+      panel.replaceChildren()
+    }
+    $('#reviewModes')?.remove()
+    if (file) file.hidden = real.value !== ':local'
     if (!Number.isInteger(w) || w < 240 || w > 1920) {
       status.textContent = 'Use a width from 240 to 1920 px.'
       return
     }
-    if (!blind && !real.value && !file.files.length) {
+    if (
+      !blind &&
+      ((!real.value && !ref) || (real.value === ':local' && !file.files.length))
+    ) {
       status.textContent =
-        'Choose a saved app capture or open a local screenshot. Local files stay in this dialog.'
+        'Choose a reference, saved app capture or local screenshot. Local files stay in this dialog.'
       return
     }
     if (blind ? frame === source.value : real.value === source.value) {
@@ -668,6 +697,7 @@ function screenComparison(blind = false) {
     }
     try {
       status.textContent = 'Rendering…'
+      const revision = doc.revision
       const assets = await previewAssets()
       function screen(id) {
         const prepared = E.layout(doc, { frame: id, width: w, height: h })
@@ -678,18 +708,23 @@ function screenComparison(blind = false) {
         return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
       }
       const from = (r) => refImage(r, r.analysis ? view : 'desktop')
-      const urls = [screen(frame), ref ? from(ref) : screen(source.value)]
+      const urls = [screen(frame)]
+      if (ref || blind) urls.push(ref ? from(ref) : screen(source.value))
       const flip = blind && !!(crypto.getRandomValues(new Uint8Array(1))[0] & 1)
       if (flip) urls.reverse()
-      if (!blind)
+      if (!blind && real.value)
         urls.unshift(
-          real.value
+          real.value !== ':local'
             ? from(refs.find((r) => r.id === real.value))
             : (await readReference(file.files[0])).src,
         )
       const names = blind
         ? ['A', 'B']
-        : ['Real app', 'Forma frame', 'Reference']
+        : [
+            ...(real.value ? ['Real app'] : []),
+            'Forma frame',
+            ...(ref ? ['Reference'] : []),
+          ]
       const images = await Promise.all(
         urls.map(async (src) => {
           const img = new Image()
@@ -699,6 +734,8 @@ function screenComparison(blind = false) {
         }),
       )
       if (ticket !== tick || !strip.isConnected) return
+      if (revision !== doc.revision)
+        throw Error('The board changed. Select the frame again.')
       strip.style.setProperty('--columns', images.length)
       strip.style.setProperty('--width', w + 'px')
       strip.style.setProperty('--ratio', w + '/' + h)
@@ -728,6 +765,20 @@ function screenComparison(blind = false) {
         }
         strip.append(figure)
       })
+      if (!blind) {
+        comparisonPanel({
+          strip,
+          panel,
+          images,
+          w,
+          h,
+          frame,
+          ref,
+          view,
+          app: !!real.value,
+          revision,
+        })
+      }
       if (blind) {
         tools.hidden = true
         const revision = doc.revision
@@ -803,7 +854,265 @@ function screenComparison(blind = false) {
   }
   if (blind) $('#startBlind').onclick = draw
   else {
-    tools.onchange = draw
+    tools.onchange = (e) => {
+      if (e.target === dest) selectSources()
+      draw()
+    }
     draw()
   }
+}
+
+function comparisonPanel({
+  strip,
+  panel,
+  images,
+  w,
+  h,
+  frame,
+  ref,
+  view,
+  app,
+  revision,
+}) {
+  const roles = [
+    ...(app ? ['app'] : []),
+    'frame',
+    ...(ref ? ['reference'] : []),
+  ]
+  const frameIndex = roles.indexOf('frame')
+  const figures = Array.from(strip.children)
+  const sources = images.map((img) => ({
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+    offset: 0,
+    cropped: (img.naturalHeight * w) / img.naturalWidth > h + 0.5,
+  }))
+  const normalized = images.map((img) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    const ctx = c.getContext('2d')
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(img, 0, 0, w, (img.naturalHeight * w) / img.naturalWidth)
+    return { ctx }
+  })
+  const pins = ref
+    ? E.preferencesFor(doc, frame).filter((p) => p.reference === ref.id)
+    : []
+  const layers = ComparisonReview.layers(
+    E,
+    E.layout(doc, { frame, width: w, height: h }),
+    frame,
+  )
+  const refView = ref?.analysis ? view : 'desktop'
+  const { critique, proof } = ComparisonReview.read(normalized, sources, w, h, {
+    roles,
+    layers,
+    view: refView,
+    pins,
+    capture: ref?.analysis?.[refView],
+    proof: app,
+  })
+  const { implementation: diff, reference: study, frameFindings } = critique
+  const modes = document.createElement('div')
+  modes.id = 'reviewModes'
+  modes.innerHTML =
+    '<button data-view="side">Side by side</button><button data-view="overlay">Overlay</button>' +
+    (app ? '<button data-view="changes">Changes</button>' : '') +
+    '<label hidden>Opacity <input type="range" aria-label="Overlay opacity" min="0" max="100" value="50"></label>'
+  $('#compareStatus').prepend(modes)
+  const slider = modes.querySelector('input')
+  const focus = figures[frameIndex].lastElementChild
+  const caption = figures[frameIndex].firstElementChild
+  const title = caption.firstChild.textContent
+  const blend = normalized[app ? 0 : 1].ctx.canvas
+  let mode, selected
+  function mark() {
+    for (const old of strip.querySelectorAll('.regionMark')) old.remove()
+    if (!selected) return
+    const { bounds: b, role } = selected
+    for (const [i, f] of figures.entries()) {
+      if (
+        f.hidden ||
+        (role === 'reference'
+          ? roles[i] !== 'reference'
+          : roles[i] === 'reference' ||
+            (role === 'frame' && roles[i] !== 'frame'))
+      )
+        continue
+      const mark = document.createElement('span')
+      mark.className = 'regionMark'
+      Object.assign(mark.style, {
+        left: (b.x * 100) / w + '%',
+        top: (b.y * 100) / h + '%',
+        width: (b.w * 100) / w + '%',
+        height: (b.h * 100) / h + '%',
+      })
+      f.lastElementChild.append(mark)
+    }
+  }
+  function display(next) {
+    mode = next
+    const side = mode === 'side'
+    strip.style.setProperty('--columns', side ? roles.length : 1)
+    for (const [i, f] of figures.entries()) f.hidden = !side && frameIndex !== i
+    slider.parentElement.hidden = mode !== 'overlay'
+    blend.remove()
+    proof?.remove()
+    if (mode === 'overlay') focus.append(blend)
+    if (mode === 'changes') focus.append(proof)
+    caption.firstChild.textContent = side
+      ? title
+      : mode === 'overlay'
+        ? app
+          ? 'App over Forma'
+          : 'Reference over Forma'
+        : 'App changes · pink'
+    for (const b of modes.querySelectorAll('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.view === mode))
+    mark()
+  }
+  slider.oninput = () => (blend.style.opacity = slider.value / 100)
+  slider.oninput()
+  for (const b of modes.querySelectorAll('button'))
+    b.onclick = () => display(b.dataset.view)
+  display('side')
+  panel.hidden = false
+  const tabs = document.createElement('div'),
+    body = document.createElement('div')
+  tabs.className = 'reviewTabs'
+  body.className = 'reviewDetails'
+  panel.append(tabs, body)
+  function line(text, tag = 'p') {
+    const el = document.createElement(tag)
+    el.textContent = text
+    body.append(el)
+    return el
+  }
+  function finding(f, role = 'app') {
+    const b =
+      f.bounds || layers.find((l) => l.id === f.id && l.instance === f.instance)
+    const row = line('', b ? 'button' : 'article')
+    const title = document.createElement('b')
+    title.textContent = f.evidence
+    const detail = document.createElement('span')
+    detail.textContent = f.repair
+    row.append(title, detail)
+    if (!b) return
+    row.setAttribute('aria-pressed', 'false')
+    row.onclick = () => {
+      const on = row.getAttribute('aria-pressed') === 'true'
+      for (const r of body.querySelectorAll('button'))
+        r.setAttribute('aria-pressed', 'false')
+      row.setAttribute('aria-pressed', String(!on))
+      selected = on ? null : { bounds: b, role }
+      if (role === 'reference') display('side')
+      mark()
+      if (!on && strip.classList.contains('actual'))
+        strip
+          .querySelector('.regionMark')
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }
+  function tab(name, draw) {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.onclick = () => {
+      selected = null
+      mark()
+      for (const b of tabs.children)
+        b.setAttribute('aria-pressed', String(b === button))
+      body.replaceChildren()
+      body.scrollTop = 0
+      draw()
+      line('Revision ' + revision + ' · ' + w + ' × ' + h + ' px', 'small')
+    }
+    tabs.append(button)
+  }
+  if (diff)
+    tab('App drift', () => {
+      line(
+        diff.comparedPixels
+          ? (diff.changedPixels && diff.changedPct === 0
+              ? '<0.01'
+              : diff.changedPct) + '% changed'
+          : 'No overlap',
+        'h3',
+      )
+      line(diff.coveragePct + '% shared area · RGB threshold 24')
+      for (const warning of critique.warnings)
+        line(warning, 'div').className = 'comparisonWarning'
+      if (diff.findings.length) {
+        line(
+          'Select a region to locate it. Check the state and scroll position before editing.',
+        )
+        for (const f of diff.findings) finding(f)
+      } else if (diff.changedPixels)
+        line('No clear layer correction. Inspect the changes at full size.')
+      else if (diff.comparedPixels)
+        line(
+          'No changes above the threshold in the shared area. Test interactions separately.',
+        )
+    })
+  if (study)
+    tab('Reference', () => {
+      line(ref.name, 'h3')
+      if (ref.focus || ref.notes)
+        line([ref.focus, ref.notes].filter(Boolean).join(' · '))
+      for (const pin of pins) {
+        const area = study.regions?.find((r) => r.id === pin.id)
+        finding(
+          {
+            bounds: area?.bounds,
+            evidence:
+              (pin.stance === 'avoid' ? 'Avoid' : 'Keep') +
+              ' · ' +
+              (pin.aspect || 'Detail'),
+            repair: [
+              pin.feedback,
+              area?.unavailable,
+              area?.clipped ? 'Partly cropped' : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+          },
+          'reference',
+        )
+      }
+      const swatches =
+        study.regions?.find((p) => p.colors?.length)?.colors || study.colors
+      if (swatches?.length) {
+        line(
+          study.regions?.some((p) => p.colors === swatches)
+            ? 'First visible pin · similar frame fills'
+            : 'Reference · similar frame fills',
+          'b',
+        )
+        for (const s of swatches) {
+          const row = line('', 'div')
+          row.className = 'colorTrace'
+          const chip = document.createElement('span')
+          chip.style.backgroundColor = s.color
+          const name = document.createElement('span')
+          name.textContent =
+            s.similarFills.map((l) => l.id).join(', ') || 'No close fill'
+          row.append(chip, s.color, name)
+        }
+      }
+      line(study.interpretation || 'No shared crop. Check the source image.')
+      for (const f of study.observations) finding(f, 'reference')
+    })
+  tab('Frame', () => {
+    line('Hierarchy & spacing', 'h3')
+    if (!frameFindings.length)
+      line(
+        'No local flags for type contrast, alignment or repeated panels. Check what draws your eye first and whether it supports the task.',
+      )
+    for (const f of frameFindings) finding(f, 'frame')
+    line(
+      'Use Coach and Play to check other widths, interaction states and accessibility.',
+    )
+  })
+  tabs.firstChild.click()
 }

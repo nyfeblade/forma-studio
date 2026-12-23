@@ -512,3 +512,182 @@ dialog.comparisonView {
   box-shadow: 0 0 0 100vmax #14182d55;
   pointer-events: none;
 }
+
+#reviewWorkspace:has(#reviewPanel:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 23vw, 360px);
+  gap: 16px;
+}
+#reviewPanel {
+  min-width: 0;
+  max-height: 66dvh;
+  display: flex;
+  flex-direction: column;
+}
+#compareStatus {
+  flex-wrap: wrap;
+}
+#reviewModes,
+.reviewTabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #f1f2f5;
+  color: #525561;
+}
+#reviewModes {
+  flex-wrap: wrap;
+}
+#reviewModes label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px;
+}
+#reviewModes input {
+  width: 90px;
+  accent-color: var(--blue);
+}
+#reviewModes button,
+.reviewTabs button {
+  padding: 6px 9px;
+  flex: 1;
+}
+#reviewModes [aria-pressed='true'],
+.reviewTabs [aria-pressed='true'] {
+  color: #202127;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.reviewDetails {
+  overflow: auto;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.reviewDetails h3 {
+  margin: 14px 0 0;
+  font-weight: 620;
+  font-size: 19px;
+  letter-spacing: -0.5px;
+}
+.reviewDetails p {
+  margin: 5px 0 10px;
+  color: #575c67;
+}
+.reviewDetails small {
+  display: block;
+  padding: 12px 0;
+  color: var(--muted);
+}
+.reviewDetails .comparisonWarning {
+  margin: 6px 0;
+  border-left: 2px solid #d99a41;
+  padding-left: 8px;
+}
+.reviewDetails article,
+.reviewDetails button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 12px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-weight: 400;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.reviewDetails b {
+  font-weight: 610;
+}
+.reviewDetails span {
+  display: block;
+  color: #545a65;
+  margin-top: 3px;
+}
+.reviewDetails [aria-pressed='true'] {
+  background: #e9f3ff;
+  border-radius: 5px;
+  color: #005ab9;
+}
+#screenStrip figure canvas,
+#screenStrip .regionMark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+}
+#screenStrip .regionMark {
+  outline: 2px solid #146feb;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 3000px #0d162326;
+}
+#screenStrip i {
+  z-index: 1;
+}
+#screenStrip figcaption {
+  white-space: nowrap;
+}
+@media (max-width: 960px) {
+  #screenStrip:not(.actual) figcaption small {
+    display: none;
+  }
+  #compareStatus span {
+    font-size: 11px;
+  }
+  #compareTools label {
+    min-width: 110px;
+  }
+}
+#reviewWorkspace #screenStrip {
+  align-content: start;
+}
+@media (max-width: 960px) {
+  #reviewWorkspace:has(#reviewPanel:not([hidden])) {
+    display: block;
+  }
+  #reviewPanel {
+    margin-top: 10px;
+    max-height: 44dvh;
+  }
+  #reviewWorkspace:has(#reviewPanel:not([hidden])) #screenStrip:not(.actual) {
+    grid-template-columns: repeat(
+      var(--columns),
+      minmax(
+        0,
+        min(225px, calc((100% - (var(--columns) - 1) * 12px) / var(--columns)))
+      )
+    );
+  }
+  #reviewWorkspace:has(#reviewPanel:not([hidden]))
+    #screenStrip:not(.actual)
+    figcaption {
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.colorTrace {
+  display: grid;
+  grid-template-columns: 14px 66px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.colorTrace span:first-child {
+  width: 14px;
+  height: 14px;
+  box-shadow: inset 0 0 0 1px #0001;
+  border-radius: 4px;
+}
+.colorTrace span:last-child {
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

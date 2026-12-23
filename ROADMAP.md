@@ -1,6 +1,30 @@
-# From design canvas to open design system
+# Forma roadmap
 
-## Release status for 1.9
+## 1.15 · Visual critique and production comparison
+
+**Released scope** — An agent or designer can put an implemented screen, an editable Forma frame and a chosen reference at the same width. The [comparison guide](schema.md#compare-and-pin) covers saved captures, private drafts, a live Play state and a [local preview adapter](examples/app-capture.cjs). Compare screens includes overlay, change map and linked evidence. The reviewer checks near-alignment, type hierarchy and repeated panels, and traces prominent reference colors into frame fills. Agents see evidence and possible repairs alongside the renders. Blind review still checks both orders.
+
+**How to verify** — Introduce a heading offset, a changed action fill and a different amount style. Capture at 390 and 1440 px. Check the identified regions, correct the implementation and repeat with the same content, fonts, scroll and state. Preserve the unedited frame. The [measurement tests](test/comparison-review.test.cjs) and [MCP and browser tests](test/studio.test.cjs) cover these mechanisms, including changes that should stay unclassified.
+
+**Limits** — Similar pixels cannot establish good art direction. The review uses heuristics and bounded samples. A screenshot cannot establish computed CSS, behavior or accessibility. Captures can differ across operating systems, browsers, fonts and device scales. Authenticated and dynamic flows need an operator-owned test fixture or an authorized screenshot. The reviewer does not silently repair code, write preferences or change the board.
+
+## Next work in release order
+
+These are proposals. Each milestone should ship independently, with a migration and rollback test for any stored data. Preserve local operation, self-hosting, team permissions, per-author history and concurrent edits. Make measurement and fixture formats public. Keep private captures, preferences and credentials out of public examples and design exports.
+
+| Priority | What to build | Release check |
+| --- | --- | --- |
+| 1 · Visual intelligence | Extend regional studies to reading order, baseline rhythm, competing focal points and which reference detail supports the task. Let reviewers mark false alarms. Keep both-order checks and allow abstention. | Run unrelated briefs with known regressions and intentional exceptions. Report missed issues, false positives and order reversals. Blind human reviewers should find suggested revisions improve the intended task. |
+| 2 · Production fidelity | Load licensed project fonts with resolved weight and fallback diagnostics. Compare computed styles and wrapping with browser output, including blur, masks and blending. Capture breakpoint edges, dynamic regions and state manifests. | Run the same fixture with a missing font, incorrect spacing, a changed effect and a narrow wrapping bug. Identify the responsible property or disclose uncertainty. Verify across engines, zoom levels and platforms. |
+| 3 · Design memory | Build on board pins and decision history with opt-in personal and team preferences. Preserve the decision, provenance, exception, scope and retirement. Surface conflicts and allow review, export and deletion. | A second agent reopens two authorized projects and explains which choice applies. Rejected, retired and inaccessible sources stay absent. A human can override a preference without erasing its history. |
+| 4 · Design-to-code synchronization | Import component definitions, properties, variants and states through adapters. Map tokens and instances to code, compare versions, and list every affected screen. Propose a patch in either direction with an explicit approval step. | Change one shared control in a test repository. List each affected state and screen, preserve local overrides, preview a correction, reject a stale patch and demonstrate targeted rollback. |
+| 5 · Autonomous QA | Extend saved Play decisions into multi-step product journeys. Discover missing loading, empty, error and recovery states. Exercise content extremes and relevant breakpoints. Repair authorized defects in isolated drafts and rerun the failing step and adjacent flows. | Break a checkout midway through a retry. Show before and after, retain input, avoid duplicate submission and detect a second regression on a short phone. Never merge over concurrent work or use a real transaction. |
+| 6 · Motion design | Expand matching-layer transitions with a scrubbable timeline, custom easing, springs, shared elements across overlays and interruption previews. Support reduced motion throughout. | Scrub, reverse and interrupt a detail transition, including during resize. Confirm focus, scroll and final state in Play and the implementation. Have motion-sensitive participants evaluate the alternative. |
+| 7 · Human editor | Improve pan, zoom, selection and typing on large boards. Add precise vector and typography controls, clearer collaboration and version differences, and comments pinned to the exact interactive state. | Benchmark frame times and input latency on a large multi-agent board. Have designers edit a curve and type, annotate a live state, find a teammate’s change and restore only their own edit. Reopen after a simulated interruption with no lost work. |
+
+Performance, accessibility checks and data integrity apply to every milestone. The final editor milestone covers deeper interaction and collaboration work. See the [human evaluation plan](docs/evaluation.md) and the [coverage matrix](PARITY.md).
+
+## Earlier design-system milestones
 
 See [the coverage matrix](PARITY.md) for remaining editor gaps, [the MCP checklist](AGENT-TOOLS.md) for all agent tools and [the evaluation plan](docs/evaluation.md) for manual testing.
 
@@ -61,7 +85,7 @@ Acceptance for the invitation example includes all of the following.
 
 Keep the document schema, tests, examples and migration fixtures in the repository. Publish versioned releases with compatibility notes, an upgrade path and a rollback exercise. Use a short public proposal for format or interaction changes. Invite small contributions such as a keyboard regression test, an alternative theme, a localization fixture or a clearer failure message. Each should improve a real task.
 
-## Evidence-led review
+## Further evaluation ideas from 1.12
 
 The 1.12 milestone adds targeted review guidance to the six existing skills, reference regions and supersession, private composition trials, matched Play comparisons, saved assertions with per-step baseline previews, responsive width scans and layer preflight. The following are evaluation candidates. Existing tools provide partial evidence for some of them.
 

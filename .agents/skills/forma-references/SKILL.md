@@ -37,6 +37,8 @@ Attach existing reference IDs to a `proposals` draft and describe the observed h
 
 ## Compare at the intended width
 
+Use `visual` action `critique` for automatic matched comparisons. Select `app` and `reference` IDs if several captures qualify. With `references`, pass `critique:true` for a normalized frame and reference study without an implementation. For implementation drift, supply `app`, `appFile` or an authorized `appState` and optionally `proof:"difference"`. Check shared coverage and regions. Use pinned colors and captured CSS to explain a particular design choice. Do not infer approval from visual resemblance.
+
 Mark implementation captures with `role:"app"`. Use `references {"id":"inspirationID","app":"appID","compareTo":"frameID","width":390}` before spending time on behavior. Repeat at 1440. Use `appFile` for a screenshot in the local inbox, or `draft:"A"` for an uncommitted direction. Compare the first baseline, gutters, type scale, visual order and primary action. Check scale and crop flags. A resized desktop screenshot cannot demonstrate mobile reflow.
 
 Save only human-specified details with `visual {"action":"remember","revision":1,"reference":"inspirationID","aspect":"Interaction","stance":"keep","feedback":"Open the menu in place"}`. Omit frame for the project, or name one frame. Search includes active sources by default. With authorization, mark obsolete references using `apply` and `{"op":"editReference","id":"inspirationID","props":{"status":"superseded"}}`. Use `includeSuperseded:true` for history. Restore with status `active`. Preserve notes and source.

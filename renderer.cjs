@@ -18,7 +18,13 @@ async function openRenderer() {
       timeout: 15000,
     })
     page = await browser.newPage({ offline: true, serviceWorkers: 'block' })
-    for (const file of ['tokens.js', 'layout.js', 'engine.js', 'pixel.js'])
+    for (const file of [
+      'tokens.js',
+      'layout.js',
+      'engine.js',
+      'pixel.js',
+      'comparison-review.js',
+    ])
       await page.addScriptTag({ path: path.join(__dirname, file) })
   }
 }
@@ -144,7 +150,20 @@ async function compareImages(images, width, height, labels, alignment = {}) {
         })
         if (feedback) ctx.drawImage(feedback, width + gap, panel + height + 6)
         if (labels) pngs.push(canvas.toDataURL('image/png').split(',')[1])
-        return { pngs, sources }
+        if (!alignment.review) return { pngs, sources }
+        const { critique, proof } = ComparisonReview.read(
+          images.map((_, i) => ({ ctx, x: i * (width + gap), y: panel })),
+          sources,
+          width,
+          height,
+          alignment.review,
+        )
+        return {
+          pngs,
+          sources,
+          critique,
+          difference: proof?.toDataURL('image/png').split(',')[1],
+        }
       },
       { images, width, height, labels, alignment },
     )

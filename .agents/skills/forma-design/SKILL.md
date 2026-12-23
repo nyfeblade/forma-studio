@@ -43,6 +43,8 @@ Read the Play interactions section of `guide` topic schema. Give fields stable s
 - Prefer a parent row or column with padding and gap when content should flow. Use free layout for intentional overlap. Assign links to the entire interactive target and include a way back.
 - Keep imported reference images in the library. Use proper design layers for delivered artwork. Never write abbreviated image or HTML placeholders from `inspect` into the document.
 
+Run `visual` action `critique` for matched phone and desktop comparisons. Check the active sources and the pinned detail. For drift use `references` with `compareTo`, the relevant app source, width and `proof:"difference"`. Inspect the evidence, make the authorized correction on the responsible side and repeat at the same size and state. Keep deliberate departures from the reference.
+
 Take a `snapshot` of each changed frame. Run `review` and `contrast` and inspect the intended hierarchy and text wrapping. Compare relevant reference IDs with `compareTo`. Repair the highest-impact issues, verify and report the affected frames, design choices and remaining limitations.
 
 ## Use the full editor

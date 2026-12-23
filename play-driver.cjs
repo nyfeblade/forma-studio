@@ -833,6 +833,40 @@ async function captureState({
       fonts: document.fonts.status,
       feedback: !feedback.hidden,
       zoom: devicePixelRatio,
+      // Use viewport geometry after scrolling, variant changes and reflow.
+      // Never use field values for attribution.
+      visible: Array.from(
+        readPlay().current.svg.querySelectorAll('g[data-play-id]'),
+      )
+        .flatMap((g) => {
+          const id = g.dataset.playId
+          const layer = readPlay().current.prepared.map.get(id)
+          if (!layer || id === state.frame || !g.getClientRects().length)
+            return []
+          const r = controlFor(g).getBoundingClientRect()
+          if (
+            r.width < 1 ||
+            r.height < 1 ||
+            r.right <= rect.left ||
+            r.bottom <= rect.top ||
+            r.top >= rect.bottom ||
+            r.left >= rect.right
+          )
+            return []
+          const instance = g.closest('[data-id]')?.dataset.id
+          return [
+            {
+              id,
+              instance: instance === id ? undefined : instance,
+              type: layer.type,
+              x: r.left - rect.left,
+              y: r.top - rect.top,
+              w: r.width,
+              h: r.height,
+            },
+          ]
+        })
+        .slice(0, 480),
     }
   }, anchor)
   check(info.frame === frame, 'Use the active Play frame ID as compareTo.')
@@ -861,7 +895,10 @@ async function captureState({
       !!latest.error === info.hasError,
     'Play state changed during capture. Use manualTime to freeze timers.',
   )
+  const layers = require('./comparison-review.js').prioritize(info.visible)
+  delete info.visible
   return {
+    layers,
     src: 'data:image/png;base64,' + png.toString('base64'),
     feedback: feedback
       ? 'data:image/png;base64,' + feedback.toString('base64')

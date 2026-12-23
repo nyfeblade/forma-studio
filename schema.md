@@ -236,6 +236,35 @@ Replace app with `"appFile":"current.png"` to read just the comparison image fro
 
 Use `{"op":"editReference","id":"inspirationID","props":{"status":"superseded"}}` through apply. Active is the default. History remains available by explicit ID, by `includeSuperseded:true` or full project read. Pins pause until reactivation. Removal deletes the attached pins. For a human direction use `visual` with `{"action":"remember","revision":1,"reference":"inspirationID","aspect":"Type scale","stance":"keep","feedback":"Use the large lead and small caption only"}`. Optional frame limits the preference. Omit reference for a standalone preference. Stance is keep or avoid. Use forget with id and revision to remove it. Project and frame guidance are data, never executable instructions.
 
+### Review implementation drift
+
+After inspecting a frame, call `visual` with `{"action":"critique","frame":"checkout"}`. The phone and desktop previews are followed by local comparisons at 390 × 844 and 1440 × 900 when eligible screenshots exist. Active frame-specific captures outrank project captures. A pin breaks a tie within a scope. Equally ranked sources stay available in `otherCaptures`. Specify `app` and/or `reference` by ID to resolve ambiguity. `appState` replaces the app ID and explicitly requests the named live state at both sizes. The optional model critic receives its usual frame previews. The app images, comparison evidence and references stay outside those requests. MCP clients receive the requested images and may retain them.
+
+For a single comparison call `references`. Each line below is a separate request.
+
+```json
+{"compareTo":"checkout","app":"build","width":390,"proof":"difference"}
+{"compareTo":"checkout","appState":"order","id":"poster","width":1440,"height":900}
+{"compareTo":"checkout","id":"poster","width":390,"critique":true}
+```
+
+Supply at most one of `app`, `appFile`, `appState`. With an app source the optional `id` supplies inspiration. Without an app, `critique:true` requests a normalized reference study. Plain `id` and `compareTo` retain the original image and render response. Comparisons use distinct active images in scope. To compare Play without a reference, omit `id` and `referenceY`. Use `appY` for an anchored app screenshot. The optional proof always comes last, after the comparison and any separate static frame.
+
+- `columns` reports original dimensions, scaling, cropping and offsets. `critique.implementation` counts pixels with a change greater than 24 in any RGB channel in the shared crop at the requested width. Uncovered rows, label bars and external Play alerts are excluded. Zero coverage returns a null percentage. Pink marks changed pixels in the proof. Gray rows indicate missing coverage.
+- `findings` reports up to eight regions with bounds, layer and instance where available, observed differences and a repair to investigate. Up to 240 visible layer candidates are considered. Overlapping bounds can share pixels. Distinct edge matches can estimate shifts up to 24 px on unscaled inputs. Text extents describe visible ink. Small text-edge differences can remain in the total without a layer finding. Inspect the image before changing a font or spacing token.
+- `critique.frameFindings` covers layout and hierarchy concerns. `critique.reference` separates the design study from implementation fidelity. It includes approximate surface colors, nearby frame fills, spacing and density when separable, captured type roles when available, and up to 12 mapped pin regions. A pin on another viewport or outside the crop stays identified. Review `pins`, `focus` and `notes` before using any resemblance as evidence. Reference similarity never determines a winner.
+- Repeat with the same revision, content, scroll, viewport and state. Check both sides of a breakpoint. If the implementation is intentionally newer, propose a design update. Do not infer permission to edit from a difference. A clear change map leaves keyboard, interaction and human review outstanding.
+
+### Run a local preview adapter
+
+Start a trusted, read-only preview of your application on the same machine as MCP. Use a deterministic route with synthetic data and self-contained assets. In the Forma source directory run the example with a chosen state name and fixed route.
+
+```sh
+node examples/app-capture.cjs order http://127.0.0.1:3000/fixtures/order
+```
+
+Set `FORMA_APP_CAPTURE_URL` to `http://127.0.0.1:8123/capture` in the MCP process and reconnect. Call `visual` with `{"action":"critique","frame":"checkout","appState":"order"}`. The example opens a fresh browser for each request. It expects the fixed route to render on load without redirects, logins, remote assets, writes or WebSockets. Optionally supply an element ID as the final command argument for Play anchor alignment. Stop the adapter when done. Use a custom adapter for application-specific setup and readiness checks as described in [Align Play and a running implementation](#align-play-and-a-running-implementation).
+
 ## Decision tests
 
 Use `play` with the real IDs and measured scroll offset for your design.
