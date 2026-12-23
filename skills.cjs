@@ -2,6 +2,34 @@ const fs = require('node:fs')
 const path = require('node:path')
 const root = path.join(__dirname, '.agents', 'skills')
 const topics = ['references', 'design', 'review', 'team', 'library', 'play']
+const guides = ['start', ...topics, 'tools', 'coach', 'schema']
+// No dynamic URIs. Guide resources are useful even before choosing a board.
+const resources = guides.map((topic) => ({
+  uri: 'forma://guide/' + topic,
+  name: 'Forma · ' + topic,
+  description: {
+    start: 'How to choose a board, design, test and hand off work.',
+    design: 'From user task to an editable, responsive design.',
+    references: 'Capture, search, study and compare design references.',
+    library: 'Reuse tokens and components and review updates.',
+    play: 'Test a prototype, diagnose failures and verify fixes.',
+    review: 'Critique a rendered design with evidence.',
+    team: 'Coordinate claims, revisions, proposals and handoff.',
+    tools: 'MCP tool inventory and example verification pass.',
+    coach: 'Design principles and review rubric.',
+    schema: 'Layer properties, arguments and operation examples.',
+  }[topic],
+  mimeType: 'text/markdown',
+}))
+function readResource(uri) {
+  const index = resources.findIndex((r) => r.uri === uri)
+  if (index < 0) return null
+  return {
+    uri,
+    mimeType: resources[index].mimeType,
+    text: guide(guides[index]),
+  }
+}
 function readSkill(topic) {
   if (!topics.includes(topic))
     throw Error('Choose references, design, review, team, library or play.')
@@ -18,6 +46,7 @@ function readSkill(topic) {
 function guide(topic) {
   if (topics.includes(topic)) return readSkill(topic).text
   const read = (f) => fs.readFileSync(path.join(__dirname, f + '.md'), 'utf8')
+  if (topic === 'start') return require('./mcp-guidance.cjs').instructions()
   if (topic === 'tools') return read('AGENT-TOOLS')
   if (topic === 'schema' || topic === 'coach') return read(topic)
   if (topic && topic !== 'all') throw Error('Unknown guide topic.')
@@ -88,4 +117,13 @@ function install(project) {
   }
   return actions
 }
-module.exports = { topics, guide, prompts, prompt, install }
+module.exports = {
+  guides,
+  resources,
+  readResource,
+  topics,
+  guide,
+  prompts,
+  prompt,
+  install,
+}

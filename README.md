@@ -21,12 +21,14 @@ node studio.cjs config
 
 **For agents**, merge the printed JSON into a client that uses an `mcpServers` configuration. For clients with a settings form, use the printed command and arguments and select **stdio**. The client launches `node /absolute/path/to/studio.cjs mcp` directly. Forma starts a local editor automatically if needed. The server writes only protocol messages to stdout. You can work without opening a browser.
 
+**On connection**, Forma sends the agent a short workflow and exposes all six skills directly. Give the agent your design goal. No starter prompt or skill installation is required. [How the agent gets guidance](#agent-workflow).
+
 **For the canvas**, visit [127.0.0.1:4397](http://127.0.0.1:4397) while the client is connected. To keep the editor running independently, start `node studio.cjs serve` first. Agents will join that session. Use `node studio.cjs serve open` to launch the default browser as well.
 
 | MCP tool | Purpose |
 | --- | --- |
 | `handoff` | Inspect CSS, variables and spacing, compare saved versions and track implementation status |
-| `guide` | Learn a workflow, review rubric or layer schema |
+| `guide` | Recall the startup workflow with topic start or load a focused skill, rubric or schema |
 | `boards` | List and organize local or team projects and boards, and select a board for this client |
 | `collaborate` | See who is working, claim a frame or release it |
 | `capture_url` | Visit a URL and save a searchable desktop and mobile pair with analysis |
@@ -274,12 +276,18 @@ Set `FORMA_PROJECT` to an absolute JSON file path outside the checkout to choose
 
 ## Agent workflow
 
-Give the agent this task instruction.
+For example, ask your connected agent to “Check the signup flow on a phone and fix the first problem that stops someone signing up.” Include the board name when multiple boards could match. The agent can discover how to proceed from Forma itself.
 
-> Read Forma’s guide, check collaborate and inspect the current design before editing. Reserve the frame if other agents are working. State the primary user action. Search references for the target frame and inspect applicable screenshots. Use capture_url for public websites and record_reference for files or notes. Save the source and explain which design choice the example informs. Compare the result using references with compareTo. Explore a second layout if the design direction is open. Use apply for atomic revisions, review the findings, render the affected frames, inspect the images and run contrast. Repair the most consequential issue and verify with a fresh render. Explain what changed, what remains uncertain and which states you checked. Release your reservation.
+- **At connection** the server sends [MCP initialization instructions](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult) covering board choice, design quality, collaboration, references, reusable components, testing and handoff. The instructions include the access context without interpolating project content.
+- **During discovery** the first tool is `inspect`. Tool descriptions and the `guide` tool work in clients that expose only tools. Clients supporting [MCP resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources) can browse ten Markdown guides starting at `forma://guide/start`. Six focused workflows also appear as prompts.
+- **On inspection** the default MCP result begins with a `workflow` for the current board. It includes the role, focused frame, applicable warnings, coaching and suggested tool arguments. With multiple frames the agent can pass `frame` to focus the advice. Viewer access, page locks, other agents’ reservations, open comments, scoped references, installed libraries and interactive states influence the result.
+- **During work** reference saves suggest inspection and comparison. Edits suggest checks on affected frames. A merge calls for reinspection. Layout overflow and failed Play steps give diagnostic guidance. Suggestions are examples, never automatic permission to run tools, send requests, overwrite changes or approve work.
+
+MCP clients decide which instructions and results reach the model. Forma cannot force a client to display guidance or an agent to follow it. A new connection picks up server changes. Existing sessions may need to reconnect. The local studio and remote client must run the same version. See the [schema](schema.md#automatic-mcp-guidance) for response fields.
 
 | Command | Result |
 | --- | --- |
+| `node studio.cjs guide start` | Preview the generic connection workflow |
 | `node studio.cjs guide` | Design coaching and document schema |
 | `node studio.cjs boards [request.json]` | List boards or submit a directory action |
 | `node studio.cjs inspect` | Current nodes, brief, tokens and revision |

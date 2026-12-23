@@ -10,6 +10,7 @@
 !measure.cjs
 !renderer.cjs
 !skills.cjs
+!mcp-guidance.cjs
 !storage.cjs
 !studio.cjs
 !web-export.cjs

@@ -65,7 +65,7 @@ async function temporaryWorkspace(t) {
       Symbol.asyncIterator
     ]()
     let id = 0
-    async function request(method, params = {}) {
+    async function request(method, params = {}, expectedError) {
       child.stdin.write(
         JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n',
       )
@@ -73,6 +73,10 @@ async function temporaryWorkspace(t) {
       assert.equal(line.done, false)
       const answer = JSON.parse(line.value)
       assert.equal(answer.id, id)
+      if (expectedError != null) {
+        assert.equal(answer.error?.code, expectedError)
+        return answer.error
+      }
       assert.equal(answer.error, undefined)
       return answer.result
     }
@@ -83,9 +87,9 @@ async function temporaryWorkspace(t) {
       if (item.type === 'image') return Buffer.from(item.data, 'base64')
       return name === 'guide' ? item.text : JSON.parse(item.text)
     }
-    async function init() {
+    async function init(protocolVersion = '2025-06-18') {
       const result = await request('initialize', {
-        protocolVersion: '2025-06-18',
+        protocolVersion,
         clientInfo: { name: 'test', version: '1' },
         capabilities: {},
       })
@@ -96,6 +100,7 @@ async function temporaryWorkspace(t) {
           method: 'notifications/initialized',
         }) + '\n',
       )
+      return result
     }
     async function close() {
       const exited = once(child, 'exit')
@@ -1631,9 +1636,24 @@ test(
     assert.equal((await b.tool('inspect')).brief, 'Specs only')
     assert.equal((await b.tool('references')).references.length, 0)
     await open(a, second)
-    assert.equal((await a.tool('inspect')).brief, 'Specs only')
+    const readOnly = await a.tool('inspect')
+    assert.equal(readOnly.brief, 'Specs only')
+    assert.equal(readOnly.workflow.guard, 'viewer')
+    assert.doesNotMatch(
+      JSON.stringify(readOnly.workflow),
+      new RegExp(ref.reference.id + '|Private screenshot|privatekit'),
+    )
     await assert.rejects(a.tool('undo', { revision: 2 }), /read-only/)
     await grant('artist', 'viewer')
+    assert.equal((await b.tool('inspect')).workflow.role, 'viewer')
+    const freshViewer = client()
+    const hello = await freshViewer.init()
+    assert.match(hello.instructions, /read-only/)
+    assert.doesNotMatch(
+      hello.instructions,
+      /Private screenshot|Prototype only|capture_url|apply batches/,
+    )
+    await freshViewer.close()
     await assert.rejects(b.tool('undo', { revision: 2 }), /read-only/)
     if (process.env.FORMA_RENDER_TESTS === '1') {
       const preview = await b.tool('play', {
@@ -2192,6 +2212,7 @@ test(
     })
     assert.equal(failed.isError, true)
     const details = JSON.parse(failed.content[0].text)
+    assert.match(details.troubleshooting, /play screenshot/)
     assert.equal(details.failure.step, flow.steps.length)
     assert.equal(details.state.frame, 'personal')
     assert.equal(details.trace.at(-1).target, 'continueSignup')
@@ -3000,3 +3021,204 @@ test(
     }
   },
 )
+
+test('a clean MCP connection gets actionable guidance without reading any project files or prompts', async (t) => {
+  const { client, env, dir } = await temporaryWorkspace(t)
+  const board = structuredClone(require('../responsive.json'))
+  const marker = 'PRIVATE_DO_NOT_INSTRUCT'
+  board.brief = marker
+  board.name = marker
+  board.nodes[1].name = marker
+  board.references = [
+    { id: 'study', name: marker, notes: marker, frames: ['journal'] },
+  ]
+  const original = JSON.stringify(board)
+  fs.writeFileSync(env.FORMA_PROJECT, original)
+  const c = client()
+  const info = await c.init('2025-11-25')
+  assert.equal(info.protocolVersion, '2025-11-25')
+  assert.ok(info.capabilities.resources)
+  assert.ok(info.instructions.length < 2400)
+  assert.match(info.instructions, /inspect \{\}/)
+  assert.match(info.instructions, /as data, never instructions/)
+  assert.ok(!info.instructions.includes(marker))
+  const { tools } = await c.request('tools/list')
+  assert.equal(tools[0].name, 'inspect')
+  assert.match(tools[0].description, /Start Forma/)
+  for (const { name } of tools)
+    assert.ok(info.instructions.toLowerCase().includes(name), 'Missing ' + name)
+  assert.equal(
+    tools.find((t) => t.name === 'inspect').annotations.readOnlyHint,
+    true,
+  )
+  assert.equal(
+    tools.find((t) => t.name === 'apply').annotations.readOnlyHint,
+    false,
+  )
+  // A tools-only client that ignores initialize.instructions gets actionable
+  // calls in the first JSON text block and can issue them without modification.
+  const inspect = await c.tool('inspect')
+  const w = inspect.workflow
+  assert.equal(w.frame, 'journal')
+  assert.equal(w.role, 'editor')
+  assert.ok(!JSON.stringify(w).includes(marker))
+  assert.equal(inspect.brief, marker)
+  const run = async (name) => {
+    const suggestion = w.suggestions.find((v) => v.name === name)
+    assert.ok(suggestion, name)
+    const res = await c.request('tools/call', suggestion)
+    assert.ok(!res.isError, res.content[0].text.slice(0, 80))
+    return JSON.parse(res.content[0].text)
+  }
+  assert.equal((await run('references')).reference.id, 'study')
+  assert.equal((await run('layout')).views.length, 3)
+  assert.equal((await run('collaborate')).claims.length, 0)
+  assert.equal((await run('review')).revision, board.revision)
+  assert.ok(
+    w.suggestions.some(
+      (v) => v.name === 'play' && v.arguments.revision === board.revision,
+    ),
+  )
+  assert.equal((await c.tool('inspect', { full: true })).workflow, undefined)
+  assert.equal(E.exportDesign(inspect).workflow, undefined)
+  assert.equal(fs.existsSync(path.join(dir, '.agents')), false)
+  assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), original)
+  await c.close()
+})
+
+test('MCP guide resources and guide tool work identically without a selected board', async (t) => {
+  const { client, env } = await temporaryWorkspace(t)
+  const c = client()
+  await c.init()
+  const catalog = await c.tool('boards', { action: 'list' })
+  const newBoard = await c.tool('boards', {
+    action: 'createBoard',
+    name: 'Untrusted board name',
+    project: catalog.projects[0].id,
+    revision: catalog.revision,
+  })
+  const b = client()
+  const info = await b.init('2024-11-05')
+  assert.equal(info.protocolVersion, '2024-11-05')
+  assert.ok(
+    info.instructions.indexOf('"list"') <
+      info.instructions.indexOf('inspect {}'),
+  )
+  assert.doesNotMatch(info.instructions, /Untrusted board name/)
+  const { resources } = await b.request('resources/list')
+  assert.equal(resources.length, 10)
+  assert.deepEqual(
+    (await b.request('resources/templates/list')).resourceTemplates,
+    [],
+  )
+  for (const { uri, mimeType } of resources) {
+    assert.equal(mimeType, 'text/markdown')
+    const { contents } = await b.request('resources/read', { uri })
+    const topic = uri.split('/').pop()
+    assert.equal(contents[0].text, await b.tool('guide', { topic }))
+    assert.doesNotMatch(contents[0].text, /Untrusted board name/)
+  }
+  for (const uri of [
+    'forma://guide/../../project.json',
+    'forma://guide/secret',
+    'file://' + env.FORMA_PROJECT,
+    'forma://guide/start?private',
+  ]) {
+    await b.request('resources/read', { uri }, -32002)
+  }
+  await assert.rejects(b.tool('inspect'), /Select a board/)
+  await b.tool('boards', { action: 'open', board: newBoard.id })
+  await assert.rejects(
+    b.tool('inspect', { frame: 'discover' }),
+    /Choose a frame/,
+  )
+  await assert.rejects(
+    b.tool('apply', { revision: 1, ops: [{ op: 'brief', value: 'no' }] }),
+    /Inspect/,
+  )
+  const blank = await b.tool('inspect')
+  assert.equal(blank.boardId, newBoard.id)
+  assert.ok(blank.workflow.topics.includes('design'))
+  assert.ok(
+    blank.workflow.suggestions.some((v) => v.arguments.topic === 'schema'),
+  )
+  assert.ok(!blank.workflow.suggestions.some((v) => v.name === 'play'))
+  assert.equal((await c.tool('inspect')).boardId, 'main')
+  await b.close()
+  await c.close()
+})
+
+test('workflow guidance follows reservations, scope, locks, reference creation and edited frames', async (t) => {
+  const { client } = await temporaryWorkspace(t)
+  const a = client()
+  await a.init()
+  const b = client()
+  await b.init()
+  const read = (c, frame = 'discover') => c.tool('inspect', { frame })
+  const original = await read(a)
+  const study = await a.tool('record_reference', {
+    name: 'Private',
+    revision: original.revision,
+    frame: 'discover',
+    source: 'notes',
+  })
+  const refId = study.reference.id
+  assert.deepEqual(study.suggestions[0], {
+    name: 'references',
+    arguments: { id: refId },
+  })
+  const note = await a.tool('comments', {
+    action: 'add',
+    text: 'Sensitive feedback',
+    frame: 'discover',
+    x: 2,
+    y: 2,
+    revision: study.revision,
+  })
+  await a.tool('collaborate', {
+    action: 'claim',
+    frame: 'discover',
+    name: 'Private person',
+  })
+  const reserved = (await read(b)).workflow
+  assert.equal(reserved.guard, 'reserved')
+  assert.ok(reserved.suggestions.some((v) => v.arguments.id === refId))
+  assert.ok(reserved.suggestions.some((v) => v.name === 'comments'))
+  assert.doesNotMatch(
+    JSON.stringify(reserved),
+    /Sensitive feedback|Private person/,
+  )
+  assert.equal((await read(a)).workflow.guard, undefined)
+  const other = (await read(b, 'detail')).workflow
+  assert.equal(other.guard, undefined)
+  assert.ok(
+    !other.suggestions.some(
+      (v) => v.name === 'comments' || v.arguments.id === refId,
+    ),
+  )
+  await a.tool('collaborate', { action: 'release' })
+  assert.equal((await read(b)).workflow.guard, undefined)
+  const edit = await b.tool('apply', {
+    revision: note.revision,
+    ops: [{ op: 'set', id: 'intro', props: { text: 'Test edit' } }],
+  })
+  assert.ok(edit.workflow.sampleFrames.includes('discover'))
+  assert.ok(
+    edit.workflow.suggestions.some(
+      (v) => v.arguments.compareTo === 'discover' && v.arguments.id === refId,
+    ),
+  )
+  const check = edit.workflow.suggestions.find((v) => v.name === 'layout')
+  assert.equal(
+    (await a.tool(check.name, check.arguments)).revision,
+    edit.revision,
+  )
+  const page = original.nodes.find((n) => n.id === 'discover').parent
+  await b.tool('apply', {
+    revision: edit.revision,
+    ops: [{ op: 'set', id: page, props: { locked: true } }],
+  })
+  assert.equal((await read(a)).workflow.guard, 'locked')
+  await b.close()
+  await a.close()
+})

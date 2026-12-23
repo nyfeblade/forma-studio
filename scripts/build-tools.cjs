@@ -7,7 +7,7 @@ const repo = 'https://github.com/nyfeblade/forma-studio'
 const guide = read('AGENT-TOOLS.md')
 const escape = require('../engine').escape
 const examples = {
-  guide: { topic: 'tools' },
+  guide: { topic: 'start' },
   boards: { action: 'list' },
   inspect: {},
   collaborate: { action: 'status' },

@@ -239,7 +239,8 @@
       }))
   }
   function exportDesign(doc) {
-    const { references, comments, proposals, handoffs, ...design } = doc
+    const { references, comments, proposals, handoffs, workflow, ...design } =
+      doc
     if (design.libraries)
       design.libraries = Object.fromEntries(
         Object.entries(design.libraries).map(([k, { baseline, ...rest }]) => [

@@ -1,14 +1,14 @@
 # What agents should use in Forma
 
-Start with `guide {"topic":"tools"}` in MCP or `node studio.cjs guide tools` from the checkout. The 22 MCP tools below share the board with the editor. Use the current IDs and revision returned by Forma. The examples use the responsive demo's `journal` frame.
+Forma sends guidance when MCP connects. Start with `inspect` on the selected board and read its workflow. If several boards are available, use `boards` to list and open the requested one. Call `guide {"topic":"start"}` to recall the workflow or `guide {"topic":"tools"}` for this inventory. The 22 MCP tools below share the board with the editor. Use the current IDs and revision returned by Forma. The examples use the responsive demo's `journal` frame.
 
 ## Before moving a layer
 
 | Tool | What to do with it |
 | --- | --- |
-| **guide** | Ask for `design` to plan a screen, `coach` for the critique rubric, `schema` for exact operations, or `references`, `library`, `play`, `team`, `review` for a focused workflow. The six [bundled skills](.agents/skills) also work as MCP prompts. |
+| **guide** | Recall the connection workflow with `start`. Ask for `design` to plan a screen, `coach` for the critique rubric, `schema` for exact operations, or `references`, `library`, `play`, `team`, `review` for a focused workflow. The six [bundled skills](.agents/skills) also work as MCP prompts. |
 | **boards** | List accessible projects and boards. Open the intended board on this connection. Create, rename or start from the signup, coffee cart or responsive template when requested. Directory and document revisions are different. |
-| **inspect** | Read the brief, frame and layer IDs, existing components, locks and revision. Confirm boardId after every switch. Ask for full only when you need original asset data or a complete record. |
+| **inspect** | Read the suggested calls, brief, IDs, components, locks and revision. Pass frame to focus the guidance. Confirm boardId after every switch. Ask for full only when you need original asset data or a complete record. |
 | **collaborate** | Check who is editing, publish your name and task, claim a frame for ten minutes, renew or release it. Show the selection with cursor. Check shared master and token impact even when a frame is reserved. |
 | **comments** | Read unresolved pins first. Record a precise issue at frame-local coordinates. Reply to the same thread with the tested result. Resolve after verifying a fix or reopen with resolved false. |
 | **checkpoint** | Save the complete board, including references, before a large edit. Keep the returned version ID. Restore from Version history only with approval. |

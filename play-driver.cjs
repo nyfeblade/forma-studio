@@ -675,6 +675,12 @@ async function playback(a, { read, boardId }) {
     }
     const result = {
       ok: !failure,
+      ...(failure
+        ? {
+            troubleshooting:
+              'Inspect failure.step, state.error, focus and target bounds. Use play screenshot or state with the target ID. Compare against the intended outcome, check guide topic play, then inspect before any authorized edit. Start a fresh session on the new revision and repeat the failed steps.',
+          }
+        : {}),
       boardId: board,
       revision: base,
       viewport,

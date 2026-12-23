@@ -5,7 +5,7 @@ description: Create or revise editable UI frames, component instances, tokens an
 
 # Design in Forma
 
-Use `boards` to list projects and open the intended board. Confirm `boardId` with `inspect` before acting. Identical layer IDs can occur in different boards.
+On connection, call `inspect` and confirm the intended `boardId`. If a board needs selecting, use `boards` list and open, then inspect again. Pass a frame ID as `frame` for focused guidance. Read workflow tips and choose relevant suggestions. Identical layer IDs can occur in different boards.
 
 Use the `play` tool for native interactions. Read `guide` topic `play` for assertions, timed steps and retesting fixes on a fresh revision.
 
