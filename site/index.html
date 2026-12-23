@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>
+      Forma Studio · An open-source design canvas for people and agents
+    </title>
+    <meta
+      name="description"
+      content="Design together on a local canvas. Connect coding agents over MCP, work with references, and play real form flows. Free and open source for macOS, Windows and Linux."
+    />
+    <meta property="og:title" content="Forma Studio" />
+    <meta
+      property="og:description"
+      content="One design canvas for you and your agents."
+    />
+    <meta
+      property="og:image"
+      content="https://nyfeblade.github.io/forma-studio/studio.jpg"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#faf9f5" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    />
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="inter.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="play.css" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" aria-label="Forma home" href="./"
+        ><img width="30" height="30" src="mark.svg" alt="" />Forma</a
+      >
+      <nav aria-label="Main">
+        <a href="#studio">Studio</a><a href="#agents">For agents</a
+        ><a href="https://github.com/nyfeblade/forma-studio#readme">Docs ↗</a>
+      </nav>
+      <a class="github" href="https://github.com/nyfeblade/forma-studio"
+        >GitHub ↗</a
+      >
+    </header>
+    <main>
+      <section class="hero wrap">
+        <div class="kicker"><i></i>Open source <span>/</span> Local first</div>
+        <h1>One canvas for you<br />and your <em>agents.</em></h1>
+        <p>
+          Design interfaces, share references, and test interactive flows.
+          Connect your coding agent through MCP and edit the same layers
+          together.
+        </p>
+        <div class="actions">
+          <a class="button ink" href="#start">Get started <span>↓</span></a>
+          <button class="button light" data-try>
+            <svg
+              width="15"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 2Q3 1 4 1.6L14 7.1Q15.5 8 14 8.9L4 14.4Q3 15 3 14Z"
+              /></svg
+            >Try a prototype
+          </button>
+        </div>
+        <span class="cursor human" aria-hidden="true">You</span>
+        <span class="cursor bot" aria-hidden="true">Agent</span>
+        <p id="demoError" role="alert" hidden></p>
+      </section>
+      <section id="studio" aria-label="Studio preview" class="wrap preview">
+        <figure>
+          <img
+            src="studio.jpg"
+            alt="Forma editing two Trailhead mobile screens with the layer tree on the left and the design inspector on the right"
+            width="1800"
+            height="1170"
+            fetchpriority="high"
+          />
+        </figure>
+        <div class="caption">
+          <span>Inside Forma Studio</span><span>macOS · Windows · Linux</span>
+        </div>
+      </section>
+      <section id="agents" class="wrap feature">
+        <div>
+          <div class="kicker">Built for agents</div>
+          <h2>Show them what<br />you mean.</h2>
+          <p>
+            Give Forma a URL to capture desktop and mobile references. Pin a
+            note to a frame, then ask your agent to compare its work against the
+            original.
+          </p>
+          <a
+            class="textlink"
+            href="https://github.com/nyfeblade/forma-studio/tree/main/.agents/skills"
+            >Explore the bundled skills ↗</a
+          >
+        </div>
+        <figure>
+          <img
+            width="1440"
+            height="940"
+            loading="lazy"
+            src="references.png"
+            alt="A saved reference compared with an editable trail guide, including typography notes for an agent"
+          />
+        </figure>
+      </section>
+      <section class="wrap details" aria-label="Studio features">
+        <article>
+          <div data-icon="Component"></div>
+          <h3>Reuse your system</h3>
+          <p>
+            Publish versioned libraries of tokens and components. Bring them
+            into another board and switch themes.
+          </p>
+        </article>
+        <article>
+          <div data-icon="Play"></div>
+          <h3>Play the whole flow</h3>
+          <p>
+            Type into a form, catch a validation error, and take a different
+            path based on an answer.
+          </p>
+          <button class="textlink" data-try>Try the signup flow →</button>
+        </article>
+        <article>
+          <div data-icon="Group"></div>
+          <h3>Work in parallel</h3>
+          <p>
+            Give each agent a frame, save versions, and undo your own edits.
+            Host a team workspace on your servers.
+          </p>
+          <a
+            class="textlink"
+            href="https://github.com/nyfeblade/forma-studio/blob/main/HOSTING.md"
+            >Hosting guide ↗</a
+          >
+        </article>
+      </section>
+      <section id="start">
+        <div class="wrap setup">
+          <div>
+            <div class="kicker">Get started</div>
+            <h2>Run Forma locally.</h2>
+            <p>
+              Use Git and Node.js 20 or newer. The editor opens in your browser.
+              You can create projects and boards without an account.
+            </p>
+            <p>
+              For screenshots and website captures, install Chrome, Edge, or
+              Chromium.
+            </p>
+            <a
+              class="textlink"
+              href="https://github.com/nyfeblade/forma-studio/archive/refs/heads/main.zip"
+              >Download source ZIP ↓</a
+            >
+          </div>
+          <div class="terminal">
+            <div class="bar">
+              <button data-mode="canvas" aria-pressed="true">Canvas</button
+              ><button data-mode="mcp" aria-pressed="false">MCP server</button
+              ><button id="copy">Copy</button>
+            </div>
+            <pre
+              tabindex="0"
+            ><code>git clone https://github.com/nyfeblade/forma-studio.git
+cd forma-studio
+npm ci --ignore-scripts
+node studio.cjs serve open</code></pre>
+            <div class="note" id="instruction">
+              Run these commands in a terminal. Keep it open while you work.
+            </div>
+            <div class="note" id="connection" hidden>
+              Copy the generated <code>mcpServers</code> entry into your agent’s
+              configuration. Then ask your agent to list boards and inspect the
+              one you choose.
+            </div>
+            <div role="status" id="copyStatus"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="./"
+        ><img width="23" height="23" src="mark.svg" alt="" />Forma</a
+      >
+      <a href="https://github.com/nyfeblade/forma-studio/blob/main/LICENSE"
+        >MIT license</a
+      >
+      <a href="https://github.com/nyfeblade/forma-studio/blob/main/ROADMAP.md"
+        >Roadmap</a
+      >
+      <a
+        href="https://github.com/nyfeblade/forma-studio/blob/main/CONTRIBUTING.md"
+        >Contribute ↗</a
+      >
+    </footer>
+    <dialog class="player" aria-label="Interactive signup prototype">
+      <div class="row">
+        <strong></strong
+        ><button
+          id="close"
+          title="Close prototype"
+          aria-label="Close prototype"
+          data-icon="X"
+        ></button>
+      </div>
+      <div id="dialogbody"></div>
+    </dialog>
+    <script src="icons.js"></script>
+    <script src="tokens.js"></script>
+    <script src="engine.js"></script>
+    <script src="play.js"></script>
+    <script src="site.js"></script>
+  </body>
+</html>

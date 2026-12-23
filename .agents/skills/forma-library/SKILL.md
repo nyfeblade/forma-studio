@@ -5,6 +5,8 @@ description: Use, create and share reusable Forma component libraries, typed des
 
 # Reuse a design system in Forma
 
+Use `boards` to list projects and open the intended board. Confirm `boardId` with `inspect` before acting. Identical layer IDs can occur in different boards.
+
 Start with `inspect`, `collaborate` and `library` with `{"action":"list"}`. Check which sets are installed and whether another contributor owns the tokens. Use `comments` for the target frame. Checkpoint before a broad theme or library change.
 
 ## Choose and place a component

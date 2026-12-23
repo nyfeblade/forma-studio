@@ -6,7 +6,7 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 ![Forma's canvas with two editable hiking app frames, a layer list and color tokens](docs/preview.png)
 
-[Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
+[Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
 ## Start locally
 
@@ -26,7 +26,7 @@ node studio.cjs config
 | MCP tool | Purpose |
 | --- | --- |
 | `guide` | Learn a workflow, review rubric or layer schema |
-| `boards` (hosted) | List authorized projects, open a board or create one in an editable project |
+| `boards` | List and organize local or team projects and boards, and select a board for this client |
 | `collaborate` | See who is working, claim a frame or release it |
 | `capture_url` | Visit a URL and save a searchable desktop and mobile pair with analysis |
 | `record_reference` | Save a screenshot, frame capture, source or note |
@@ -49,9 +49,28 @@ Rendering tools use a local Chromium browser. Forma looks for Chrome, Chromium o
 
 [Deploy with Docker Compose or native Node](HOSTING.md) on an internal server. Organize multiple projects and boards under one team. In **People & agents**, create one account per person or agent. Use **Project access** to set permissions and **Board access** to override them. [Set up your first admin and share a board](HOSTING.md#projects-boards-and-sharing). Agents use the same stdio command with `FORMA_SERVER`, `FORMA_TOKEN_FILE` and optionally `FORMA_BOARD_ID`. Use the dedicated `host` command for this deployment. The default desktop service stays on loopback.
 
+## Local projects and boards
+
+Open **Boards** beside the Forma menu or visit [the local picker](http://127.0.0.1:4397/boards.html). Create projects, search boards, and use the pencil on a board to rename it or move it to another project. Links survive a move. **Forma → New board** creates a separate board in a project you choose. A workspace with one project and one board still opens directly in the editor.
+
+Each board has its own pages, references, comments, versions, undo history and agent reservations. Local boards share the local library catalog. Projects organize boards. Everyone who can use the local service has edit access. For individual permissions, use [team hosting](HOSTING.md).
+
+Your original file stays in place as board `main`. New boards and the directory live under `.forma-boards/<original filename>/` beside that file. Back up the entire workspace, including hidden directories, the original file and the shared library catalog. A full board download includes that board alone. Run `node studio.cjs storage` for locations. To recover an additional board, set `FORMA_BOARD_ID` before using storage, backups or recover. Offline commands default to main. Keep the original filename and directory together when moving a workspace.
+
+Agents can use `boards` with `{"action":"list"}`, then `{"action":"open","board":"BOARD_ID"}`. Use `inspect` after switching. Opening a board affects only that MCP connection. With multiple boards, set `FORMA_BOARD_ID` for CLI commands or to pin a new agent's starting board. The directory revision is separate from artwork revisions. See [the schema](schema.md#project-and-board-selection).
+
+## Play an interactive flow
+
+Choose **New board → Start with → Interactive signup flow**. Click **Play** and try both Personal and Team with sample data. Team reveals an extra required field and opens a different result. Edit details returns with your entries intact. Choose **Restart** or close Play to clear them.
+
+- In **Prototype**, turn a text layer into a field, dropdown or checkbox. The layer text is its hint or label. Set a variable name, validation rules and optional custom error. A separate text layer can display `Welcome, {{firstName}}`.
+- Choose **Submit form** on a button group. Set the destination, add **Branch by variable** and choose a fallback. Enter submits from single-line fields. Play validates visible fields and focuses the first error. Use **Show when** to reveal layers as answers change.
+- Other actions include setting or toggling a variable, opening and dismissing overlays and going back. Choose a fade or slide, set frame timing in milliseconds, or enable scrolling on a frame or group whose children extend past its edge. Long pages scroll vertically at the available width.
+- Native Play simulates a flow in memory. It does not send a form, create accounts or persist entered values. Use fictional data. Play state stays separate from undo, exports and collaborators. Design JSON carries interaction settings. Static renders show the designed layers. Trusted local HTML embeds have their own script and network behavior.
+
 ## Work with agents
 
-For a desktop workspace, start **one** `node studio.cjs serve` per project before connecting a team. Give every agent its own stdio connection to the same port and project path. Keep that process running so any one agent can leave. The **Agents** button shows tasks, active reservations, captures and recent changes. Frame labels show the current owner. The CLI can also run `node studio.cjs team`.
+For a desktop workspace, start **one** `node studio.cjs serve` for the entire workspace before connecting agents. Give every agent its own stdio connection to the same port and project path. Keep that process running so any one agent can leave. The **Agents** button shows tasks, active reservations, captures and recent changes. Frame labels show the current owner. The CLI can also run `node studio.cjs team`.
 
 1. In each client, call `collaborate` with a short name and task. Read `inspect` for frame IDs. Agree who owns changes to the brief, shared colors and master components.
 2. Reserve a frame for sustained work using `{"action":"claim","frame":"discover","name":"Cover","task":"Check title wrapping"}`. A second agent can claim `detail`. A third can research or review both. Claims cover nested layers, expire after ten minutes and can be renewed with the same call. They coordinate MCP writers. A person using the editor or CLI can still make changes.
@@ -170,13 +189,13 @@ Forma copies an older project.json from the checkout on first use, retaining the
 
 ## Local storage and access
 
-The desktop service listens on loopback only. See [team hosting](HOSTING.md) for the authenticated server. The HTTP address serves the canvas. Agents use stdio. Local programs and connected clients can access the shared design without authentication. Use trusted clients and content. The process that starts the editor owns the session. When that process exits, undo history, reservations and recent activity are cleared. Saved designs stay on disk.
+The desktop service listens on loopback only. See [team hosting](HOSTING.md) for the authenticated server. The HTTP address serves the canvas. Agents use stdio. Local programs and connected clients can access the shared design without authentication. Use trusted clients and content. The process that starts the editor owns the session. Reservations and recent activity expire when the service stops. Saved designs and recent personal undo history stay on disk.
 
-Set `FORMA_PROJECT` to an absolute JSON file path outside the checkout to choose a different project. Use distinct `FORMA_PORT` values for simultaneous projects. Keep each project’s port and path consistent across clients. Never run two studio servers on different ports against the same file. Run `node studio.cjs config` again after changing these settings. Keep generated configuration private because it contains machine-specific paths.
+Set `FORMA_PROJECT` to an absolute JSON file path outside the checkout to choose a different workspace. Multiple projects and boards in one workspace share the same port. Use distinct `FORMA_PORT` values for separate workspaces. Keep each project’s port and path consistent across clients. Never run two studio servers on different ports against the same file. Run `node studio.cjs config` again after changing these settings. Keep generated configuration private because it contains machine-specific paths.
 
 ## Work on the canvas
 
-- Use **Forma → New document** for a clean file. Use **Export → Design only** to share artwork. Copy your saved project file to keep the references before switching projects. The running studio has one shared document. The first edit or checkpoint saves a new project. See [personal undo](#authors-and-page-locks) and [version recovery](#recover-a-version). Leave project.json alone while running.
+- Use **Forma → New board** for a clean file. Use **Export → Design only** to share artwork. Switching boards keeps references with their board. See [personal undo](#authors-and-page-locks) and [version recovery](#recover-a-version). Leave project.json alone while running.
 - Drag on empty canvas to select top-level objects. Shift-click layers for multiple selection. Group, align or create a component. Pick the component in the right panel with no selection to place an instance. Change Parent to move a layer into a frame. Rows and columns calculate child positions from padding, gap and order. Use the arrows in the inspector to reorder.
 - Draw a frame with F, text with T, rectangle with R, ellipse with O and freehand path with P. Select with V, pan with Space and drag, zoom with pinch or Ctrl-wheel. Shift+1 fits the page. Tab hides both panels. Double-click text to edit. Select a layer and use Prototype to assign its destination. Play starts from the selected top-level object.
 - **Coach** stores the brief, lists findings and measures contrast on a selected frame. Inspect the rendered result, revise it, and run the checks again. The sample illustrates a two-screen editorial flow. Travel data and generated landscapes are illustrative.
@@ -200,6 +219,7 @@ Give the agent this task instruction.
 | Command | Result |
 | --- | --- |
 | `node studio.cjs guide` | Design coaching and document schema |
+| `node studio.cjs boards [request.json]` | List boards or submit a directory action |
 | `node studio.cjs inspect` | Current nodes, brief, tokens and revision |
 | `node studio.cjs apply edits.json` | Apply a batch with revision checking |
 | `node studio.cjs review` | Layout findings, links and critique questions |

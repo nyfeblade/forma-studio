@@ -113,7 +113,7 @@ test(
     assert.equal(cfg.env.FORMA_PORT, env.FORMA_PORT)
     const c = client()
     await c.init()
-    assert.equal((await c.request('tools/list')).tools.length, 17)
+    assert.equal((await c.request('tools/list')).tools.length, 18)
     assert.match(await c.tool('guide'), /critique/i)
     assert.match(await (await fetch(base)).text(), /Forma Studio/)
     const doc = await c.tool('inspect')
@@ -1649,5 +1649,469 @@ test(
     const replacement = path.join(env.FORMA_TEAM_DIR, 'replacement.key')
     manage('member-add', 'artist', 'member', replacement, '--agent')
     assert.deepEqual((await call(replacement, '/boards')).projects, [])
+  },
+)
+
+test(
+  'local boards preserve the original file, isolate sessions and survive a move and restart',
+  { timeout: 30000 },
+  async (t) => {
+    const { client, env, base } = await temporaryWorkspace(t)
+    const original = structuredClone(require('../example.json'))
+    original.references = [
+      {
+        id: 'note',
+        name: 'Design brief',
+        source: 'https://example.org',
+        notes: 'Keep this note',
+        frame: 'discover',
+      },
+    ]
+    original.revision = 17
+    const bytes = JSON.stringify(original, null, 2)
+    fs.writeFileSync(env.FORMA_PROJECT, bytes)
+    const a = client()
+    await a.init()
+    const list = () => a.tool('boards', { action: 'list' })
+    const catalog = await list()
+    assert.equal(catalog.local, true)
+    assert.equal(catalog.active, 'main')
+    const p = await a.tool('boards', {
+      action: 'createProject',
+      name: 'Client',
+      revision: catalog.revision,
+    })
+    await assert.rejects(
+      a.tool('boards', {
+        action: 'createBoard',
+        name: 'Draft',
+        project: p.id,
+        revision: catalog.revision,
+      }),
+      /list changed/,
+    )
+    const b = await a.tool('boards', {
+      action: 'createBoard',
+      name: 'Draft',
+      project: p.id,
+      revision: p.revision,
+    })
+    assert.equal(
+      (
+        await fetch(base + '/boards', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'addMember', revision: b.revision }),
+        })
+      ).status,
+      403,
+    )
+    const other = client()
+    await other.init()
+    await assert.rejects(other.tool('inspect'), /Select a board/)
+    await other.tool('boards', { action: 'open', board: b.id })
+    const change = {
+      revision: 1,
+      ops: [{ op: 'brief', value: 'Separate work' }],
+    }
+    await assert.rejects(other.tool('apply', change), /inspect/i)
+    const blank = await other.tool('inspect')
+    assert.equal(blank.boardId, b.id)
+    assert.equal(blank.nodes.length, 1)
+    assert.equal(blank.references?.length || 0, 0)
+    await other.tool('apply', change)
+    const checkpoint = await other.tool('checkpoint', { revision: 2 })
+    const main = await a.tool('inspect')
+    assert.equal(main.revision, 17)
+    assert.equal(main.references[0].notes, 'Keep this note')
+    const pin = (await fetch(base + '/doc')).headers.get('x-forma-workspace')
+    assert.equal(
+      (
+        await fetch(base + '/doc?board=' + b.id, {
+          headers: { 'X-Forma-Workspace': pin },
+        })
+      ).status,
+      400,
+    )
+    assert.equal(
+      (
+        await fetch(base + '/doc?board=' + b.id, {
+          headers: { 'X-Forma-Board': 'main' },
+        })
+      ).status,
+      400,
+    )
+    assert.equal((await fetch(base + '/doc?board=missing')).status, 403)
+    await a.tool('boards', {
+      action: 'rename',
+      project: p.id,
+      destination: 'default',
+      board: b.id,
+      name: 'Delivery',
+      revision: b.revision,
+    })
+    assert.equal((await other.tool('inspect')).brief, 'Separate work')
+    assert.equal((await list()).projects[0].boards[1].id, b.id)
+    await other.close()
+    await a.close()
+    const restored = client()
+    await restored.init()
+    const info = JSON.parse(
+      execFileSync(process.execPath, [studio, 'boards'], { env }),
+    )
+    assert.equal(info.projects[0].boards[1].name, 'Delivery')
+    assert.equal(info.projects[1].boards.length, 0)
+    await restored.tool('boards', { action: 'open', board: b.id })
+    const moved = await restored.tool('inspect')
+    assert.equal(moved.brief, 'Separate work')
+    assert.equal(moved.boardName, 'Delivery')
+    assert.equal(moved.projectId, 'default')
+    assert.ok(
+      (
+        await (await fetch(base + '/versions?board=' + b.id)).json()
+      ).versions.some((v) => v.id === checkpoint.id),
+    )
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
+    await restored.close()
+  },
+)
+function playFixture() {
+  const frame = (id, x, props = {}) => ({
+    type: 'frame',
+    id,
+    name: id,
+    parent: 'main',
+    x,
+    y: 0,
+    w: 330,
+    h: 350,
+    fill: '#ffffff',
+    ...props,
+  })
+  const layer = (type, id, parent, y, props = {}) => ({
+    type,
+    id,
+    name: id,
+    parent,
+    x: 12,
+    y,
+    w: 280,
+    h: 40,
+    fill: '#24272e',
+    ...props,
+  })
+  return {
+    name: 'Play demo',
+    revision: 1,
+    tokens: {},
+    nodes: [
+      { type: 'page', id: 'main', name: 'Page 1' },
+      frame('Profile', 0),
+      layer('text', 'Name', 'Profile', 16, {
+        text: 'Your name',
+        size: 18,
+        inputType: 'text',
+      }),
+      layer('text', 'Notes', 'Profile', 68, {
+        text: 'Optional notes',
+        size: 16,
+        inputType: 'textarea',
+        h: 60,
+      }),
+      layer('group', 'List', 'Profile', 140, {
+        scroll: 'vertical',
+        h: 180,
+        fill: '#efefef',
+      }),
+      layer('text', 'First', 'List', 10, { text: 'Scroll down' }),
+      layer('rect', 'Next', 'List', 420, { w: 240, link: 'Wait' }),
+      frame('Wait', 380, {
+        afterLink: 'Done',
+        afterMs: 350,
+        fill: '#efefef',
+        link: 'Profile',
+      }),
+      frame('Done', 760, { link: 'Profile' }),
+      frame('Embed', 1140),
+      layer('html', 'Live', 'Embed', 12, {
+        h: 310,
+        html: '<input aria-label="Search"><div id="log" style="height:1000px"></div><script>setTimeout(()=>document.getElementById("log").textContent="Ready",150)</script>',
+      }),
+      frame('Long', 1520, { h: 2000 }),
+    ],
+  }
+}
+test('Play validates interactions, keeps static output clean and unlinks deleted destinations', () => {
+  const d = E.validate(playFixture())
+  assert.match(E.svg(d, 'Profile', {}, true), /data-hint="Your name"/)
+  assert.doesNotMatch(
+    E.svg(d, 'Profile'),
+    /data-field|data-scroll|<input|textarea/,
+  )
+  assert.throws(
+    () => E.apply(d, [{ op: 'set', id: 'Wait', props: { afterMs: -1 } }]),
+    /timer/,
+  )
+  assert.throws(
+    () => E.apply(d, [{ op: 'set', id: 'Name', props: { inputType: 'file' } }]),
+    /input/,
+  )
+  assert.throws(
+    () => E.apply(d, [{ op: 'set', id: 'List', props: { scroll: 'side' } }]),
+    /scroll/,
+  )
+  assert.throws(
+    () => E.apply(d, [{ op: 'set', id: 'Wait', props: { afterLink: 'Name' } }]),
+    /timer/,
+  )
+  assert.equal(
+    E.apply(d, [{ op: 'remove', id: 'Done' }]).nodes.find(
+      (n) => n.id === 'Wait',
+    ).afterLink,
+    undefined,
+  )
+})
+test(
+  'browser plays editable fields, scroll, links and timers in native and HTML frames',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 50000 },
+  async (t) => {
+    const { client, env, base } = await temporaryWorkspace(t)
+    const original = JSON.stringify(playFixture())
+    fs.writeFileSync(env.FORMA_PROJECT, original)
+    const c = client()
+    await c.init()
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      const p = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+      })
+      p.setDefaultTimeout(6000)
+      const errors = []
+      p.on('pageerror', (e) => errors.push(e.message))
+      await p.goto(base)
+      await p.waitForSelector('[data-node=Profile]')
+      await p.click('#play')
+      const name = p.locator('dialog [data-field=Name]')
+      await name.click()
+      await p.keyboard.type('Ada Test')
+      await p.keyboard.press('Tab')
+      await p.keyboard.type('One')
+      await p.keyboard.press('Enter')
+      await p.keyboard.type('Two')
+      assert.equal(await p.inputValue('dialog textarea'), 'One\nTwo')
+      const scroll = async () => {
+        await p.hover('[data-scroll]')
+        await p.mouse.wheel(0, 450)
+        await p.waitForFunction(
+          () => document.querySelector('[data-scroll]')?.scrollTop > 200,
+        )
+      }
+      const at = async (id) => p.waitForSelector('dialog [data-id=' + id + ']')
+      await scroll()
+      await p.click('dialog [data-id=Next]')
+      await at('Wait')
+      await at('Done')
+      await p.click('dialog [data-id=Done]')
+      assert.equal(await name.inputValue(), 'Ada Test')
+      await scroll()
+      await p.click('dialog [data-id=Next]')
+      await p.click('dialog [data-id=Wait]')
+      await at('Profile')
+      await p.waitForTimeout(450)
+      assert.equal(await name.inputValue(), 'Ada Test')
+      await p.click('#close')
+      await p.click('#play')
+      assert.equal(await name.inputValue(), '')
+      await p.keyboard.press('Escape')
+      await p.click('[data-node=Long] span')
+      await p.click('#play')
+      await p.hover('#dialogbody')
+      await p.mouse.wheel(0, 450)
+      await p.waitForFunction(
+        () => document.querySelector('#dialogbody').scrollTop > 200,
+      )
+      await p.click('#close')
+      await p.click('[data-node=Embed] span')
+      await p.click('#play')
+      const embed = p.frameLocator('dialog iframe')
+      // Wait for the embedded page's own ready signal before sending keys.
+      await embed.getByText('Ready').waitFor()
+      const search = embed.getByLabel('Search')
+      await search.click()
+      await p.keyboard.type('Local query')
+      assert.equal(await search.inputValue(), 'Local query')
+      await search.hover()
+      await p.mouse.wheel(0, 450)
+      await (
+        await p.locator('dialog iframe').elementHandle()
+      )
+        .contentFrame()
+        .then((frame) => frame.waitForFunction(() => scrollY > 200))
+      await p.click('#close')
+      assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), original)
+      await p.click('[data-node=Name] span')
+      await p.getByRole('button', { name: 'Prototype', exact: true }).click()
+      assert.equal(await p.inputValue('#inputType'), 'text')
+      await p.selectOption('#inputType', 'email')
+      await p.waitForSelector('#inputType option[value=email][selected]', {
+        state: 'attached',
+      })
+      await p.click('#start')
+      assert.equal(await name.getAttribute('type'), 'email')
+      await p.click('#close')
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+      await c.close()
+    }
+  },
+)
+
+test(
+  'desktop board picker creates, searches, moves and reopens boards without sign-in',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 45000 },
+  async (t) => {
+    const { base, env, client } = await temporaryWorkspace(t)
+    fs.copyFileSync(
+      path.resolve(__dirname, '../example.json'),
+      env.FORMA_PROJECT,
+    )
+    const c = client()
+    await c.init()
+    const bytes = fs.readFileSync(env.FORMA_PROJECT)
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      const p = await browser.newPage()
+      p.setDefaultTimeout(6500)
+      const errors = []
+      p.on('pageerror', (e) => errors.push(e.message))
+      await p.goto(base)
+      await p.click('.allBoards')
+      await p.click('#addProject')
+      assert.equal(await p.isVisible('header form'), false)
+      assert.equal(await p.locator('#members').count(), 0)
+      const submit = async (name) => {
+        await p.fill('dialog input[name=name]', name)
+        await p.click('dialog button.primary')
+      }
+      await submit('Mobile')
+      await p.getByRole('heading', { name: 'Mobile' }).waitFor()
+      assert.equal(await p.locator('#projectAccess').count(), 0)
+      await p.click('#newBoard')
+      await submit('Checkout')
+      await p.waitForSelector('#project:text("Checkout")', {
+        state: 'attached',
+      })
+      const url = p.url()
+      assert.match(url, /\?board=/)
+      await p.click('#brand')
+      await p.getByText('New board', { exact: true }).click()
+      await p.waitForSelector('dialog input[name=name]')
+      assert.equal(
+        await p
+          .locator('dialog select[name=project] option:checked')
+          .textContent(),
+        'Mobile',
+      )
+      await p.click('[data-close]')
+      await p.click('article [data-edit]')
+      await p.selectOption('select[name=destination]', 'default')
+      await submit('Prototype')
+      await p.getByRole('heading', { name: 'Default project' }).waitFor()
+      await p.goto(base)
+      await p.waitForSelector('article')
+      assert.equal(await p.locator('article').count(), 2)
+      await p.fill('#query', 'proto')
+      assert.equal(await p.locator('article').count(), 1)
+      await p.click('article a')
+      await p.waitForSelector('#project:text("Prototype")', {
+        state: 'attached',
+      })
+      assert.equal(p.url(), url)
+      assert.equal((await c.tool('inspect')).boardId, 'main')
+      assert.deepEqual(fs.readFileSync(env.FORMA_PROJECT), bytes)
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+      await c.close()
+    }
+  },
+)
+
+test(
+  'signup validates visible fields, branches on state and keeps each Play session private',
+  { skip: process.env.FORMA_RENDER_TESTS !== '1', timeout: 50000 },
+  async (t) => {
+    const { base, client } = await temporaryWorkspace(t)
+    const c = client()
+    await c.init()
+    const board = await c.tool('boards', {
+      action: 'createBoard',
+      project: 'default',
+      name: 'Try signup',
+      revision: 1,
+      template: 'signup',
+    })
+    await c.tool('boards', { action: 'open', board: board.id })
+    const doc = await c.tool('inspect')
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: require('../browser-path.cjs')(),
+      chromiumSandbox: true,
+    })
+    try {
+      const p = await browser.newPage()
+      p.setDefaultTimeout(5500)
+      const errors = []
+      p.on('pageerror', (e) => errors.push(e.message))
+      await p.goto(base + '/?board=' + board.id)
+      await p.waitForSelector('[data-node=signup]')
+      await p.click('#play')
+      const item = (id) => p.locator('dialog [data-id=' + id + ']')
+      const field = (id) => p.locator('dialog [data-field=' + id + ']')
+      const next = () => item('continueSignup').click()
+      await item('help').click()
+      await item('about').waitFor()
+      await p.keyboard.press('Escape')
+      await item('about').waitFor({ state: 'hidden' })
+      await next()
+      assert.match(await p.textContent('#playFeedback'), /at least two/)
+      await field('firstName').fill('Ada')
+      await field('email').fill('incorrect')
+      await next()
+      assert.match(await p.textContent('#playFeedback'), /valid email/)
+      await field('email').fill('ada@example.com')
+      await field('plan').selectOption('Personal')
+      assert.equal(await field('company').isVisible(), false)
+      await field('email').press('Enter')
+      await item('personal').waitFor()
+      assert.equal(await item('personalGreeting').textContent(), 'Welcome, Ada')
+      await field('personalUpdates').check()
+      await item('personalEdit').click()
+      assert.equal(await field('firstName').inputValue(), 'Ada')
+      await field('plan').selectOption('Team')
+      await next()
+      assert.match(await p.textContent('#playFeedback'), /team a name/)
+      await field('company').fill('A & B')
+      await next()
+      await item('team').waitFor()
+      assert.equal(await item('teamType').textContent(), 'A & B')
+      assert.equal(await field('teamUpdates').isChecked(), true)
+      await p.click('#playBack')
+      assert.equal(await field('company').inputValue(), 'A & B')
+      await p.click('#playRestart')
+      assert.equal(await field('firstName').inputValue(), '')
+      await p.click('#close')
+      assert.deepEqual(await c.tool('inspect'), doc)
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+      await c.close()
+    }
   },
 )

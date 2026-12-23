@@ -68,8 +68,8 @@ const editorId = (() => {
     return crypto.randomUUID()
   }
 })()
-const boardId = new URLSearchParams(location.search).get('board')
-let boardName, activeUser
+let boardId = new URLSearchParams(location.search).get('board')
+let boardName, boardProject, activeUser
 async function studioFetch(url, opts = {}) {
   const r = await fetch(url, {
     ...opts,
@@ -85,11 +85,17 @@ async function studioFetch(url, opts = {}) {
     throw Error('Sign in again.')
   }
   const user = r.headers.get('x-forma-user')
-  if (user && r.status === 403 && !r.headers.has('x-forma-board')) {
+  if (
+    (user || boardId) &&
+    r.status === 403 &&
+    !r.headers.has('x-forma-board')
+  ) {
     location.replace('/')
     throw Error('Board access changed.')
   }
-  if (user && r.headers.has('x-forma-board')) {
+  if (r.headers.has('x-forma-board')) {
+    boardId ||= r.headers.get('x-forma-board')
+    boardProject = r.headers.get('x-forma-project')
     if (
       activeUser &&
       (activeUser !== user ||
@@ -103,13 +109,21 @@ async function studioFetch(url, opts = {}) {
     if (boardName) $('#project').textContent = boardName
     activeUser = user
   }
-  if (user && !$('#signOut')) {
+  if (boardProject && !$('.allBoards')) {
     const home = document.createElement('a')
-    home.href = '/'
+    home.href = user ? '/' : '/boards.html'
     home.className = 'allBoards'
+    home.title = 'Boards'
     home.innerHTML = icons.LayoutGrid + ' Boards'
+    home.onclick = (e) => {
+      if (busy) {
+        e.preventDefault()
+        notify('Wait for your change to save.')
+      }
+    }
     $('#brand').after(home)
-
+  }
+  if (user && !$('#signOut')) {
     const role = r.headers.get('x-forma-role')
     const form = document.createElement('form')
     form.id = 'signOut'
@@ -677,36 +691,7 @@ function inspector() {
       )
     all('[data-find]').forEach((b) => (b.onclick = () => jump(b.dataset.find)))
   } else if (tab === 1) {
-    ins.innerHTML =
-      panel(
-        'On click',
-        n
-          ? '<label>Navigate to</label><select id="dest"><option value="">None</option>' +
-              doc.nodes
-                .filter((f) => f.type === 'frame')
-                .map(
-                  (f) =>
-                    '<option value="' +
-                    f.id +
-                    '" ' +
-                    (n.link === f.id ? 'selected' : '') +
-                    '>' +
-                    esc(f.name) +
-                    '</option>',
-                )
-                .join('') +
-              '</select>'
-          : '<p>Select a layer to connect it to a frame.</p>',
-      ) +
-      panel(
-        'Flow',
-        '<button id="start" class="primary">' +
-          ic('Play') +
-          ' Play prototype</button>',
-      )
-    if (n)
-      $('#dest').onchange = (e) => apply([set(n.id, { link: e.target.value })])
-    $('#start').onclick = () => play()
+    prototypePanel(n)
   } else if (!n) {
     ins.innerHTML =
       panel(
@@ -1115,6 +1100,8 @@ function duplicate(c = copy()) {
           (c.source.includes(n.id) ? (n.type === 'frame' ? n.w + 48 : 16) : 0),
         y: n.y + (c.source.includes(n.id) && n.type !== 'frame' ? 16 : 0),
         link: keys.get(n.link) || n.link,
+        afterLink: keys.get(n.afterLink) || n.afterLink,
+        elseLink: keys.get(n.elseLink) || n.elseLink,
         ref: keys.get(n.ref) || n.ref,
       },
     })),
@@ -1505,7 +1492,9 @@ for (const [b, a] of [
     fit()
   }
 if (innerWidth < 901) $('#tree').hidden = $('#properties').hidden = true
+let stopPlay
 function modal(title, html, player = false) {
+  stopPlay?.()
   dlg.classList.toggle('player', player)
   $('dialog strong').textContent = title
   $('#dialogbody').innerHTML = html
@@ -1514,7 +1503,8 @@ function modal(title, html, player = false) {
 $('#close').onclick = () => dlg.close()
 dlg.onclose = () => {
   if (!dlg.open) {
-    dlg.classList.remove('referenceView')
+    stopPlay?.()
+    dlg.classList.remove('referenceView', 'player')
     $('#dialogbody').replaceChildren()
   }
 }
@@ -1540,18 +1530,6 @@ function target() {
   let n = node()
   while (n && n.parent !== page) n = get(n.parent)
   return n || kids(page).find((n) => !n.hidden)
-}
-function play(n = target()) {
-  if (!n) return notify('Add a frame to play.')
-  const z = Math.min(1, (innerWidth - 65) / n.w, (innerHeight - 130) / n.h)
-  modal(n.name, E.svg(doc, n.id, {}, true), true)
-  const s = $('#dialogbody>svg')
-  s.style.width = n.w * z + 'px'
-  s.style.height = n.h * z + 'px'
-  s.onclick = (e) => {
-    const id = e.target.closest('[data-link]')?.dataset.link
-    if (id) play(get(id))
-  }
 }
 $('#play').onclick = () => play()
 function save(name, data, type) {
@@ -1768,26 +1746,14 @@ $('#brand').onclick = () =>
     [
       [
         'File',
-        'New document',
-        async () => {
-          const name = prompt(
-            'New document name. This replaces the design and reference library. The current project will be saved in Version history.',
-          )
-          if (name) {
-            await change(
-              {
-                document: {
-                  name,
-                  brief: '',
-                  tokens: doc.tokens,
-                  nodes: [{ type: 'page', id: 'page1', name: 'Page 1' }],
-                },
-              },
-              [],
-            )
-            fit()
-          }
-        },
+        'New board',
+        () =>
+          busy
+            ? notify('Wait for your change to save.')
+            : location.assign(
+                '/boards.html?new=board&project=' +
+                  encodeURIComponent(boardProject || 'default'),
+              ),
       ],
       ['Upload', 'Open design JSON', () => file('json')],
       ['RotateCw', 'Version history', versionHistory],
@@ -1811,7 +1777,7 @@ $('#brand').onclick = () =>
       if (
         icon === 'CodeXml' ||
         title === 'Open HTML Lab' ||
-        title === 'New document'
+        title === 'New board'
       )
         return false
       return (

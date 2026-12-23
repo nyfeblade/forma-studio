@@ -285,13 +285,59 @@ body[data-role] .title {
   max-width: min(26vw, 310px);
   left: 43%;
 }
-body[data-role] .title > :is(b, #project) {
+.title > :is(b, #project) {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
 }
 @media (max-width: 1320px) {
   body[data-role] header .row.title {
+    display: none;
+  }
+}
+
+body:not([data-role]) .title {
+  max-width: min(24vw, 310px);
+  left: 46%;
+}
+@media (max-width: 1200px) {
+  body:not([data-role]) header .row.title {
+    display: none;
+  }
+}
+
+.allBoards svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+@media (max-width: 650px) {
+  .allBoards {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+@media (max-width: 460px) {
+  header {
+    padding: 0 4px;
+  }
+  header button,
+  .allBoards {
+    padding: 5px;
+  }
+  #export {
+    padding: 7px;
+  }
+  #export i {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  #undo,
+  #agent {
     display: none;
   }
 }

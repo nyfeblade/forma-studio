@@ -23,7 +23,7 @@ function frameHTML(doc, id, assets) {
       height: n.h + 'px',
       opacity: n.opacity ?? 1,
       'border-radius': (n.radius || 0) + 'px',
-      overflow: n.clip || n.type === 'image' ? 'hidden' : 'visible',
+      overflow: n.clip || n.scroll || n.type === 'image' ? 'hidden' : 'visible',
     }
     if (n.rotation) css.transform = 'rotate(' + n.rotation + 'deg)'
     if (n.blur) css.filter = 'blur(' + n.blur + 'px)'

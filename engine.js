@@ -248,6 +248,93 @@
     }
     return design
   }
+  const fieldTypes = [
+    'text',
+    'email',
+    'search',
+    'password',
+    'number',
+    'tel',
+    'url',
+    'textarea',
+    'select',
+    'checkbox',
+  ]
+  const playTargets = ['link', 'afterLink', 'elseLink']
+  function validateInteraction(n, ids) {
+    const fail = (msg) => {
+      throw Error(msg + ' on ' + n.id)
+    }
+    const key = (v) =>
+      typeof v === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/.test(v)
+    if (
+      n.inputType != null &&
+      (n.type !== 'text' ||
+        (n.inputType !== '' && !fieldTypes.includes(n.inputType)))
+    )
+      fail('Invalid text input')
+    if (
+      n.scroll != null &&
+      (!['frame', 'group', 'component'].includes(n.type) ||
+        !['', 'vertical', 'horizontal', 'both'].includes(n.scroll))
+    )
+      fail('Invalid scroll region')
+    if (
+      n.afterMs != null &&
+      (n.type !== 'frame' ||
+        !Number.isSafeInteger(n.afterMs) ||
+        n.afterMs < 1 ||
+        n.afterMs > 2147483647)
+    )
+      fail('Use a positive timer in milliseconds')
+    if (n.afterLink && n.type !== 'frame') fail('Timers belong to a frame')
+    for (const prop of playTargets)
+      if (n[prop] && ids.get(n[prop])?.type !== 'frame')
+        fail('Missing frame for ' + (prop === 'afterLink' ? 'timer' : prop))
+    for (const prop of ['stateKey', 'setKey', 'matchKey'])
+      if (n[prop] != null && n[prop] !== '' && !key(n[prop]))
+        fail('Invalid variable name for ' + prop)
+    for (const prop of ['setValue', 'errorText'])
+      if (
+        n[prop] != null &&
+        (typeof n[prop] !== 'string' || n[prop].length > 2000)
+      )
+        fail('Invalid ' + prop)
+    if (n.required != null && typeof n.required !== 'boolean')
+      fail('Invalid required flag')
+    if (
+      n.minLength != null &&
+      (!Number.isInteger(n.minLength) || n.minLength < 0 || n.minLength > 10000)
+    )
+      fail('Invalid minimum length')
+    if (
+      n.choices != null &&
+      (!Array.isArray(n.choices) ||
+        n.choices.length > 200 ||
+        n.choices.some(
+          (v) => typeof v !== 'string' || !v.trim() || v.length > 500,
+        ))
+    )
+      fail('Use a list of choice labels')
+    if (
+      n.playAction != null &&
+      !['', 'submit', 'back', 'overlay', 'close', 'toggle'].includes(
+        n.playAction,
+      )
+    )
+      fail('Invalid Play action')
+    if (n.transition != null && !['', 'fade', 'slide'].includes(n.transition))
+      fail('Invalid transition')
+    for (const rule of [n.branch, n.visibleWhen]) {
+      if (
+        rule != null &&
+        (!key(rule.key) ||
+          !['equals', 'notEquals', 'empty', 'filled'].includes(rule.op) ||
+          (rule.value != null && typeof rule.value !== 'string'))
+      )
+        fail('Invalid Play condition')
+    }
+  }
   function validate(d) {
     if (d.formatVersion !== undefined && d.formatVersion !== 1)
       throw Error(
@@ -340,8 +427,7 @@
         throw Error('Invalid parent for ' + n.id)
       if (n.type === 'instance' && ids.get(n.ref)?.type !== 'component')
         throw Error('Missing component for ' + n.id)
-      if (n.link && ids.get(n.link)?.type !== 'frame')
-        throw Error('Missing frame for link on ' + n.id)
+      validateInteraction(n, ids)
     }
     validateReferences(d, ids)
     T.resolve(d)
@@ -502,7 +588,7 @@
         if (d.comments) d.comments = d.comments.filter((c) => !ids.has(c.frame))
         d.nodes = d.nodes.filter((c) => !ids.has(c.id))
         d.nodes.forEach((c) => {
-          if (ids.has(c.link)) delete c.link
+          for (const prop of playTargets) if (ids.has(c[prop])) delete c[prop]
         })
       } else if (o.op === 'order') {
         d.nodes.splice(d.nodes.indexOf(n), 1)
@@ -828,6 +914,19 @@
             )
             .join('') +
           '</text>'
+        if (interactive && n.inputType) {
+          // A render key separates repeated instances of the same text layer.
+          body =
+            '<foreignObject width="' +
+            w +
+            '" height="' +
+            h +
+            '" data-play-key="' +
+            k +
+            '" data-hint="' +
+            e(overrides[n.id] ?? n.text) +
+            '"></foreignObject>'
+        }
       } else if (n.type === 'ellipse')
         body =
           '<ellipse cx="' +
@@ -918,12 +1017,46 @@
           'glass)"/></g>' +
           body
       }
-      for (const child of children(d, n.id)) {
+      const kids = children(d, n.id)
+      const scroll = interactive && n.scroll
+      const background = scroll ? body : ''
+      if (scroll) body = ''
+      for (const child of kids) {
         const back = child.backdropBlur ? k + 'bg' + ++serial : ''
         if (back) body = '<g id="' + back + '">' + body + '</g>'
         body += draw(child, false, instance, overrides, back)
       }
-      if (n.clip || n.type === 'image') {
+      if (scroll) {
+        const horizontal = scroll !== 'vertical',
+          vertical = scroll !== 'horizontal'
+        let width = w,
+          height = h
+        for (const child of kids) {
+          if (child.hidden) continue
+          if (horizontal)
+            width = Math.max(width, child.x + child.w + (n.pad || 0))
+          if (vertical)
+            height = Math.max(height, child.y + child.h + (n.pad || 0))
+        }
+        body =
+          background +
+          '<foreignObject width="' +
+          w +
+          '" height="' +
+          h +
+          '"><div xmlns="http://www.w3.org/1999/xhtml" data-scroll="' +
+          scroll +
+          '" role="region" aria-label="' +
+          e(n.name || 'Scroll') +
+          '" tabindex="0"><svg xmlns="http://www.w3.org/2000/svg" width="' +
+          width +
+          '" height="' +
+          height +
+          '">' +
+          body +
+          '</svg></div></foreignObject>'
+      }
+      if (n.clip || n.scroll || n.type === 'image') {
         defs += '<defs><clipPath id="' + k + '">' + box + '/></clipPath></defs>'
         body = '<g clip-path="url(#' + k + ')">' + body + '</g>'
       }
@@ -955,6 +1088,13 @@
         defs +
         '<g ' +
         filter +
+        (interactive &&
+        n.type === 'text' &&
+        !n.inputType &&
+        (n.stateKey || String(overrides[n.id] ?? n.text).includes('{{'))
+          ? 'data-template="' + e(overrides[n.id] ?? n.text) + '" '
+          : '') +
+        (interactive ? 'data-play-id="' + n.id + '" ' : '') +
         (!instance ? 'data-id="' + n.id + '" ' : '') +
         (n.link
           ? 'data-link="' + e(n.link) + '" style="cursor:pointer" '
@@ -1020,11 +1160,14 @@
         siblings = children(d, p.id)
       if (
         p.type !== 'page' &&
-        (n.x < 0 || n.y < 0 || n.x + n.w > p.w + 1 || n.y + n.h > p.h + 1)
+        (n.x < 0 ||
+          n.y < 0 ||
+          (n.x + n.w > p.w + 1 && !['horizontal', 'both'].includes(p.scroll)) ||
+          (n.y + n.h > p.h + 1 && !['vertical', 'both'].includes(p.scroll)))
       )
         add(
           n,
-          p.clip ? 'error' : 'review',
+          p.clip || p.scroll ? 'error' : 'review',
           'Extends beyond ' + (p.name || p.id),
           'Check cropped content. Resize the parent or reduce padding and gaps before shrinking text.',
         )
@@ -1126,7 +1269,20 @@
             'Flat type hierarchy',
             'Choose one leading message. Test a larger, stronger heading with quieter supporting copy.',
           )
-        if (!kids.some((x) => x.link || x.type === 'html'))
+        if (
+          !n.link &&
+          !n.scroll &&
+          !n.afterLink &&
+          !kids.some(
+            (x) =>
+              x.link ||
+              x.setKey ||
+              x.playAction ||
+              x.inputType ||
+              x.scroll ||
+              x.type === 'html',
+          )
+        )
           add(
             n,
             'review',
@@ -1167,6 +1323,9 @@
     scopes,
     exportDesign,
     imageBox,
+    fieldTypes,
+    playTargets,
+    color,
     lines,
     referenceList,
     apply,

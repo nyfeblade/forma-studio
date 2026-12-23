@@ -5,6 +5,8 @@ description: Capture, analyze, annotate, find and compare website or screenshot 
 
 # Collect evidence in Forma
 
+Use `boards` to list projects and open the intended board. Confirm `boardId` with `inspect` before acting. Identical layer IDs can occur in different boards.
+
 For a shared project, check `collaborate` for current work and use `guide` with topic `team` for frame reservations and handoffs.
 
 Use the Forma MCP tools. Call `inspect` for the current revision and frame IDs. Search `references` with a hostname or distinctive term before creating a duplicate. If the user wants a fresh capture, keep the earlier version available for comparison.

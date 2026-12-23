@@ -5,6 +5,8 @@ description: Create or revise editable UI frames, component instances, tokens an
 
 # Design in Forma
 
+Use `boards` to list projects and open the intended board. Confirm `boardId` with `inspect` before acting. Identical layer IDs can occur in different boards.
+
 For a shared project, check `collaborate` for current work and use `guide` with topic `team` for frame reservations and handoffs.
 
 Read `inspect` to identify the active design, audience, task, revision, tokens, frame IDs and existing component masters. Use `guide` with `topic` set to `schema` for operations. If the MCP tools are absent, a terminal in the Forma checkout can run `node studio.cjs config` to print connection settings and `node studio.cjs guide` for the full guide.
@@ -16,6 +18,10 @@ Use `references` with a frame ID or search query. Open useful results by ID. For
 Choose a distinct, measurable design decision. For example, a reference might replace a three-column picker with a single list on mobile. Test whether the user's choices still fit at a readable size. Create separate compact and wide frames when both matter. Forma's single-axis layout does not generate breakpoints.
 
 Use `guide` with topic `library` to find reusable controls and semantic tokens. Keep headlines as editable text with signed letterSpacing and Inter weights from 100 through 900. Share image assets and choose a focal point per placement. Use `import_url` only for content that should become exportable layers. Use `export_html` to inspect a static frame in a browser.
+
+## Build a flow
+
+Read the Play interactions section of `guide` topic schema. Give fields stable stateKey names. Put inputType on a text layer and playAction submit on the full button. Bind confirmation text with `{{firstName}}`, use visibleWhen on conditional groups and provide both link and elseLink for branches. Keep secrets out of display text. Give each error a recovery path. Exercise both destinations, keyboard submission, back, restart and delayed or scrollable screens in Play. Static snapshots alone cannot verify interaction behavior.
 
 ## Edit safely
 

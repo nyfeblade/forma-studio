@@ -1,5 +1,6 @@
 // Session metadata and reservations live only in the local editor process.
 // The document remains portable, and exports contain no activity or identity.
+const { playTargets } = require('./engine')
 const leaseMs = 10 * 60 * 1000
 const historyLimit = 80
 function createTeam(now = Date.now) {
@@ -132,7 +133,8 @@ function createTeam(now = Date.now) {
           if (typeof props[k] === 'string' && props[k].startsWith('$'))
             reads.add('token:' + props[k].slice(1))
         if (props.ref) reads.add('node:' + props.ref)
-        if (props.link) reads.add('exists:' + props.link)
+        for (const prop of playTargets)
+          if (props[prop]) reads.add('exists:' + props[prop])
         if (
           o.op === 'add' ||
           o.op === 'remove' ||
@@ -213,7 +215,7 @@ function createTeam(now = Date.now) {
         )
           entry.writes.add('reference:' + r.id)
       for (const n of before.values())
-        if (n.link && !after.has(n.link)) {
+        if (playTargets.some((prop) => n[prop] && !after.has(n[prop]))) {
           entry.nodes.add(n.id)
           entry.writes.add('node:' + n.id)
         }

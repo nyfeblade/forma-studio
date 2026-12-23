@@ -20,3 +20,5 @@ MCP.json
 *.key
 *.token
 *.pem
+.forma-boards/
+/_site/

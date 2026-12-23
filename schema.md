@@ -30,15 +30,32 @@ Each theme contains the same set of typed paths. The supported [DTCG 2025.10](ht
 - Edit one token with `{"op":"setToken","namespace":"ui","theme":"light","path":"primitive.brand","value":{"colorSpace":"srgb","components":[0.1,0.2,0.6]}}`. Omit theme to edit the active tree. Change theme with `{"op":"theme","namespace":"ui","theme":"dark"}`.
 - Export with action export and format library, tokens, css or html. The html demo requires Essentials. Use namespace to export an installed set, componentIds to package specific masters or name and version for a catalog entry. Review text and nested dependencies before publishing a version locally.
 
+## Play interactions
+
+Use `apply` with the properties below on ordinary layers. Play state lives only for one session. Use synthetic input. All keys start with a letter, contain letters, digits, underscores or hyphens and have at most 100 characters.
+
+- Text layers accept `inputType` of text, email, tel, url, search, password, number, textarea, select or checkbox. An empty string restores static text. The designed text is the placeholder or checkbox label. Set `choices` to a list of strings for a dropdown. `stateKey` defaults to the layer ID. Repeated component inputs use separate runtime keys unless explicitly bound. Checkbox values are the string `true` or an empty string.
+- Fields support `required`, `minLength`, `matchKey` for confirmation and `errorText`. A submit action checks visible fields on the current screen or overlay, including email and URL validity. Enter in a single-line field targets the first visible Submit action in layer order.
+- Bind a static text layer with `stateKey` or include `{{firstName}}` in its copy. Password keys are excluded from text output. State is held in memory until restart or close.
+- Use `link` on an entire target to navigate. Set `playAction` to submit, overlay, close, back or toggle. An empty string uses ordinary navigation. `setKey` writes `setValue` before choosing the destination. Use toggle with setKey to switch between empty and true. Choose `transition` fade, slide or an empty string for instant.
+- A condition uses `{"key":"plan","op":"equals","value":"Team"}`. Operators are equals, notEquals, filled and empty. Use `visibleWhen` to hide a layer or group until it matches. Hidden groups keep their layout space. Set `branch` on an action to go to `link` when true and `elseLink` otherwise. Use null to remove a condition.
+- Set `scroll` on frames, groups or components to vertical, horizontal, both or an empty string. Size the viewport and extend its children along the intended axis. Content clips to the viewport. A displayed frame with `afterLink` navigates after `afterMs` milliseconds (1–2147483647, default 1000). Leaving the screen cancels its timer. An overlay pauses the underlying frame timer.
+
+For an editable example, create a board with `"template":"signup"`. Its Continue button uses these properties.
+
+```json
+{"playAction":"submit","link":"team","branch":{"key":"plan","op":"equals","value":"Team"},"elseLink":"personal","transition":"slide"}
+```
+
 ## Version history
 
 Before a major change call checkpoint with {"revision":1}, substituting the latest revision from inspect. It saves a local copy including the reference library without incrementing the revision. Keep the returned ID for the handoff. Use the editor’s Version history to restore only when the user has requested it. A restore saves the previous project and creates a new revision for everyone. If the file on disk has changed, stop writing to that session and reopen the current file before reconciling edits.
 
-## Hosted project and board selection
+## Project and board selection
 
-On a team server use the boards tool with `{"action":"list"}` to read only accessible projects and boards. The directory revision is separate from board revisions. Use `{"action":"open","board":"BOARD_ID"}` to switch this connection. A switch releases the old frame claims. Call inspect for the new boardId, revision, frames and brief before writing. Frame IDs and revision numbers can repeat on separate boards. A viewer can inspect and export but cannot modify content. An explicit board role takes precedence over a project grant.
+In desktop and team workspaces use the boards tool with `{"action":"list"}` to read only accessible projects and boards. The directory revision is separate from board revisions. Use `{"action":"open","board":"BOARD_ID"}` to switch this connection. A switch releases the old frame claims. Call inspect for the new boardId, revision, frames and brief before writing. Frame IDs and revision numbers can repeat on separate boards. A viewer can inspect and export but cannot modify content. An explicit board role takes precedence over a project grant.
 
-A project editor can call boards with `{"action":"createBoard","project":"PROJECT_ID","name":"Mobile flows","revision":1}` using the latest directory revision. A team admin can also use action createProject with a name and directory revision. Creation returns an ID and leaves the active board unchanged. Manage access through the admin UI. Board libraries are isolated. Use explicit library export and install to share approved components.
+A project editor can call boards with `{"action":"createBoard","project":"PROJECT_ID","name":"Mobile flows","revision":1}` using the latest directory revision. Use `template` signup for a working example or omit it for a blank board. Local clients and team admins can also use action createProject with a name and directory revision. Use rename with the current project ID, optional board ID, name and directory revision. To move a local board, supply its current project, board and the destination project ID in destination. Creation returns an ID and leaves the active board unchanged. Manage access through the admin UI. Local workspaces share one published library catalog. Hosted board libraries are isolated. Use explicit library export and install to share approved components.
 
 ## Team coordination
 

@@ -13,7 +13,7 @@ const defaultHome = path.resolve(
 const builtin = require('./essentials.json')
 const ident = (k) => T.valid(k) && /^[a-zA-Z]/.test(k)
 const keys =
-  'id type parent name x y w h fill stroke strokeWidth radius opacity rotation hidden clip layout pad gap stretch align text font size weight lineHeight letterSpacing fontFamily ref overrides bindings slot guide path viewBox shadow blur backdropBlur gradient'.split(
+  'id type parent name x y w h fill stroke strokeWidth radius opacity rotation hidden clip scroll inputType required minLength stateKey matchKey choices errorText setKey setValue visibleWhen playAction layout pad gap stretch align text font size weight lineHeight letterSpacing fontFamily ref overrides bindings slot guide path viewBox shadow blur backdropBlur gradient'.split(
     ' ',
   )
 const restrict = (node) =>
@@ -153,7 +153,11 @@ function pack(d, a) {
   }
   if (!ns && !masters.length) Object.keys(d.tokens || {}).forEach(local)
   for (const n of d.nodes.filter((n) => selected.has(n.id))) {
-    if (n.link || n.type === 'html' || n.type === 'image')
+    if (
+      E.playTargets.some((key) => n[key]) ||
+      n.type === 'html' ||
+      n.type === 'image'
+    )
       throw Error(
         'Remove page links, embedded HTML and images from ' +
           n.id +

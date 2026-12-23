@@ -1,0 +1,41 @@
+name: Publish Forma website
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - scripts/build-site.cjs
+      - docs/references.png
+      - signup.json
+      - play.*
+      - engine.js
+      - tokens.js
+      - icons.js
+      - inter.woff2
+      - '*LICENSE'
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/build-site.cjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: publish
+        uses: actions/deploy-pages@v5

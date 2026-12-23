@@ -1,4 +1,4 @@
-// The team directory is independent of artwork and its undo history. Access
+// The board directory is independent of artwork and its undo history. Access
 // follows immutable membership IDs so reusing a name never restores a grant.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -32,7 +32,10 @@ function effective(user, project, board) {
       : 'none')
   )
 }
-function directory(dir, onAccessChange = () => {}) {
+function directory(dir, onAccessChange = () => {}, options = {}) {
+  const local = options.local === true
+  const permission = (user, p, b) => (local ? 'editor' : effective(user, p, b))
+
   const file = path.join(dir, 'boards.json')
   const versions = path.join(dir, '.board-history')
   const boardRoot = path.join(dir, 'boards')
@@ -45,7 +48,7 @@ function directory(dir, onAccessChange = () => {}) {
         const bytes = fs.readFileSync(file)
         if (JSON.stringify(JSON.parse(bytes)) !== JSON.stringify(state))
           throw Error(
-            'Team directory changed on disk. Restart the service and reconcile.',
+            'Board directory changed on disk. Restart the service and reconcile.',
           )
         fs.mkdirSync(versions, { recursive: true, mode: 0o700 })
         writeNew(
@@ -68,11 +71,11 @@ function directory(dir, onAccessChange = () => {}) {
       !Number.isSafeInteger(state.revision) ||
       !state.teamId
     )
-      throw Error('Cannot open this team directory version.')
+      throw Error('Cannot open this board directory version.')
   } else {
     if (fs.existsSync(versions) || fs.existsSync(boardRoot))
       throw Error(
-        'Team directory missing. Restore boards.json before opening the team.',
+        'Board directory missing. Restore boards.json before opening the workspace.',
       )
     persist({
       schema: 1,
@@ -83,7 +86,16 @@ function directory(dir, onAccessChange = () => {}) {
           id: 'default',
           name: 'Default project',
           grants: {},
-          boards: [{ id: 'main', name: 'Main board', grants: {} }],
+          boards: [
+            {
+              id: 'main',
+              name:
+                local && typeof options.name === 'string' && options.name.trim()
+                  ? options.name.trim().slice(0, 90).toWellFormed()
+                  : 'Main board',
+              grants: {},
+            },
+          ],
         },
       ],
     })
@@ -92,18 +104,18 @@ function directory(dir, onAccessChange = () => {}) {
     for (const p of state.projects) {
       const board = p.boards.find((b) => b.id === id)
       if (!board) continue
-      const role = effective(user, p, board)
+      const role = permission(user, p, board)
       if (!['viewer', 'editor'].includes(role)) forbidden()
       return { id: board.id, name: board.name, project: p.id, role }
     }
     forbidden()
   }
   function describe(user) {
-    const manage = admin(user)
+    const manage = !local && admin(user)
     const members = manage ? principals(dir) : undefined
     function summary(p, b) {
       const item = b || p
-      const role = effective(user, p, b)
+      const role = permission(user, p, b)
       return {
         id: item.id,
         name: item.name,
@@ -122,21 +134,26 @@ function directory(dir, onAccessChange = () => {}) {
     const projects = []
     for (const p of state.projects) {
       const boards = p.boards
-        .filter((b) => effective(user, p, b) !== 'none')
+        .filter((b) => permission(user, p, b) !== 'none')
         .map((b) => summary(p, b))
-      if (boards.length || effective(user, p) !== 'none')
+      if (boards.length || permission(user, p) !== 'none')
         projects.push({ ...summary(p), boards })
     }
     return {
       revision: state.revision,
-      user: user.name,
+      local,
+      user: local ? 'Local workspace' : user.name,
       admin: manage,
       members,
       projects,
     }
   }
   function update(user, a) {
-    if (!admin(user) && a.action !== 'createBoard')
+    if (local && !['createProject', 'createBoard', 'rename'].includes(a.action))
+      forbidden(
+        'Membership and permissions are only available on a team server.',
+      )
+    if (!local && !admin(user) && a.action !== 'createBoard')
       forbidden('Team administrator access required.')
     if (a.revision !== state.revision)
       throw Error('The board list changed. Refresh and try again.')
@@ -164,8 +181,10 @@ function directory(dir, onAccessChange = () => {}) {
       p.boards = []
       target = p
     } else if (a.action === 'createBoard') {
-      if (!project || effective(user, project) !== 'editor')
+      if (!project || permission(user, project) !== 'editor')
         forbidden('Project editor access required.')
+      if (a.template && !['signup', 'blank'].includes(a.template))
+        throw Error('Choose signup or blank.')
       target = newItem(project.boards, a.name)
       const folder = path.join(boardRoot, target.id)
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -173,11 +192,12 @@ function directory(dir, onAccessChange = () => {}) {
         path.join(folder, 'project.json'),
         JSON.stringify(
           {
-            name: target.name,
             revision: 1,
             brief: '',
             tokens: {},
             nodes: [{ type: 'page', id: 'main', name: 'Page 1' }],
+            ...(a.template === 'signup' ? require('./signup.json') : {}),
+            name: target.name,
           },
           null,
           2,
@@ -203,14 +223,24 @@ function directory(dir, onAccessChange = () => {}) {
     } else if (a.action === 'rename') {
       if (!target) forbidden()
       const name = label(a.name)
+      const destination =
+        a.destination === undefined
+          ? project
+          : next.projects.find((p) => p.id === a.destination)
+      if (a.destination !== undefined && (!local || !board || !destination))
+        throw Error('Choose an existing local project.')
       if (
-        (board ? project.boards : next.projects).some(
+        (board ? destination.boards : next.projects).some(
           (item) =>
             item.id !== target.id &&
             item.name.toLowerCase() === name.toLowerCase(),
         )
       )
         throw Error('Choose a unique name.')
+      if (board && destination !== project) {
+        project.boards = project.boards.filter((other) => other.id !== board.id)
+        destination.boards.push(board)
+      }
       target.name = name
     } else throw Error('Unknown board action.')
     persist(next)
@@ -228,6 +258,15 @@ function directory(dir, onAccessChange = () => {}) {
       throw Error('Invalid board in team directory.')
     return path.join(boardRoot, id)
   }
-  return { teamId: state.teamId, find, describe, update, folder }
+  return {
+    teamId: state.teamId,
+    find,
+    describe,
+    update,
+    folder,
+    get multiple() {
+      return state.projects.length > 1 || state.projects[0].boards.length > 1
+    },
+  }
 }
 module.exports = { directory }

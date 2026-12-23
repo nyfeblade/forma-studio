@@ -52,7 +52,11 @@ async function api(body) {
 }
 function navigate(id) {
   selected = id
-  history.replaceState(null, '/', id ? '/?project=' + id : '/')
+  history.replaceState(
+    null,
+    '',
+    (state.local ? '/boards.html' : '/') + (id ? '?project=' + id : ''),
+  )
   $('#query').value = ''
   render()
 }
@@ -62,12 +66,15 @@ async function load() {
   render()
 }
 function render() {
-  $('#account').innerHTML =
-    '<span class="avatar">' +
-    escapeText(state.user[0].toUpperCase()) +
-    '</span>' +
-    escapeText(state.user) +
-    (state.admin ? ' · Admin' : '')
+  $('header form').hidden = state.local
+  const manage = state.local || state.admin
+  $('#account').innerHTML = state.local
+    ? icons.Layers + ' Local workspace'
+    : '<span class="avatar">' +
+      escapeText(state.user[0].toUpperCase()) +
+      '</span>' +
+      escapeText(state.user) +
+      (state.admin ? ' · Admin' : '')
   $('#navigation').innerHTML =
     btn(
       'All boards',
@@ -76,7 +83,7 @@ function render() {
     ) +
     (state.admin ? btn('People & agents', 'Group', 'id="members"') : '') +
     '<section>Projects' +
-    (state.admin
+    (manage
       ? btn('New project', 'Plus', 'id="newProject" class="compact"')
       : '') +
     '</section>' +
@@ -101,11 +108,13 @@ function render() {
     '<h1>' +
     escapeText(p?.name || 'All boards') +
     '</h1>' +
-    (p && state.admin
+    (p && manage
       ? btn('Rename project', 'Pencil', 'id="renameProject" class="compact"') +
-        btn('Project access', 'Lock', 'id="projectAccess" class="outline"')
+        (state.admin
+          ? btn('Project access', 'Lock', 'id="projectAccess" class="outline"')
+          : '')
       : '') +
-    (!p && state.admin
+    (!p && manage
       ? btn('New project', 'Plus', 'id="addProject" class="outline"')
       : '') +
     ((p ? p.role === 'editor' : state.projects.some((p) => p.role === 'editor'))
@@ -142,13 +151,14 @@ function renderCards() {
           escapeText(b.name) +
           '</b><small>' +
           escapeText(p.name) +
-          ' · ' +
-          roles[b.role] +
+          (state.local ? '' : ' · ' + roles[b.role]) +
           '</small></div></div></a><div class="controls">' +
           btn('Copy board link', 'Copy', 'data-copy class="compact"') +
-          (state.admin
-            ? btn('Board access', 'Lock', 'data-access class="compact"')
-            : '') +
+          (state.local
+            ? btn('Edit board', 'Pencil', 'data-edit class="compact"')
+            : state.admin
+              ? btn('Board access', 'Lock', 'data-access class="compact"')
+              : '') +
           '</div></article>',
       )
       .join('') ||
@@ -185,7 +195,7 @@ function form(title, fields, action, fn) {
       '</button></div></form>',
   )
   const el = $('#dialog form')
-  el.querySelector('input,select')?.focus()
+  ;(el.querySelector('input') || el.querySelector('select'))?.focus()
   el.onsubmit = async (e) => {
     e.preventDefault()
     const submit = el.querySelector('.primary')
@@ -206,9 +216,12 @@ function create(type, p, b) {
     : type === 'project'
       ? 'createProject'
       : 'createBoard'
+  const parent = p?.id || selected
   const pick =
-    action === 'createBoard'
-      ? '<label>Project<select name="project">' +
+    action === 'createBoard' || (state.local && b)
+      ? '<label>Project<select name="' +
+        (b ? 'destination' : 'project') +
+        '">' +
         state.projects
           .filter((p) => p.role === 'editor')
           .map(
@@ -216,7 +229,7 @@ function create(type, p, b) {
               '<option value="' +
               p.id +
               '" ' +
-              (selected === p.id ? 'selected' : '') +
+              (parent === p.id ? 'selected' : '') +
               '>' +
               escapeText(p.name) +
               '</option>',
@@ -225,12 +238,15 @@ function create(type, p, b) {
         '</select></label>'
       : ''
   form(
-    (item ? 'Rename ' : 'New ') + type,
+    (state.local && b ? 'Edit ' : item ? 'Rename ' : 'New ') + type,
     pick +
       '<label>Name<input required name="name" maxlength="90" value="' +
       escapeText(item?.name || '') +
       '"></label>' +
-      (item
+      (action === 'createBoard'
+        ? '<label>Start with<select name="template"><option value="blank">Blank board</option><option value="signup">Interactive signup flow</option></select></label>'
+        : '') +
+      (item || state.local
         ? ''
         : type === 'project'
           ? '<p>Only team admins can access this project until you share it.</p>'
@@ -244,8 +260,14 @@ function create(type, p, b) {
         ...(b ? { board: b.id } : {}),
       })
       dialog.close()
+      if (state.local && action === 'createBoard')
+        return location.assign('/?board=' + result.id)
       await load()
-      navigate(action === 'createProject' ? result.id : data.project || p?.id)
+      navigate(
+        action === 'createProject'
+          ? result.id
+          : data.destination || data.project || p?.id,
+      )
     },
   )
 }
@@ -390,6 +412,7 @@ document.addEventListener('click', async (e) => {
   if (button.id === 'renameProject') create('project', p)
   if (button.id === 'projectAccess') access(p)
   if (button.id === 'members') members()
+  if (button.hasAttribute('data-edit')) create('board', p, b)
   if (button.hasAttribute('data-access')) access(p, b)
   if (button.hasAttribute('data-close')) dialog.close()
   if (button.hasAttribute('data-copy')) {
@@ -421,4 +444,14 @@ async function refreshDirectory() {
 }
 window.onfocus = refreshDirectory
 setInterval(refreshDirectory, 7000)
-load().catch((err) => notice(err.message))
+load()
+  .then(() => {
+    if (
+      state.local &&
+      new URLSearchParams(location.search).get('new') === 'board'
+    ) {
+      navigate(selected)
+      create('board')
+    }
+  })
+  .catch((err) => notice(err.message))
