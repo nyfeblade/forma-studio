@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Boards · Forma</title>
+  <link rel="stylesheet" href="/boards.css" />
+  <body>
+    <header>
+      <strong
+        ><svg viewBox="0 0 32 32" class="brand" aria-hidden="true">
+          <path
+            d="M1 9 16 1l15 8-15 8zM1 16l5-2.7 10 5.4 10-5.4 5 2.7-15 8zM1 23l5-2.7 10 5.4 10-5.4 5 2.7-15 8z"
+          /></svg
+        >Forma</strong
+      >
+      <div class="account" id="account"></div>
+      <form method="post" action="/logout"><button>Sign out</button></form>
+    </header>
+    <aside><nav id="navigation" aria-label="Projects"></nav></aside>
+    <main>
+      <div id="heading" class="row"></div>
+      <div class="row filters">
+        <input
+          id="query"
+          aria-label="Find boards"
+          type="search"
+          placeholder="Find a board"
+        /><span id="count"></span>
+      </div>
+      <div id="boards"></div>
+    </main>
+    <dialog aria-labelledby="dialogTitle"><div id="dialog"></div></dialog>
+    <div id="notice" role="status" hidden></div>
+    <script src="/icons.js"></script>
+    <script src="/boards.js"></script>
+  </body>
+</html>

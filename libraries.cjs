@@ -3,7 +3,7 @@ const fs = require('node:fs'),
 const E = require('./engine'),
   T = require('./tokens')
 const { locations, writeNew } = require('./storage.cjs')
-const home = path.resolve(
+const defaultHome = path.resolve(
   process.env.FORMA_LIBRARY_DIR ||
     path.join(
       path.dirname(locations({ ...process.env, FORMA_PROJECT: '' }).project),
@@ -185,7 +185,7 @@ function pack(d, a) {
   }
   return validate(b)
 }
-function catalog() {
+function catalog(home) {
   const all = [builtin]
   if (fs.existsSync(home))
     for (const f of fs.readdirSync(home, { withFileTypes: true })) {
@@ -224,7 +224,7 @@ function info(b) {
       })),
   }
 }
-function source(a) {
+function source(a, home) {
   if (a.bundle) return validate(a.bundle)
   if (a.tokens)
     return validate({
@@ -236,19 +236,19 @@ function source(a) {
       theme: a.theme || 'light',
       themes: { [a.theme || 'light']: a.tokens },
     })
-  const found = catalog().filter(
+  const found = catalog(home).filter(
     (b) => b.name === a.name && (!a.version || a.version === b.version),
   )
   if (found.length !== 1)
     throw Error('Choose a library name and version from list.')
   return validate(found[0])
 }
-function request(d, a) {
+function request(d, a, home = defaultHome) {
   const revision = d.revision
   if (a.action === 'list')
     return {
       revision,
-      available: catalog().map(info),
+      available: catalog(home).map(info),
       installed: Object.entries(d.libraries || {}).map(([namespace, b]) => ({
         namespace,
         name: b.name,
@@ -258,7 +258,7 @@ function request(d, a) {
       })),
     }
   if (a.action === 'inspect') {
-    const b = a.namespace ? pack(d, a) : source(a)
+    const b = a.namespace ? pack(d, a) : source(a, home)
     return {
       revision,
       ...info(b),
@@ -266,7 +266,7 @@ function request(d, a) {
     }
   }
   if (a.action === 'install') {
-    const b = source(a),
+    const b = source(a, home),
       ns = a.namespace || b.name
     const ops = install(b, ns, a.theme)
     E.apply(d, ops)
@@ -336,7 +336,8 @@ function request(d, a) {
     return { revision, ...info(b) }
   }
   if (a.action === 'export') {
-    const b = a.name && !a.namespace && !a.componentIds ? source(a) : pack(d, a)
+    const b =
+      a.name && !a.namespace && !a.componentIds ? source(a, home) : pack(d, a)
     const format = a.format || 'library'
     const result = { revision, format }
     if (format === 'css') result.data = T.css(b, a.namespace || b.name)

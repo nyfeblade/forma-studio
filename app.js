@@ -68,11 +68,14 @@ const editorId = (() => {
     return crypto.randomUUID()
   }
 })()
+const boardId = new URLSearchParams(location.search).get('board')
+let boardName, activeUser
 async function studioFetch(url, opts = {}) {
   const r = await fetch(url, {
     ...opts,
     headers: {
       ...opts.headers,
+      ...(boardId ? { 'X-Forma-Board': boardId } : {}),
       'X-Forma-Owner': 'browser-' + editorId,
       ...(workspaceId ? { 'X-Forma-Workspace': workspaceId } : {}),
     },
@@ -82,7 +85,31 @@ async function studioFetch(url, opts = {}) {
     throw Error('Sign in again.')
   }
   const user = r.headers.get('x-forma-user')
+  if (user && r.status === 403 && !r.headers.has('x-forma-board')) {
+    location.replace('/')
+    throw Error('Board access changed.')
+  }
+  if (user && r.headers.has('x-forma-board')) {
+    if (
+      activeUser &&
+      (activeUser !== user ||
+        document.body.dataset.role !== r.headers.get('x-forma-role'))
+    ) {
+      location.reload()
+      throw Error('Your access changed.')
+    }
+    boardName = decodeURIComponent(r.headers.get('x-forma-board-name') || '')
+    document.title = boardName + ' · Forma'
+    if (boardName) $('#project').textContent = boardName
+    activeUser = user
+  }
   if (user && !$('#signOut')) {
+    const home = document.createElement('a')
+    home.href = '/'
+    home.className = 'allBoards'
+    home.innerHTML = icons.LayoutGrid + ' Boards'
+    $('#brand').after(home)
+
     const role = r.headers.get('x-forma-role')
     const form = document.createElement('form')
     form.id = 'signOut'
@@ -199,7 +226,7 @@ function refresh() {
   inspector()
   updateLibrary()
   $('#pagename').textContent = get(page).name
-  $('#project').textContent = doc.name || 'Design file'
+  $('#project').textContent = boardName || doc.name || 'Design file'
 }
 function render(affected) {
   syncImageUrls()
@@ -1781,7 +1808,12 @@ $('#brand').onclick = () =>
       ],
     ].filter(([icon, title]) => {
       if (!document.body.dataset.role) return true
-      if (icon === 'CodeXml' || title === 'Open HTML Lab') return false
+      if (
+        icon === 'CodeXml' ||
+        title === 'Open HTML Lab' ||
+        title === 'New document'
+      )
+        return false
       return (
         document.body.dataset.role !== 'viewer' ||
         [

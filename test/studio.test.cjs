@@ -26,6 +26,7 @@ async function temporaryWorkspace(t) {
     FORMA_AGENT_ID: '',
   }
   for (const k of [
+    'FORMA_BOARD_ID',
     'FORMA_SERVER',
     'FORMA_TOKEN_FILE',
     'FORMA_TEAM_DIR',
@@ -1225,91 +1226,98 @@ test('page lock toggles preserve the previous personal undo and replacement reti
   await a.close()
 })
 
+async function hostedWorkspace(t) {
+  const { env, dir, launch, client } = await temporaryWorkspace(t)
+  const origin = 'https://127.0.0.1:' + env.FORMA_PORT
+  const cert = path.join(dir, 'cert.pem'),
+    key = path.join(dir, 'tls.key'),
+    config = path.join(dir, 'openssl.cnf')
+  fs.writeFileSync(
+    config,
+    '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=127.0.0.1\n[ext]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\n',
+  )
+  const openssl =
+    process.platform === 'win32' &&
+    fs.existsSync('C:/Program Files/Git/usr/bin/openssl.exe')
+      ? 'C:/Program Files/Git/usr/bin/openssl.exe'
+      : 'openssl'
+  try {
+    execFileSync(
+      openssl,
+      [
+        'req',
+        '-newkey',
+        'rsa:2048',
+        '-x509',
+        '-nodes',
+        '-days',
+        '1',
+        '-config',
+        config,
+        '-keyout',
+        key,
+        '-out',
+        cert,
+      ],
+      { stdio: 'ignore' },
+    )
+  } catch (e) {
+    if (e.code === 'ENOENT' && !process.env.CI)
+      return t.skip('OpenSSL is required for this TLS fixture')
+    throw e
+  }
+  Object.assign(env, {
+    FORMA_TEAM_DIR: path.join(dir, 'team'),
+    FORMA_ORIGIN: origin,
+    FORMA_TLS_CERT: cert,
+    FORMA_TLS_KEY: key,
+    NODE_EXTRA_CA_CERTS: cert,
+  })
+  const manage = (...args) =>
+    execFileSync(process.execPath, [studio, ...args], {
+      env: { ...env, FORMA_SERVER: '' },
+      cwd: dir,
+      stdio: 'pipe',
+    })
+  const member = (name, role = 'editor') => {
+    const file = path.join(dir, name + '.key')
+    manage('member-add', name, role, file)
+    return file
+  }
+  const ca = fs.readFileSync(cert)
+  function request(route, method = 'GET', headers = {}, data = '') {
+    return new Promise((resolve, reject) => {
+      const r = require('node:https').request(
+        origin + route,
+        { method, ca, headers },
+        (res) => {
+          let body = ''
+          res.on('data', (part) => (body += part))
+          res.on('end', () =>
+            resolve({ status: res.statusCode, headers: res.headers, body }),
+          )
+        },
+      )
+      r.on('error', reject)
+      r.end(data)
+    })
+  }
+  return { env, dir, launch, client, member, manage, request, origin }
+}
 test(
   'HTTPS team server authenticates browser sessions and remote MCP authors, enforces read-only access and revokes keys',
   { timeout: 60000 },
   async (t) => {
-    const { env, dir, launch, client } = await temporaryWorkspace(t)
-    const origin = 'https://127.0.0.1:' + env.FORMA_PORT
-    const cert = path.join(dir, 'cert.pem'),
-      key = path.join(dir, 'tls.key'),
-      config = path.join(dir, 'openssl.cnf')
-    fs.writeFileSync(
-      config,
-      '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=127.0.0.1\n[ext]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\n',
-    )
-    const openssl =
-      process.platform === 'win32' &&
-      fs.existsSync('C:/Program Files/Git/usr/bin/openssl.exe')
-        ? 'C:/Program Files/Git/usr/bin/openssl.exe'
-        : 'openssl'
-    try {
-      execFileSync(
-        openssl,
-        [
-          'req',
-          '-newkey',
-          'rsa:2048',
-          '-x509',
-          '-nodes',
-          '-days',
-          '1',
-          '-config',
-          config,
-          '-keyout',
-          key,
-          '-out',
-          cert,
-        ],
-        { stdio: 'ignore' },
-      )
-    } catch (e) {
-      if (e.code === 'ENOENT' && !process.env.CI)
-        return t.skip('OpenSSL is required for this TLS fixture')
-      throw e
-    }
-    Object.assign(env, {
-      FORMA_TEAM_DIR: path.join(dir, 'team'),
-      FORMA_ORIGIN: origin,
-      FORMA_TLS_CERT: cert,
-      FORMA_TLS_KEY: key,
-      NODE_EXTRA_CA_CERTS: cert,
-    })
-    const manage = (...args) =>
-      execFileSync(process.execPath, [studio, ...args], {
-        env: { ...env, FORMA_SERVER: '' },
-        cwd: dir,
-        stdio: 'pipe',
-      })
-    const member = (name, role = 'editor') => {
-      const file = path.join(dir, name + '.key')
-      manage('member-add', name, role, file)
-      return file
-    }
+    const fixture = await hostedWorkspace(t)
+    if (!fixture) return
+    const { env, dir, launch, client, member, manage, request, origin } =
+      fixture
     const one = member('writer'),
       two = member('critic'),
       reader = member('observer', 'viewer')
     assert.throws(() => member('writer'))
     const server = launch('host')
     await once(server.stdout, 'data')
-    const ca = fs.readFileSync(cert)
-    function request(route, method = 'GET', headers = {}, data = '') {
-      return new Promise((resolve, reject) => {
-        const r = require('node:https').request(
-          origin + route,
-          { method, ca, headers },
-          (res) => {
-            let body = ''
-            res.on('data', (part) => (body += part))
-            res.on('end', () =>
-              resolve({ status: res.statusCode, headers: res.headers, body }),
-            )
-          },
-        )
-        r.on('error', reject)
-        r.end(data)
-      })
-    }
     for (const route of [
       '/doc',
       '/reference',
@@ -1415,5 +1423,231 @@ test(
     await v.close()
     await b.close()
     await a.close()
+  },
+)
+
+test(
+  'project inheritance, board overrides and independent remote MCP sessions survive restart',
+  { timeout: 60000 },
+  async (t) => {
+    const fixture = await hostedWorkspace(t)
+    if (!fixture) return
+    const { env, member, request, manage, client, launch, origin } = fixture
+    const owner = member('owner', 'admin')
+    const human = member('designer', 'member')
+    const agent = member('artist', 'member')
+    const legacy = member('legacy', 'editor')
+    const legacyDoc = path.join(env.FORMA_TEAM_DIR, 'project.json')
+    const source = JSON.stringify({
+      ...require('../example.json'),
+      revision: 27,
+      references: [
+        { name: 'Old reference', id: 'keep', notes: 'Keep this private' },
+      ],
+    })
+    fs.writeFileSync(legacyDoc, source)
+    const server = launch('host')
+    await once(server.stdout, 'data')
+    const call = async (
+      file,
+      route,
+      body,
+      board,
+      expected = 200,
+      extra = {},
+    ) => {
+      const res = await request(
+        route,
+        body ? 'POST' : 'GET',
+        {
+          Authorization: 'Bearer ' + fs.readFileSync(file, 'utf8').trim(),
+          'Content-Type': 'application/json',
+          ...(board ? { 'X-Forma-Board': board } : {}),
+          ...extra,
+        },
+        body ? JSON.stringify(body) : '',
+      )
+      assert.equal(res.status, expected, route + ' returned ' + res.status)
+      return JSON.parse(res.body)
+    }
+    assert.equal((await call(legacy, '/doc')).references[0].id, 'keep')
+    const initial = await call(owner, '/boards')
+    let revision = initial.revision
+    const user = (name) => initial.members.find((m) => m.name === name).id
+    const alter = async (data) => {
+      const result = await call(owner, '/boards', { ...data, revision })
+      revision = result.revision
+      return result.id
+    }
+    const project = await alter({ action: 'createProject', name: 'Mobile' })
+    const first = await alter({
+      action: 'createBoard',
+      name: 'Prototype',
+      project,
+    })
+    const second = await alter({
+      action: 'createBoard',
+      name: 'Specs',
+      project,
+    })
+    await call(
+      owner,
+      '/boards',
+      { action: 'rename', name: 'Stale', project, revision: 1 },
+      null,
+      400,
+    )
+    assert.deepEqual((await call(human, '/boards')).projects, [])
+    assert.equal((await call(legacy, '/boards')).projects.length, 1)
+    const grant = (name, role, board) =>
+      alter({
+        action: 'access',
+        project,
+        member: user(name),
+        role,
+        ...(board ? { board } : {}),
+      })
+    await grant('designer', 'viewer')
+    await grant('designer', 'editor', first)
+    await grant('artist', 'editor')
+    await grant('artist', 'none', first)
+    await call(
+      human,
+      '/boards',
+      {
+        action: 'access',
+        project,
+        member: user('designer'),
+        role: 'editor',
+        revision,
+      },
+      null,
+      403,
+    )
+    await call(
+      agent,
+      '/boards',
+      {
+        action: 'access',
+        project,
+        member: user('artist'),
+        role: 'editor',
+        revision,
+      },
+      null,
+      403,
+    )
+    const visible = await call(agent, '/boards')
+    assert.equal(visible.members, undefined)
+    assert.doesNotMatch(
+      JSON.stringify(visible),
+      /Prototype|Default project|designer|grants|digest/,
+    )
+    assert.deepEqual(
+      visible.projects[0].boards.map((b) => b.id),
+      [second],
+    )
+    const read = (file, route, board, expected) =>
+      call(file, route, null, board, expected)
+    for (const route of [
+      '/doc',
+      '/reference?id=keep',
+      '/changes?since=0',
+      '/versions',
+      '/svg?id=main',
+      '/review',
+      '/preview',
+      '/team',
+    ])
+      await read(agent, route, first, 403)
+    for (const route of [
+      '/export-html',
+      '/checkpoint',
+      '/doc',
+      '/team',
+      '/library',
+      '/import-url',
+      '/capture-url',
+    ])
+      await call(agent, route, { action: 'list' }, first, 403)
+    await read(human, '/versions', second, 403)
+    await call(
+      human,
+      '/doc',
+      { revision: 1, ops: [{ op: 'brief', value: 'Blocked' }] },
+      second,
+      403,
+    )
+    env.FORMA_SERVER = origin
+    env.FORMA_TOKEN_FILE = human
+    const a = client()
+    await a.init()
+    env.FORMA_TOKEN_FILE = agent
+    const b = client()
+    await b.init()
+    const open = (c, board) => c.tool('boards', { action: 'open', board })
+    assert.equal((await a.tool('boards', { action: 'list' })).active, null)
+    await assert.rejects(a.tool('inspect'), /Select a board/)
+    assert.equal((await b.tool('inspect')).boardId, second)
+    await assert.rejects(open(b, first), /unavailable/)
+    await open(a, first)
+    const edit = (c, value) =>
+      c.tool('apply', { revision: 1, ops: [{ op: 'brief', value }] })
+    await assert.rejects(edit(a, 'Stale'), /Inspect/)
+    assert.equal((await a.tool('inspect')).boardId, first)
+    await Promise.all([edit(a, 'Prototype only'), edit(b, 'Specs only')])
+    const ref = await a.tool('record_reference', {
+      revision: 2,
+      name: 'Private screenshot',
+      notes: 'First only',
+    })
+    assert.ok(ref.reference.id)
+    const version = await a.tool('checkpoint', { revision: 3 })
+    await call(agent, '/doc', { revision: 2, restore: version.id }, second, 400)
+    await a.tool('library', {
+      action: 'publish',
+      name: 'privatekit',
+      version: '1.0.0',
+      revision: 3,
+    })
+    assert.equal(
+      (await b.tool('library', { action: 'list' })).available.some(
+        (k) => k.name === 'privatekit',
+      ),
+      false,
+    )
+    assert.equal((await b.tool('inspect')).brief, 'Specs only')
+    assert.equal((await b.tool('references')).references.length, 0)
+    await open(a, second)
+    assert.equal((await a.tool('inspect')).brief, 'Specs only')
+    await assert.rejects(a.tool('undo', { revision: 2 }), /read-only/)
+    await grant('artist', 'viewer')
+    await assert.rejects(b.tool('undo', { revision: 2 }), /read-only/)
+    await grant('artist', 'none')
+    await assert.rejects(b.tool('inspect'), /unavailable/)
+    await grant('artist', 'editor', second)
+    assert.equal((await b.tool('inspect')).revision, 2)
+    await b.tool('undo', { revision: 2 })
+    assert.equal((await b.tool('inspect')).brief, '')
+    await grant('designer', 'inherit', first)
+    await call(human, '/doc', { revision: 3, action: 'undo' }, first, 403)
+    await a.close()
+    await b.close()
+    const exited = once(server, 'exit')
+    server.kill()
+    await exited
+    const restarted = launch('host')
+    await once(restarted.stdout, 'data')
+    assert.equal(
+      (await read(human, '/doc', first, 200)).references[0].id,
+      ref.reference.id,
+    )
+    assert.equal((await read(agent, '/doc', second, 200)).revision, 3)
+    await read(agent, '/doc', first, 403)
+    assert.equal(fs.readFileSync(legacyDoc, 'utf8'), source)
+    manage('member-remove', 'artist')
+    const replacement = path.join(env.FORMA_TEAM_DIR, 'replacement.key')
+    manage('member-add', 'artist', 'member', replacement, '--agent')
+    assert.deepEqual((await call(replacement, '/boards')).projects, [])
   },
 )

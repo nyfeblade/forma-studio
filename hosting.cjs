@@ -12,7 +12,7 @@ const { writeNew, locations } = require('./storage.cjs')
 const digest = (text) => createHash('sha256').update(text).digest('hex')
 const random = () => randomBytes(32).toString('base64url')
 const memberName = /^[a-z][a-z0-9_-]{0,39}$/
-const roles = ['editor', 'viewer']
+const roles = ['editor', 'viewer', 'member', 'admin']
 const maxAge = 8 * 3600
 const cookieName = '__Host-forma'
 const cookie = (value, age) =>
@@ -58,6 +58,35 @@ function memberFile(dir, name) {
     )
   return path.join(dir, 'members', 'user-' + name + '.json')
 }
+function principals(dir) {
+  const folder = path.join(dir, 'members')
+  if (!fs.existsSync(folder)) return []
+  return fs
+    .readdirSync(folder, { withFileTypes: true })
+    .filter((f) => f.isFile() && /^user-[a-z0-9_-]+\.json$/.test(f.name))
+    .map((f) => {
+      const { name, id, role, kind } = JSON.parse(
+        fs.readFileSync(path.join(folder, f.name), 'utf8'),
+      )
+      return { id, name, role, kind: kind || 'person' }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+function provision(dir, name, role, kind = 'person') {
+  const file = memberFile(dir, name)
+  if (!roles.includes(role))
+    throw Error('Choose admin, member, editor or viewer.')
+  const token = name + '.' + random()
+  const entry = { name, role, kind, id: randomUUID(), digest: digest(token) }
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  try {
+    writeNew(file, JSON.stringify(entry))
+  } catch (e) {
+    if (e.code === 'EEXIST') throw Error('Member name already exists.')
+    throw e
+  }
+  return token
+}
 function member(command, name, role, out) {
   const dir = directory(),
     file = memberFile(dir, name)
@@ -65,12 +94,13 @@ function member(command, name, role, out) {
     fs.unlinkSync(file)
     return console.log('Removed ' + name)
   }
-  if (!roles.includes(role)) throw Error('Choose editor or viewer.')
-  const token = name + '.' + random()
-  const entry = { name, role, id: randomUUID(), digest: digest(token) }
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
-  writeNew(file, JSON.stringify(entry))
-  if (!out) return console.log(token)
+  const token = provision(
+    dir,
+    name,
+    role,
+    process.argv.includes('--agent') ? 'agent' : 'person',
+  )
+  if (!out || out === '--agent') return console.log(token)
   try {
     writeNew(out, token + '\n')
   } catch (e) {
@@ -145,15 +175,22 @@ function server() {
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       if (error) res.statusCode = 401
       res.end(
-        signIn.replace(
-          '<!--error-->',
-          error ? 'That access key was not accepted.' : '',
-        ),
+        signIn
+          .replace('<!--board-->', () => {
+            const id = new URL(req.url, base).searchParams.get('board')
+            return id && /^(main|[a-f0-9-]{36})$/.test(id)
+              ? '<input type="hidden" name="board" value="' + id + '">'
+              : ''
+          })
+          .replace(
+            '<!--error-->',
+            error ? 'That access key was not accepted.' : '',
+          ),
       )
       return null
     }
-    function redirect() {
-      res.writeHead(303, { Location: '/' })
+    function redirect(location = '/') {
+      res.writeHead(303, { Location: location })
       res.end()
       return null
     }
@@ -200,7 +237,12 @@ function server() {
         expires: Date.now() + maxAge * 1000,
       })
       res.setHeader('Set-Cookie', cookie(next, maxAge))
-      return redirect()
+      const board = new URLSearchParams(data).get('board')
+      return redirect(
+        board && /^(main|[a-f0-9-]{36})$/.test(board)
+          ? '/?board=' + board
+          : '/',
+      )
     }
     if (req.method === 'POST' && route === '/logout') {
       sessions.delete(sid)
@@ -221,12 +263,15 @@ function server() {
     res.setHeader('X-Forma-Role', user.role)
     if (route === '/Lab.html')
       return deny(403, 'Use the desktop HTML Lab for executable prototypes.')
-    if (user.role === 'viewer' && route === '/versions')
-      return deny(403, 'Version history requires editor access.')
+
     return user
   }
   return {
     file,
+    dir,
+    current(user) {
+      return verify(dir, user.name, user.digest)
+    },
     address,
     base,
     authenticate,
@@ -271,4 +316,12 @@ function client() {
     throw Error('Invalid team key file.')
   return { base, authorization: 'Bearer ' + key }
 }
-module.exports = { member, server, client, authorize, digest }
+module.exports = {
+  member,
+  server,
+  client,
+  authorize,
+  digest,
+  principals,
+  provision,
+}

@@ -26,6 +26,7 @@ node studio.cjs config
 | MCP tool | Purpose |
 | --- | --- |
 | `guide` | Learn a workflow, review rubric or layer schema |
+| `boards` (hosted) | List authorized projects, open a board or create one in an editable project |
 | `collaborate` | See who is working, claim a frame or release it |
 | `capture_url` | Visit a URL and save a searchable desktop and mobile pair with analysis |
 | `record_reference` | Save a screenshot, frame capture, source or note |
@@ -46,7 +47,7 @@ Rendering tools use a local Chromium browser. Forma looks for Chrome, Chromium o
 
 ## Host for a team
 
-[Deploy with Docker Compose or native Node](HOSTING.md) on an internal server. Each member signs in over HTTPS with an editor or viewer key. Agents use the same stdio command with `FORMA_SERVER` and `FORMA_TOKEN_FILE`. Use the dedicated `host` command for this deployment. The default desktop service stays on loopback.
+[Deploy with Docker Compose or native Node](HOSTING.md) on an internal server. Organize multiple projects and boards under one team. In **People & agents**, create one account per person or agent. Use **Project access** to set permissions and **Board access** to override them. [Set up your first admin and share a board](HOSTING.md#projects-boards-and-sharing). Agents use the same stdio command with `FORMA_SERVER`, `FORMA_TOKEN_FILE` and optionally `FORMA_BOARD_ID`. Use the dedicated `host` command for this deployment. The default desktop service stays on loopback.
 
 ## Work with agents
 

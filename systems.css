@@ -267,3 +267,31 @@ body[data-role] #lab {
     display: none;
   }
 }
+.allBoards {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 540;
+  text-decoration: none;
+  color: inherit;
+  padding: 8px;
+  border-radius: 7px;
+}
+.allBoards:hover {
+  background: #f2f2f4;
+}
+body[data-role] .title {
+  max-width: min(26vw, 310px);
+  left: 43%;
+}
+body[data-role] .title > :is(b, #project) {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 1320px) {
+  body[data-role] header .row.title {
+    display: none;
+  }
+}

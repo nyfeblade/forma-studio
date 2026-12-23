@@ -2,7 +2,9 @@
 // explicit reads and local project saves.
 function refImage(r, viewport = 'desktop') {
   return (
-    '/reference?id=' +
+    '/reference?' +
+    (boardId ? 'board=' + encodeURIComponent(boardId) + '&' : '') +
+    'id=' +
     encodeURIComponent(r.id) +
     '&viewport=' +
     viewport +

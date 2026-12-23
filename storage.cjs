@@ -221,4 +221,9 @@ function storage(paths = locations(), version = release) {
   }
   return { paths, open, save, checkpoint, recover, list }
 }
-module.exports = { locations, storage, writeNew }
+function readProject(file) {
+  const bytes = read(file)
+  if (!bytes) throw Error('Missing board file.')
+  return parse(bytes)
+}
+module.exports = { locations, storage, writeNew, readProject }

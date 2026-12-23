@@ -34,6 +34,12 @@ Each theme contains the same set of typed paths. The supported [DTCG 2025.10](ht
 
 Before a major change call checkpoint with {"revision":1}, substituting the latest revision from inspect. It saves a local copy including the reference library without incrementing the revision. Keep the returned ID for the handoff. Use the editor’s Version history to restore only when the user has requested it. A restore saves the previous project and creates a new revision for everyone. If the file on disk has changed, stop writing to that session and reopen the current file before reconciling edits.
 
+## Hosted project and board selection
+
+On a team server use the boards tool with `{"action":"list"}` to read only accessible projects and boards. The directory revision is separate from board revisions. Use `{"action":"open","board":"BOARD_ID"}` to switch this connection. A switch releases the old frame claims. Call inspect for the new boardId, revision, frames and brief before writing. Frame IDs and revision numbers can repeat on separate boards. A viewer can inspect and export but cannot modify content. An explicit board role takes precedence over a project grant.
+
+A project editor can call boards with `{"action":"createBoard","project":"PROJECT_ID","name":"Mobile flows","revision":1}` using the latest directory revision. A team admin can also use action createProject with a name and directory revision. Creation returns an ID and leaves the active board unchanged. Manage access through the admin UI. Board libraries are isolated. Use explicit library export and install to share approved components.
+
 ## Team coordination
 
 Call collaborate to see agents, frame claims and recent revisions. Include name and task to describe your scope. Use {"action":"claim","frame":"discover"} to reserve an existing frame and descendants for ten minutes. Repeat to renew. Use {"action":"release","frame":"discover"} when done. Omit frame on release to release every claim you own. A reservation limits edits by other MCP clients. Shared tokens and component masters can still affect the result. Reviewers can read reserved frames.
