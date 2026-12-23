@@ -53,6 +53,16 @@ After inspect, call visual with `{"action":"start","frame":"FRAME_ID","goal":"Pr
 
 Follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
 
+### Evidence and corrections
+
+`start` with an existing frame includes `before` at 390 and 1440. It analyzes layer geometry locally. `review` on an interactive frame and the first affected frame in MCP `apply` return lighter `visualFindings` at authored dimensions, without path parsing. For a rendered decision run `visual` with `{"action":"critique","frame":"home"}`.
+
+Each rendered candidate has `views[].findings` with `code`, `layers`, `evidence` and `repair`. A layer is an ID or an object with `instance` and `id`. The checks can highlight competing actions, distant step controls, error-like guidance, repeated focal text, excessive type sizes, unbalanced whitespace and large strokes cut by their viewBox. These are heuristics. Color cues use solid fills, hint detection uses English phrases, and path analysis samples up to eight large unfilled stroked paths. Resolve the causes of a cluster of risks. Do not hide information to silence a finding. Single signals remain advisory.
+
+`refine` returns before and after image pairs in that order. Within each pair the phone is first. Read `changes` by width for `cleared`, `remaining`, `introduced`, `blockersBefore` and `blockersAfter`. A fix limited to 320 or 768 can clear a geometry failure without cosmetic changes to an already approved, byte-identical pair. A real visual refinement is still required. Drafts, comparisons and reviewer feedback stay out of exported designs.
+
+The optional reviewer receives the goal and rendered pairs. It returns `{"reviews":[{"verdict":"pass","findings":["specific evidence"]}]}` with one review per pair. For a refinement the old and new pairs are shuffled. Also return top-level `preferred` as 1, 2 or `"tie"`. The new pair must win and pass. If the reviewer is unavailable, retry with `{"action":"refine","revision":1,"id":"B","reason":"Retry review","ops":[]}`. A passing check cannot guarantee visual excellence, accessibility or correct behavior.
+
 ## Components, vector paths and text
 
 - On an instance, map `variants` from state names to component IDs. Set `variant` for the initial key and `variantKey` to a Play variable. Example props are `{"ref":"defaultCard","variants":{"true":"selectedCard"},"variantKey":"selected","setKey":"selected","playAction":"toggle"}`. Give equivalent text layers the same slot name so an override follows a variant. Use `swaps` to map a nested instance ID to another master ID. The original masters stay linked.

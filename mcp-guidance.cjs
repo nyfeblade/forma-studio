@@ -1,6 +1,7 @@
 // Only trusted, built-in guidance belongs in the handshake. Board copy, URLs,
 // member names and notes are data. Never interpolate them into instructions.
 const { scopes, prototypeControls, layout } = require('./engine')
+const craft = require('./craft.cjs')
 
 const selectBoard =
   'Choose the requested board with boards {"action":"list"} then boards {"action":"open","board":"ID"}. If the target is ambiguous, ask before choosing.'
@@ -11,7 +12,7 @@ const viewer =
 const design =
   'Start from the user’s main action and success criteria. Check open comments and proposals guidance. Inspect library tokens, modes and component states before drawing replacements. Use editable layers, responsive stacks or grids and clear visual hierarchy.'
 const visualWorkflow =
-  'For new UI or redesigns ALWAYS call visual start. Before writing the primary screen render two distinct compositions in visual directions. Inspect both widths, refine the stronger draft, then commit only after it passes. Use apply for companion screens or small edits. Never bypass a rejection.'
+  'For new UI or redesigns ALWAYS call visual start. Before writing the primary screen render two distinct compositions in visual directions. Inspect both widths. Fix weak hierarchy and generic styling with refine. Compare before/after. Commit only on improvement and pass. Use apply for companion screens or small edits. Never bypass rejection.'
 const edit =
   'Before edits check collaborate status and locks. Claim a frame for sustained work and release it when done. Save a checkpoint before broad changes. Preview alternatives with proposals. Use small apply batches with the current revision. On conflict or merged edits inspect again and reconcile. Use personal undo or redo only when requested.'
 const verify =
@@ -21,7 +22,7 @@ const help =
 function instructions(board) {
   const readOnly = board?.role === 'viewer'
   return [
-    'Forma design studio. Use only the steps relevant to the requested task.',
+    'Forma design studio. Use relevant steps only.',
     board
       ? start +
         ' To switch boards, use boards list and open, then inspect again.'
@@ -158,6 +159,12 @@ function reviewFrame(prepared, frame) {
   return {
     actions,
     controls,
+    ...(all.length
+      ? {
+          visualFindings: craft.analyze(prepared, frame.id, { paths: false })
+            .findings,
+        }
+      : {}),
     ...(all.length > controls.length && { controlsTruncated: true }),
   }
 }
@@ -562,6 +569,12 @@ function afterEdit(doc, ops, merged, prepared) {
     tip: frame
       ? 'Check every affected frame after the final edit. Verify both sides of breakpoints and inspect phone and desktop images. Start Play at the flow entry so later screens inherit real state. Assert boundary cases and the return path. Report evidence and gaps without changing handoff status unless requested.'
       : 'Inspect changes and confirm affected frames before verifying.',
+    ...(frame && prepared?.map.get(frame)
+      ? {
+          visualFindings: craft.analyze(prepared, frame, { paths: false })
+            .findings,
+        }
+      : {}),
     sampleFrames: [...frames].slice(0, 8),
     ...(reuse && { reuse }),
     suggestions,

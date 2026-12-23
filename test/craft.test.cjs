@@ -1,0 +1,250 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const E = require('../engine')
+const craft = require('../craft.cjs')
+const { PNG } = require('pngjs')
+const { createVisual } = require('../visual.cjs')
+const { vision } = require('../visual-critic.cjs')
+function fixture() {
+  const layer = (id, type, x, y, w, h, props = {}) => ({
+    id,
+    name: id,
+    parent: 'screen',
+    type,
+    x,
+    y,
+    w,
+    h,
+    ...props,
+  })
+  const text = (id, text, x, y, w, size = 16, fill = '#17284c') =>
+    layer(id, 'text', x, y, w, size * 2, { text, size, fill })
+  return {
+    name: 'Seats',
+    revision: 1,
+    tokens: { warning: '#bf240c' },
+    nodes: [
+      { id: 'main', name: 'Main', type: 'page' },
+      layer('screen', 'frame', 0, 0, 1440, 900, {
+        parent: 'main',
+        fill: '#ffffff',
+      }),
+      text('title', 'Reserve seats', 16, 20, 272, 24),
+      text('label', 'Seats', 16, 160, 70),
+      text('count', '1', 180, 160, 28),
+      text('hint', 'Up to 9 seats', 16, 202, 245, 14, '$warning'),
+      layer('sub', 'rect', 116, 153, 46, 46, {
+        fill: '#17284c',
+        playAction: 'back',
+      }),
+      layer('add', 'rect', 210, 153, 46, 46, {
+        fill: '#17284c',
+        playAction: 'back',
+      }),
+      text('dec', '−', 116, 160, 46, 16, '#ffffff'),
+      text('inc', '+', 210, 160, 46, 16, '#ffffff'),
+      layer('graphic', 'path', 16, 75, 270, 70, {
+        path: 'M0 0 Q50 -50 100 40',
+        viewBox: '0 0 100 60',
+        fill: 'none',
+        stroke: '#0c435b',
+        strokeWidth: 2,
+      }),
+    ],
+  }
+}
+function analyze(d) {
+  return craft.analyze(E.layout(d), 'screen').findings
+}
+test('coinciding visual risks are actionable, a single choice or intentional whitespace is not a veto', () => {
+  const d = fixture()
+  const original = analyze(d)
+  assert.equal(craft.needsRevision(original), true)
+  assert.deepEqual(original.find((f) => f.code === 'status-cue').layers, [
+    'hint',
+  ])
+  assert.match(original.find((f) => f.code === 'vector-crop').evidence, /top/)
+  assert.ok(original.find((f) => f.code === 'vertical-balance'))
+  const hint = d.nodes.find((n) => n.id === 'hint')
+  hint.text = 'Limit reached'
+  d.nodes.find((n) => n.id === 'graphic').path = 'M0 0 Q50 80 100 0'
+  const after = analyze(d)
+  assert.deepEqual(
+    after.map((f) => f.code),
+    ['control-group', 'vertical-balance'],
+  )
+  assert.equal(craft.needsRevision(after), false)
+  assert.deepEqual(
+    craft.changes(
+      [{ width: 1440, findings: original }],
+      [{ width: 1440, findings: after }],
+    )[0].cleared,
+    ['status-cue', 'vector-crop'],
+  )
+  d.nodes.find((n) => n.id === 'add').hidden = true
+  assert.deepEqual(
+    analyze(d).map((f) => f.code),
+    ['vertical-balance'],
+  )
+})
+test('resolved instance evidence identifies the outer use without leaking raw layers in measurements', () => {
+  const d = fixture()
+  for (const n of d.nodes) if (n.parent === 'screen') n.parent = 'master'
+  d.nodes.push(
+    {
+      id: 'master',
+      name: 'Seats control',
+      type: 'component',
+      parent: 'main',
+      x: 0,
+      y: 0,
+      w: 280,
+      h: 250,
+    },
+    {
+      id: 'use',
+      name: 'Use',
+      type: 'instance',
+      parent: 'screen',
+      ref: 'master',
+      x: 20,
+      y: 20,
+      w: 280,
+      h: 250,
+    },
+  )
+  const r = craft.analyze(E.layout(d), 'screen')
+  assert.deepEqual(r.findings.find((f) => f.code === 'status-cue').layers, [
+    { instance: 'use', id: 'hint' },
+  ])
+  assert.doesNotMatch(JSON.stringify(r.measurement), /Up to 9/)
+})
+test('a configured comparison uses anonymous pairs and validates the preference', async (t) => {
+  const answer = {
+    reviews: [1, 2].map(() => ({ verdict: 'pass', findings: ['Legible.'] })),
+    preferred: 2,
+  }
+  const config = {
+    FORMA_CRITIC_URL: 'http://127.0.0.1:1234',
+    FORMA_CRITIC_MODEL: 'mock',
+  }
+  t.mock.method(global, 'fetch', async (url, opts) => {
+    const payload = JSON.parse(opts.body)
+    assert.equal(
+      payload.messages[1].content.filter((p) => p.type === 'image_url').length,
+      4,
+    )
+    assert.doesNotMatch(
+      JSON.stringify(payload),
+      /draft id|previous version|after version/i,
+    )
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify(answer) } }],
+      }),
+    }
+  })
+  const pair = [Buffer.from('phone'), Buffer.from('wide')]
+  const call = () => vision([pair, pair], 'Pick seats', config, true)
+  assert.deepEqual(
+    (await call()).map((x) => x.preference),
+    ['weaker', 'preferred'],
+  )
+  answer.preferred = 'tie'
+  assert.ok((await call()).every((r) => r.preference === 'tie'))
+  delete answer.preferred
+  await assert.rejects(call(), /preference/)
+  answer.preferred = 3
+  await assert.rejects(call(), /preference/)
+  await assert.rejects(
+    vision([pair], '', { ...config, FORMA_CRITIC_URL: 'http://example.org' }),
+    /HTTPS/,
+  )
+})
+test('refine reports paired renders and changes, refuses churn and a tie, and commits only a passing improvement', async () => {
+  const doc = fixture()
+  const edits = []
+  let prefer = 'preferred'
+  const visual = createVisual({
+    api: async (_, body) => {
+      if (body) edits.push(body)
+      return doc
+    },
+    render: async (d) => {
+      const p = new PNG({ width: 50, height: 30 })
+      const k = d.nodes.find((n) => n.id === 'title').x
+      for (let i = 0; i < 1500; i++)
+        p.data.set([i % 50 < k ? 10 : 255, 50, 100, 255], 4 * i)
+      return PNG.sync.write(p)
+    },
+    review: async (groups, goal, config, comparison) => {
+      if (prefer === 'offline') throw Error('outage')
+      assert.equal(groups.length, 2)
+      return groups.map(() => ({
+        verdict: 'pass',
+        findings: ['Review'],
+        ...(comparison ? { preference: prefer } : {}),
+      }))
+    },
+  })
+  const args = { revision: 1, frame: 'screen', goal: 'Change seats' }
+  const before = await visual.run({ ...args, action: 'start' })
+  assert.equal(before.before[1].needsRevision, true)
+  const set = (id, props) => ({ op: 'set', id, props })
+  const move = (x) => set('title', { x })
+  const d = {
+    name: 'Plan',
+    composition: 'Small',
+    typography: 'Large',
+    imagery: 'Line',
+    ops: [],
+  }
+  const read = (res) => JSON.parse(res.content[0].text).candidates[0]
+  await assert.rejects(
+    visual.run({
+      ...args,
+      action: 'directions',
+      directions: [d, { ...d, ops: [move(32)] }],
+    }),
+    /too similar/,
+  )
+  const first = await visual.run({
+    ...args,
+    action: 'directions',
+    directions: [
+      d,
+      { ...d, ops: [move(32), set('title', { size: 34, h: 80 })] },
+    ],
+  })
+  assert.equal(read(first).verdict, 'revise')
+  const base = {
+    revision: 1,
+    id: 'A',
+    reason: 'Keep the seat adjustment clear',
+  }
+  const commit = () => visual.run({ ...base, action: 'commit' })
+  const refine = (...ops) => visual.run({ ...base, action: 'refine', ops })
+  const churn = await refine(move(20))
+  assert.equal(read(churn).verdict, 'revise')
+  await assert.rejects(commit(), /blockers/)
+  await assert.rejects(refine(move(16)), /repeats/)
+  prefer = 'tie'
+  const r = await refine(
+    move(23),
+    set('hint', { fill: '#17284c' }),
+    set('graphic', { viewBox: '0 -40 100 100' }),
+  )
+  assert.equal(r.content.filter((x) => x.type === 'image').length, 4)
+  assert.ok(read(r).changes[0].cleared.includes('status-cue'))
+  await assert.rejects(commit(), /blockers/)
+  assert.equal(edits.length, 0)
+  prefer = 'offline'
+  assert.equal(read(await refine(move(25))).vision.verdict, 'unavailable')
+  await assert.rejects(commit(), /blockers/)
+  prefer = 'preferred'
+  const result = read(await refine())
+  assert.equal(result.verdict, 'pass', JSON.stringify(result.views))
+  await commit()
+  assert.equal(edits.length, 1)
+})

@@ -1524,7 +1524,7 @@
       warnings: L.resolve(d, map, children, options, lines, width, textStep),
     }
   }
-  function measure(prepared, id) {
+  function measure(prepared, id, onLayer) {
     const { d, map, warnings } = prepared,
       frame = map.get(id)
     if (!frame || frame.type === 'page') throw Error('Choose a screen or layer')
@@ -1543,6 +1543,9 @@
         w: n.w * sx,
         h: n.h * sy,
       })
+      // Internal inspection may need resolved overrides. Keep layer data out
+      // of the public measurement (which also travels over MCP).
+      onLayer?.(bounds[bounds.length - 1], n)
       if (n.type === 'text' && !n.inputType) {
         const rows = lines(n)
         if (rows.some((row) => width(row, n) > n.w + 0.5))
@@ -2544,6 +2547,7 @@
     svg,
     review,
     interactionInfo,
+    isControl,
     prototypeControls,
     children,
     escape,

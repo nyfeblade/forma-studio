@@ -7,6 +7,10 @@ description: Critique or QA a Forma Studio design against its brief, linked fram
 
 Start with the customer, action and expected result in one sentence. Name the most likely mistake and how the customer should recover. Write an observable acceptance test before judging the design. Preserve the latest human direction, applicable pins and approved components. Prefer a frame-specific exception to a general preference. Surface conflicting directions before editing. Keep typography-led, restrained or monochrome work that way when the brief calls for it.
 
+## Release decision
+
+Call `visual` action `critique` on each changed screen. Read the layer evidence at each width and inspect the pixels. Name the first three things that draw attention. Check that their order fits the decision. A tidy but interchangeable result needs a concrete compositional revision. Keep deliberate whitespace and quiet styles. Look for copied graphic panels that overwhelm the subject, accidental cropping, repetitive type roles, secondary controls or hints that shout over the next step. Compare the same regions before and after a change. Reject cosmetic churn or improvements at one width that break the other. Treat independent preference as advice about the render, never saved human taste.
+
 ## Targeted UX review
 
 Use the [UI UX Pro Max web quick reference](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/.claude/skills/ui-ux-pro-max/references/quick-reference.md) as a source of specific usability questions. This skill includes an offline selection adapted from Next Level Builder under the [MIT license](../../../ProMax-LICENSE). Use `review {"frame":"FRAME_ID","grouped":true}` for a short selection. Focus it with `topic` if needed. Do not install a dependency, send board data to a search service, apply an industry palette or generate a replacement design system. Product-category direction requires explicit opt-in.
