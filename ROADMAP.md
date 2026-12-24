@@ -1,5 +1,11 @@
 # Forma roadmap
 
+## 1.18 · Comparing alternatives
+
+[Private exploration](schema.md#compare-the-alternatives) connects content to layout experiments, checks structure separately at each width, and lets an agent replace a weak draft or branch a third one. Anonymous local ballots compare two private drafts in both orders. [Tests](test/exploration.test.cjs) cover similar designs, preserved alternatives, missing controls, revision conflicts and inconsistent votes.
+
+Open work includes calibrating the comparisons on sparse screens, large repeated component sets and writing systems with different reading orders. Test whether people can choose more accurately and which alternatives they prefer without labels. A change in structure is evidence of exploration. It leaves those questions open.
+
 ## 1.17 · Editable art direction
 
 `visual start` connects a real subject, controls, references and pins to two different ways of organizing a screen. Agents can [compose and inspect a private study](schema.md#private-art-studies) using the supplied identity, test the result on the actual board in private directions, and reuse the approved components. Artwork placement, distortion and the strongest contrast regions are reported by width. [Native study tests](test/creative.test.cjs) and the two-client MCP suite cover validation, scoping, proportional placement and commit.

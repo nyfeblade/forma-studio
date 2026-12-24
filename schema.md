@@ -81,6 +81,24 @@ After inspect, call visual with `{"action":"start","frame":"FRAME_ID","goal":"Pr
 
 Follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
 
+### Compare the alternatives
+
+Read `start.exploration`. The proposed routes draw on the current frame, including repeated values such as times or prices. The starting experiments can vary between connections. They stay stable on repeated calls for the same frame and content within a connection. The analysis of a given layout is deterministic. Honor approved direction and real task constraints.
+
+Compare `originality.comparisons` and each candidate’s `judgment` with the actual renders. For each pair at 390 and 1440, Forma measures visible layer bounds in frame coordinates, matching stable IDs including instance context, then unique text. It samples up to 24 controls and 40 other text layers. It checks order, relative distance, the number of moved elements and repeated control regions with shared labels. A single enlarged heading or reordered details in the same set of large buttons can still leave the task unchanged. Changes in visible control counts merit a Play check. Conditional layers, clipped or occluded content, large instances and changed copy need manual inspection. Sparse or ambiguous matches return `inconclusive`. Inspect the strongest contrast, the apparent task and the most costly tradeoff. There is no numerical taste score.
+
+- `different` indicates structural change on both views. `one-width` identifies convergence or insufficient evidence at one size. `variation` identifies close structures at both. Identical and cosmetic proposals can be rejected before preview.
+- If all pairs are variations, or two alternatives diverge at one size but reuse the same repeated choice regions at the other, `needsAlternative` pauses refine, improve-by-ID and commit. Follow `retry` with real incremental operations. An approved fixed composition can be improved directly by frame.
+- Before refining, `diverge` changes one draft in place or adds C when `branch:true` is set on a pair. The chosen draft supplies the starting operations. Keep the same facts and behavior. Rejected edits leave the set intact. Subsequent changes to a trio must replace one member. A third experiment can legitimately converge at one size. Compare every pair and choose the best solution to the task even if it was the first draft. An advisory or a pass alone is insufficient.
+
+For instance, starting from a draft with an intro, a workshop time and a title, align times at the left of the corresponding titles instead of centering them underneath. Adapt this fragment to every related row and viewport.
+
+```json
+{"action":"diverge","id":"B","revision":1,"branch":true,"reason":"Make it possible to compare starting times before reading the topics.","ops":[{"op":"set","id":"time","props":{"x":20,"y":130,"w":70}},{"op":"set","id":"title","props":{"x":108,"y":130,"w":230}}]}
+```
+
+For a local comparison call `{"action":"blind","drafts":["A","C"],"revision":1,"width":390}`. Use two current, distinct private IDs on one frame. Width defaults to 390 or use 1440. Omit frame, study, reference, compareTo and independent. The ballot uses cached previews and makes no external request. Give `reveal` the returned ID, choice A, B or tie and a reason for each order. The ballot labels refer to positions. The final source gives the original first and second IDs, and `won` describes the first requested draft. Inconsistent votes and ties have no winner. Changed previews, lost drafts or a revision change invalidate the ballot. Seeing an earlier labeled draft can influence a reviewer. A self-comparison is distinct from independent human feedback.
+
 ### Private improvements
 
 Use `visual` for each call. Start with `inspect`. Here the board is at revision 7. Substitute the actual IDs and revision.

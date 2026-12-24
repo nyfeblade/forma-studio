@@ -8,6 +8,12 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 [Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 23 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
+## Explore different designs
+
+Ask the connected agent to redesign a screen. `visual start` looks at its content and controls and suggests two experiments. For example, someone comparing workshops could scan a common time axis or choose by subject. Preserve the same facts and test both arrangements on phones and desktops.
+
+`visual directions` compares the position, order and grouping of real labels and controls. It calls out similar structures, repeated choices in unchanged containers and visible controls that disappear. An agent can [branch a third private design](schema.md#compare-the-alternatives) using `visual diverge` and compare drafts in both orders with `visual blind`. Only an explicit commit of a refined, passing design changes the board. No model or external service is required for these local checks.
+
 ## Art direction from the brief
 
 When an agent calls `visual start`, Forma identifies likely subjects and controls, relevant references and pinned feedback. The agent chooses one relationship to carry forward and explores two compositions. Compare their dominant regions and how well the task survives at phone size. Decide what still feels specific when the brand is covered.
