@@ -114,9 +114,23 @@ function rhythm(text, findings, p) {
     }
   }
 }
-function analyze(p, frame, layers, findings, image, focus = {}) {
+function analyze(p, frame, layers, findings, image, focus = {}, measurement) {
   const root = p.map.get(frame)
   const visible = layers.filter((b) => b.w > 0 && b.h > 0)
+  for (const id of new Set(Object.values(focus))) {
+    const layer = p.map.get(id)
+    if (
+      layer?.type !== 'instance' ||
+      layer.opacity === 0 ||
+      visible.some((b) => b.id === id)
+    )
+      continue
+    const b = (measurement || E.measure(p, frame)).bounds.find(
+      (b) => b.id === id && !b.instance,
+    )
+    if (b && b.x < root.w && b.y < root.h && b.x + b.w > 0 && b.y + b.h > 0)
+      visible.push({ ...b, type: 'instance' })
+  }
   const text = visible.filter(
     (b) =>
       b.type === 'text' &&

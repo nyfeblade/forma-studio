@@ -13,7 +13,7 @@ const viewer =
 const design =
   'Start from the user’s main action and success criteria. Check open comments and proposals guidance. Inspect library tokens, modes and component states before drawing replacements. Use editable layers, responsive stacks or grids and clear visual hierarchy.'
 const visualWorkflow =
-  'For new UI or redesigns ALWAYS call visual start. Before writing the primary screen render two distinct compositions in visual directions. Inspect both sizes. Try visual improve privately or refine with ops. Check gains against the original. Commit only on improvement and pass. Use apply for related or small edits. Never bypass rejection.'
+  'For new UI or redesigns ALWAYS call visual start. Follow artDirection. For packaging or covers, try visual compose first. Use visual directions for two private compositions. Inspect both sizes. Use improve or refine before commit. Require a visible gain and pass. Never bypass rejection.'
 const edit =
   'Before edits check collaborate status and locks. Claim a frame for sustained work and release it when done. Save a checkpoint before broad changes. Preview alternatives with proposals. Use small apply batches with the current revision. On conflict or merged edits inspect again and reconcile. Use personal undo or redo only when requested.'
 const verify =
@@ -31,7 +31,7 @@ function instructions(board) {
     readOnly ? viewer : edit + ' Respect viewer access on other boards.',
     design,
     ...(readOnly ? [] : [visualWorkflow]),
-    'Read active references by id. Run visual critique with focus.subject and focus.action. Use references {id,compareTo,app,width,proof} to locate drift. Skip superseded sources.' +
+    'Read active references by id. Run visual critique with focus.subject and focus.action. Use references {id,compareTo,width,critique:true} for inspiration. Only request proof with an app source. Skip superseded sources.' +
       (readOnly
         ? ''
         : ' When requested, use capture_url for public desktop and mobile references, record_reference for screenshots or notes, import_url for editable layers.'),

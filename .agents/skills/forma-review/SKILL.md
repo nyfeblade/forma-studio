@@ -11,6 +11,10 @@ Start with the customer, action and expected result in one sentence. Name the mo
 
 Call `visual` action `critique` on each changed screen. Read the layer evidence at each width and inspect the pixels. Name the first three things that draw attention. Check that their order fits the decision. A tidy but interchangeable result needs a concrete compositional revision. Keep deliberate whitespace and quiet styles. Look for copied graphic panels that overwhelm the subject, accidental cropping, repetitive type roles, secondary controls or hints that shout over the next step. Compare the same regions before and after a change. Reject cosmetic churn or improvements at one width that break the other. Treat independent preference as advice about the render, never saved human taste.
 
+## Art direction
+
+Read `creativeReview` after comparing the renders yourself. Trace the leading region on both screens. For a composed study inspect the print, silhouette, text at actual size and the relationship to the action. Check for stretching, clipped creases, unreadably small information and a label that repeats the rest of the layout. For information-led work judge whether the visual hierarchy tells the same story as the content. Compare against the real reference and keep or avoid pins. Treat identity and task fit as separate judgments.
+
 ## Test the critique
 
 1. Give `visual critique` the intended `focus.subject` and `focus.action` layer IDs. Look at both thumbnails before reading the result. State what draws attention, why the arrangement belongs to this product and the strongest objection. Compare that judgment with each view’s `read.strengths`, `challenge`, `emphasis` and `ambiguity`. Contrast can highlight an illustration more strongly than its subject.

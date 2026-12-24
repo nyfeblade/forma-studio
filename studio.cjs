@@ -1250,7 +1250,7 @@ const tools = {
       proof: {
         type: 'string',
         enum: ['difference'],
-        description: 'Append a changed-pixel map for app versus frame or Play.',
+        description: 'Requires app, appFile or appState. For inspiration alone omit proof and use critique:true.',
       },
       play: {
         type: 'boolean',

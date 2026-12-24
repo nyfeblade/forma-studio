@@ -1,5 +1,11 @@
 # Forma roadmap
 
+## 1.17 · Editable art direction
+
+`visual start` connects a real subject, controls, references and pins to two different ways of organizing a screen. Agents can [compose and inspect a private study](schema.md#private-art-studies) using the supplied identity, test the result on the actual board in private directions, and reuse the approved components. Artwork placement, distortion and the strongest contrast regions are reported by width. [Native study tests](test/creative.test.cjs) and the two-client MCP suite cover validation, scoping, proportional placement and commit.
+
+Open questions include whether people prefer the result in blind comparisons, whether distinct briefs retain different identities, and whether a small illustration communicates enough without duplicating essential text. Additional media and non-product interactions need separate calibration.
+
 ## 1.16 · Private visual improvement
 
 Agents can [specify intended hierarchy, inspect contrasting regions and test repairs](schema.md#private-improvements). The local reviewer studies spacing, competing focal points, repeated baselines and quiet bands in a reference. It suggests relationships to preserve and a design experiment. Deliberate exceptions are scoped to a review. Native edits are tested privately, with named findings tracked against the starting design at each width. A configured visual reviewer still checks both orders.

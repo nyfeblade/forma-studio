@@ -102,6 +102,7 @@ function assess(doc, frame, size, image, focus, exceptions) {
     findings,
     decoded,
     focus,
+    m,
   )
   const seen = m.bounds.filter((b) => !b.instance).map((b) => p.map.get(b.id))
   const texts = seen.filter((n) => n.type === 'text' && n.text?.trim())

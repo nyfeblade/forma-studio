@@ -11,7 +11,9 @@ const craft = require('./craft.cjs')
 const catalog = require('./studies/catalog.json')
 const str = { type: 'string' },
   ops = { type: 'array', items: { type: 'object' }, maxItems: 500 }
+const creative = require('./creative.cjs')
 const actions = [
+  'compose',
   'start',
   'study',
   'directions',
@@ -26,10 +28,11 @@ const actions = [
   'discard',
 ]
 const tool = [
-  'For new UI or redesigns start here after inspect. start returns local issues, visual studies and a recipe. directions previews 2–3 private native designs using shared ops plus per-direction ops. Read the likely first read and highest-impact issue. improve with revision and frame or private id tests native repairs in a new private draft. Supply focus.subject and focus.action when ambiguous. Use refine with incremental ops for custom work. Verify gains at both sizes before commit. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
+  'For new UI or redesigns start here after inspect. start returns artDirection, evidence and a workflow. For packaging or cover studies, compose with frame, revision and art first. Inspect its proof and place the private component refs in directions. directions previews 2–3 private native designs using shared ops plus per-direction ops. Read the likely first read and highest-impact issue. improve with revision and frame or private id tests native repairs in a new private draft. Supply focus.subject and focus.action when ambiguous. Use refine with incremental ops for custom work. Verify gains at both sizes before commit. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
   {
     action: { ...str, enum: actions },
     frame: str,
+    art: creative.schema,
     focus: {
       type: 'object',
       properties: { subject: str, action: str },
@@ -306,7 +309,7 @@ const plan = [
   'Follow active reference pins only for the details named. Treat project guidance as the default and honor specific frame exceptions. Choose one unmistakable visual idea. Ground it in the brief, reference notes and saved preferences. Use the identity on the actual subject rather than making the entire interface a copy of the reference. Preserve the task, controls and true data. Avoid fake navigation, promises and filler.',
   'Critique the obvious solution BEFORE drawing. Describe what would make it look like a competent template. Try two genuinely different visual ideas, not two sizes of one poster. For a physical subject consider a believable object with silhouette, material, seams, lighting and real scale using editable geometry. For information UI let the content itself drive the signature composition. Respect intentional minimalism and the human direction.',
   'At desktop size compose the whole viewport. Balance the main group below the masthead, give the eye a clear path to the action, avoid an empty lower third or a phone layout adrift. On phones recompose and simplify. Pair related values and controls tightly, keep secondary controls light with generous targets, and keep ordinary guidance calm until an error occurs. Never fill space with invented content.',
-  'Before writing the primary screen, use visual directions. Put all common edits (including new parents) in top-level ops. Supply two directions with name, composition, typography, imagery and ops each. One may have empty ops to use the shared base. The other must change spatial hierarchy, scale or framing, not just color. Each builds from the SAME base. No drafts touch the board.',
+  'Before writing the primary screen, use visual directions. Put all common edits (including new parents) in top-level ops. Supply two directions with name, composition, typography, imagery and ops each. One may have empty ops to use the shared base. The other must change spatial hierarchy, scale or framing, not just color. Each builds from the SAME base. No drafts touch the board. Put each hit target above its artwork and caption or let the group handle the click. Verify centers in Play.',
   'Read the first three things that catch your eye in each render. Name one decision that gives this identity and the strongest reason a senior designer would reject it. Use improve with id and revision to test native corrections privately. Use refine with reason and incremental ops to address the remaining weakness. Compare both versions, address findings and repeat if weaker or merely tidy. Use commit with that id, revision and reason only after a pass. Apply the winning system to companion screens. Use critique on each and test Play before delivery.',
   'Use blind against a matching human example or supplied UI reference when available. Call reveal with the current id, choice and reason for each order before learning identities. Inspect any inconsistent judgments. A model vote is never a human preference.',
 ]
@@ -350,7 +353,14 @@ const sizes = [
 ]
 const screen = (doc, id) =>
   doc.nodes.some((n) => n.type === 'frame' && n.id === id && !n.hidden)
-async function renderPair(doc, frame, render, focus = {}, exceptions = []) {
+async function renderPair(
+  doc,
+  frame,
+  render,
+  focus = {},
+  exceptions = [],
+  studies = [],
+) {
   check(
     screen(doc, frame),
     'Choose a visible frame. On a blank board include an add frame operation in the shared ops.',
@@ -368,9 +378,24 @@ async function renderPair(doc, frame, render, focus = {}, exceptions = []) {
     )
     const data = await render(doc, frame, size)
     views.push(critic.assess(doc, frame, size, data, focus, exceptions))
-    images.push(critic.thumbnail(data))
     const { bounds } = E.measure(p, frame)
-    anchors.push(craft.composition(p, frame, bounds))
+    const placements = creative.read(p, frame, studies, size.width, bounds)
+    if (placements.length) {
+      views.at(-1).artwork = placements
+      for (const b of placements)
+        if (b.concern) {
+          if (b.distorted) views.at(-1).blockers.push(b.id + ' · ' + b.concern)
+          else views.at(-1).concerns.push(b.id + ' · ' + b.concern)
+        }
+    }
+    images.push(critic.thumbnail(data))
+    const summary = craft.composition(p, frame, bounds)
+    if (
+      summary &&
+      placements.some((b) => b.form !== 'print face' && b.areaPercent >= 2.4)
+    )
+      summary.art = true
+    anchors.push(summary)
     shape.push(
       bounds
         .filter((n) => n.id !== frame && !n.instance)
@@ -422,6 +447,7 @@ async function renderPair(doc, frame, render, focus = {}, exceptions = []) {
     exceptions,
     diagnoses: intelligence.diagnose(views),
     design: intelligence.review(views),
+    creativeReview: creative.compare(views),
   }
 }
 const fingerprint = (image) => createHash('sha256').update(image).digest('hex')
@@ -529,8 +555,10 @@ function blindBallot(trial) {
 function createVisual({ api, render, normalize, review, compare }) {
   let workspace, trial
   const forks = new Map()
+  const studies = new Map()
   function reset() {
     forks.clear()
+    studies.clear()
     workspace = trial = undefined
   }
   async function run(a) {
@@ -566,8 +594,8 @@ function createVisual({ api, render, normalize, review, compare }) {
     if (a.action === 'discard') {
       if (a.id) {
         check(
-          forks.delete(a.id),
-          'Choose an improvement draft ID or omit id to discard all.',
+          forks.delete(a.id) || studies.delete(a.id),
+          'Choose an improvement draft or study ID or omit id to discard all.',
         )
         return { discarded: true, id: a.id }
       }
@@ -580,6 +608,8 @@ function createVisual({ api, render, normalize, review, compare }) {
         : '/doc',
     )
     const revision = doc.revision
+    for (const [id, s] of studies)
+      if (s.revision !== revision) studies.delete(id)
     const requireRevision = () =>
       check(
         a.revision === revision,
@@ -599,13 +629,14 @@ function createVisual({ api, render, normalize, review, compare }) {
         (r) =>
           r.image &&
           r.role !== 'app' &&
-          /\b(packaging|packshot|product photo|physical product|merchandise|book cover|album cover|bottle|package design)\b/i.test(
+          /\b(packaging|packshot|product photo|physical product|merchandise|book cover|album cover|bottle|package design|poster|flyer|carton|pouch)\b/i.test(
             [r.name, r.source, r.notes].join(' '),
           ),
       )
       const result = {
         revision,
         budget: E.layerBudget(doc),
+        artDirection: creative.brief(doc, a.frame, active, objects),
         exploration: {
           requirement:
             'Make two different answers to the brief. Change the relationship of the largest subject, main action and supporting information. If the same artwork could drop into both without rethinking the layout, start again. Keep all explicit human constraints, including approved minimalism.',
@@ -935,6 +966,14 @@ function createVisual({ api, render, normalize, review, compare }) {
           : {}),
         revision,
         frame: a.frame,
+        followUps: item.diagnoses
+          .map(({ code, widths, layers, experiment }) => ({
+            code,
+            widths,
+            layers,
+            experiment,
+          }))
+          .slice(0, 3),
         advice: comparisons.length
           ? 'Study the matched views after the frame previews. Distinguish app drift from intentional design choices. Check the pins, explain one design decision, fix the responsible layer or implementation and recapture the same state.'
           : 'If revise, correct the issue and repeat. Supply an active reference, app capture or configured appState to check fidelity. Test Play separately.',
@@ -950,6 +989,25 @@ function createVisual({ api, render, normalize, review, compare }) {
       return response
     }
     requireRevision()
+    if (a.action === 'compose') {
+      check(!a.ops && !a.directions, 'Use native ops in directions or refine.')
+      check(
+        studies.size < 8,
+        'Discard a private study before creating another.',
+      )
+      const study = creative.prepare(doc, a, [...studies.values()])
+      check(
+        !forks.has(study.id) && !['A', 'B', 'C'].includes(study.id),
+        'Use a distinct study id.',
+      )
+      const proof = creative.proof(doc, study)
+      const bytes = await render(proof.doc, proof.id, {
+        width: 764,
+        height: 510,
+      })
+      studies.set(study.id, study)
+      return { content: [block(creative.describe(study)), image(bytes)] }
+    }
     if (a.action === 'improve') {
       for (const [key, value] of forks)
         if (value.revision !== revision) forks.delete(key)
@@ -983,7 +1041,9 @@ function createVisual({ api, render, normalize, review, compare }) {
       const goal = original ? studio.goal : a.goal || doc.brief
       const exceptions = a.exceptions || original?.exceptions || []
       const base = {
-        ...(await renderPair(design, frame, render, focus, exceptions)),
+        ...(await renderPair(design, frame, render, focus, exceptions, [
+          ...studies.values(),
+        ])),
         ops,
       }
       // Keep the starting evidence when another experiment branches
@@ -1022,7 +1082,9 @@ function createVisual({ api, render, normalize, review, compare }) {
           attempt.skipped = [String(error.message).slice(0, 220)]
           continue
         }
-        const pair = await renderPair(next, frame, render, focus, exceptions)
+        const pair = await renderPair(next, frame, render, focus, exceptions, [
+          ...studies.values(),
+        ])
         if (
           original &&
           studio.history
@@ -1202,7 +1264,12 @@ function createVisual({ api, render, normalize, review, compare }) {
           'Each direction needs a name, composition, typography, imagery and ops array.',
         )
         const id = String.fromCharCode(65 + items.length)
-        const operations = [...(a.ops || []), ...d.ops]
+        const operations = creative.expand(
+          [...(a.ops || []), ...d.ops],
+          studies.values(),
+          a.frame,
+          revision,
+        )
         let pair
         try {
           pair = await renderPair(
@@ -1210,6 +1277,8 @@ function createVisual({ api, render, normalize, review, compare }) {
             a.frame,
             render,
             a.focus,
+            [],
+            [...studies.values()],
           )
         } catch (e) {
           throw Error('Direction ' + id + ' · ' + e.message)
@@ -1249,6 +1318,13 @@ function createVisual({ api, render, normalize, review, compare }) {
       return output(items, {
         revision,
         frame: a.frame,
+        comparison: items.map((it) => ({
+          id: it.id,
+          media: it.views
+            .slice(0, 2)
+            .map((v) => v.artwork?.map((b) => b.form) || []),
+          leads: it.creativeReview.maps.map((b) => b.lead),
+        })),
         experiments: items.map((it) => ({
           name: 'visual',
           arguments: {
@@ -1260,7 +1336,7 @@ function createVisual({ api, render, normalize, review, compare }) {
         })),
         next: items.some((it) => it.vision?.inconsistent)
           ? 'Judgments conflict across orders. No reliable winner. Inspect the evidence and refine a specific weakness before comparing again.'
-          : 'Which composition could ship with this product alone? Name the strongest visible objection. Try visual improve with id and revision or refine with incremental ops. Fix the cause before styling details. No changes are live yet.',
+          : 'Read creativeReview. Which composition could ship with this product alone? Inspect the responsive artwork. Name the strongest visible objection. Try visual improve with id and revision or refine with incremental ops. Fix the cause before styling details. No changes are live yet.',
       })
     }
     check(
@@ -1291,13 +1367,19 @@ function createVisual({ api, render, normalize, review, compare }) {
         a.ops?.length,
         'Supply incremental native ops for the visual refinement.',
       )
-      const operations = [...current.ops, ...a.ops]
+      const operations = creative.expand(
+        [...current.ops, ...a.ops],
+        studies.values(),
+        studio.frame,
+        revision,
+      )
       const next = await renderPair(
         draftDoc(doc, operations),
         studio.frame,
         render,
         current.focus,
         current.exceptions,
+        [...studies.values()],
       )
       const changedPercent = delta(current, next)
       const hashes = next.images.map(fingerprint)
@@ -1403,8 +1485,9 @@ function createVisual({ api, render, normalize, review, compare }) {
       direction: current.name,
       iterations: current.iteration,
       progress: current.progress,
+      remaining: current.diagnoses?.slice(0, 4),
       reason: a.reason,
-      next: 'Inspect the saved board. Match companion screens, compare references, run visual blind against a UI study, test Play and check actual pixels before handoff.',
+      next: 'Inspect the saved board. Check remaining concerns even after a pass. Match companion screens, compare references, run visual blind against a UI study, test Play and check actual pixels before handoff.',
     }
     reset()
     return result

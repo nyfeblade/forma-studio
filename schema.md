@@ -43,6 +43,34 @@ The authored x, y, w and h remain the reference dimensions. `layout` as an MCP t
 {"layout":"row","gap":20,"alignItems":"center","breakpoints":[{"maxWidth":600,"set":{"layout":"column","gap":12,"pad":16}}]}
 ```
 
+## Private art studies
+
+After `inspect`, use `visual` action `start` with the intended frame. Read `artDirection` for candidate anchors, source and pin IDs, a composition experiment and a question to test against the renders. These are hypotheses. Use `references` to inspect the actual source and confirm what matters. For a reference alone use `critique:true`. A difference proof needs a real app source. Keep the brief, direct feedback and deliberate exceptions ahead of suggestions.
+
+When a physical object or printed piece supports the task, call `visual` with a study like this. Substitute your revision, frame, source and actual content. Use an existing visible frame. The optional reference must be active, in scope and separate from app captures.
+
+```json
+{"action":"compose","frame":"library","revision":4,"id":"fieldGuide","reference":"coverStudy","art":{"format":"cover","title":"Alpine\nflora","kicker":"FIELD GUIDES","detail":"BOTANICAL SERIES","mark":"4","type":"italic","motif":"contour","ink":"#182F25","paper":"#FAF5E4","accent":"#A6381C","material":"#2F5C49"}}
+```
+
+The request creates two native component masters in this connection. Inspect the private PNG with the assembled object on the left and the print face on the right. No external critic is called for this proof. Forma uses the short text the agent supplies. No screenshot, source note, HTML or private script is traced or attached to the artwork.
+
+- `format` is `pouch`, `carton`, `cover` or `print`. For other media, author native operations or use authorized assets. Omit compose for tasks served better by content and interaction alone.
+- Supply a `title` up to 64 characters on one or two lines. Optional `kicker`, `detail` and `mark` allow 40, 50 and 5 characters. If copy cannot fit, revise the line break or use a custom layout. Inspect the actual text at display size. Defaults are `type:"sans"` and `motif:"none"`. Alternatives are `serif`, `italic`, and `contour`, `orbit` or `rays` respectively.
+- Supply `paper`, `ink` and `accent` as six-digit hex colors or existing `$token` references. Optional `material` defaults to ink. Gradients derive from the current token colors at composition time. Inspect highlights and shadows again when changing themes.
+- Omit `id` for a fresh ID. An explicit ID must begin with a letter and use at most 48 letters, digits, underscores and hyphens. Use separate IDs for alternatives. The result gives `components`, layer IDs, `placement` and `responsive` geometry. A study can be discarded by ID. At most eight studies can be held at once. Changing revision, switching boards, committing or disconnecting invalidates private studies.
+
+In a direction’s `ops`, place the object like any instance. This example swaps the compact and assembled views at 800 px. Adjust the position, proportions, surrounding content and stacking order for the real frame.
+
+```json
+[
+  {"op":"add","node":{"id":"largeBook","type":"instance","name":"Book","ref":"fieldGuide","parent":"library","x":96,"y":138,"w":360,"h":480,"breakpoints":[{"maxWidth":799,"set":{"hidden":true}}]}},
+  {"op":"add","node":{"id":"smallBook","type":"instance","name":"Title block","ref":"fieldGuide_face","parent":"library","x":20,"y":80,"w":280,"h":210,"breakpoints":[{"minWidth":800,"set":{"hidden":true}}]}}
+]
+```
+
+Use the private refs in `directions` or `refine` in the same connection, revision and frame. Forma includes the referenced masters automatically. Count their operations toward the 500-operation draft limit. Set individual layer properties by ID to customize the type, mark or motif. Read `comparison`, `creativeReview.maps` and `views[].artwork` for the leading regions, sizes, area and possible problems. The shape of a mounted object matters. A width-to-height ratio more than 5.5% off the master blocks a rendered candidate. A small illustration or oversized area prompts inspection. Check both views and verify Play separately. A successful commit saves editable masters below existing work on the page. Share them by ordinary instance refs on related screens. Unused private alternatives and the temporary proof frame stay out of the saved design.
+
 ## Private visual directions
 
 After inspect, call visual with `{"action":"start","frame":"FRAME_ID","goal":"Primary user action"}`. Use native apply operations below. Top-level ops build the common screen, each variant adds to that base independently. Keep related edits together in one call. Nothing is published until commit. The returned images show the actual drafts at 390 and 1440. Example structure follows. Replace example IDs, provide real content and visibly different geometry.

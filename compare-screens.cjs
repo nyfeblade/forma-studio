@@ -21,7 +21,9 @@ function create({ snapshot, player, imageFile, boardId, api }) {
     )
       throw Error('Supply a single real app source.')
     if (a.proof !== undefined && (a.proof !== 'difference' || !hasApp))
-      throw Error('Choose an app source for a difference proof.')
+      throw Error(
+        'Choose an app source for a difference proof. For inspiration alone omit proof and set critique:true.',
+      )
     if (a.play && !hasApp)
       throw Error('Choose app, appState or appFile to compare with Play.')
     if (a.play && a.draft)

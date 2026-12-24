@@ -4634,3 +4634,121 @@ test(
     assert.equal(saved.nodes.find((n) => n.id === 'save').fill, paper)
   },
 )
+
+test(
+  'visual compose builds a private editable study, verifies distorted placements and commits only the selected masters',
+  renderChecks,
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    delete env.FORMA_CRITIC_URL
+    const doc = {
+      revision: 1,
+      name: 'Print room',
+      nodes: [
+        { type: 'page', name: 'Page', id: 'page' },
+        {
+          type: 'frame',
+          name: 'View',
+          id: 'view',
+          parent: 'page',
+          x: 0,
+          y: 0,
+          w: 390,
+          h: 844,
+          fill: '#ece9e5',
+        },
+      ],
+    }
+    const original = JSON.stringify(doc)
+    fs.writeFileSync(env.FORMA_PROJECT, original)
+    const c = client(),
+      peer = client()
+    for (const connection of [c, peer]) {
+      await connection.init()
+      await connection.tool('inspect', {})
+    }
+    const visual = (args) => c.tool('visual', args)
+    const args = {
+      action: 'compose',
+      id: 'volume',
+      frame: 'view',
+      revision: 1,
+      art: {
+        format: 'cover',
+        title: 'Alpine flora',
+        detail: 'BOTANICAL SERIES',
+        ink: '#213934',
+        paper: '#faf6e7',
+        accent: '#f58244',
+        motif: 'contour',
+      },
+    }
+    await assert.rejects(visual({ ...args, revision: 0 }), /revision/)
+    const proof = await c.request('tools/call', {
+      name: 'visual',
+      arguments: args,
+    })
+    assert.equal(proof.content[1].type, 'image')
+    const { placement } = JSON.parse(proof.content[0].text)
+    await visual({ ...args, id: 'unused' })
+    const instance = { ...placement.node, x: 22, y: 30, w: 255, h: 255 }
+    const common = {
+      composition: 'Use the book as the subject',
+      imagery: 'Print',
+      typography: 'Grotesk',
+    }
+    const plan = {
+      action: 'directions',
+      revision: 1,
+      frame: 'view',
+      goal: 'Find a botanical title',
+      directions: [
+        { ...common, name: 'Bound', ops: [{ op: 'add', node: instance }] },
+        {
+          ...common,
+          name: 'Flat',
+          ops: [
+            {
+              op: 'add',
+              node: { ...instance, y: 212, w: 256, h: 192, ref: 'volume_face' },
+            },
+          ],
+        },
+      ],
+    }
+    await assert.rejects(peer.tool('visual', plan), /Missing component/)
+    const results = await visual(plan)
+    assert.equal(results.candidates[0].verdict, 'revise')
+    assert.equal(results.candidates[0].views[0].artwork[0].distorted, true)
+    assert.equal(results.candidates[1].views[0].artwork[0].form, 'print face')
+    assert.equal(results.candidates[0].creativeReview.maps.length, 2)
+    const decision = {
+      id: 'A',
+      revision: 1,
+      reason: 'Restore the 3:4 cover proportions.',
+    }
+    const fixed = await visual({
+      ...decision,
+      action: 'refine',
+      ops: [{ op: 'set', id: instance.id, props: { h: 340 } }],
+    })
+    assert.equal(fixed.candidates[0].verdict, 'pass')
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), original)
+    await visual({ ...decision, action: 'commit' })
+    const saved = JSON.parse(fs.readFileSync(env.FORMA_PROJECT, 'utf8'))
+    assert.equal(saved.revision, 2)
+    assert.equal(saved.nodes.filter((n) => n.type === 'component').length, 2)
+    assert.ok(
+      saved.nodes.some((n) => n.type === 'text' && n.text === 'Alpine flora'),
+    )
+    assert.ok(!saved.nodes.some((n) => /^(unused|proof_)/.test(n.id)))
+    assert.equal((await peer.tool('inspect', {})).revision, 2)
+    const persisted = await peer.tool('visual', {
+      action: 'critique',
+      frame: 'view',
+      focus: { subject: instance.id },
+    })
+    assert.equal(persisted.candidates[0].views[0].artwork[0].form, 'cover')
+    assert.equal(persisted.candidates[0].views[0].read.subject, instance.id)
+  },
+)

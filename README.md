@@ -8,6 +8,12 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 [Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 23 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
+## Art direction from the brief
+
+When an agent calls `visual start`, Forma identifies likely subjects and controls, relevant references and pinned feedback. The agent chooses one relationship to carry forward and explores two compositions. Compare their dominant regions and how well the task survives at phone size. Decide what still feels specific when the brand is covered.
+
+For a physical product or print, [visual compose](schema.md#private-art-studies) turns the agent’s copy, colors, type and material choices into a private proof. A paper pouch, carton, book cover or print can share a native, editable design with a compact version. Put instances in a candidate and check the actual renders. Only the chosen composition’s edits can reach the board through `visual commit`. Reuse the saved masters on the next screen. No stock images, downloads, extra services or project migration are required.
+
 ## Improve a screen privately through MCP
 
 After `inspect`, supply the actual layer IDs to `visual`. For example, `{"action":"critique","frame":"event","focus":{"subject":"title","action":"buy"}}` asks whether the event and purchase action stand out. Read the strongest objection, the relationships worth preserving and the phone and desktop renders. Check the composition against the active reference or app capture.
