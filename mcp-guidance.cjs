@@ -13,7 +13,7 @@ const viewer =
 const design =
   'Start from the user’s main action and success criteria. Check open comments and proposals guidance. Inspect library tokens, modes and component states before drawing replacements. Use editable layers, responsive stacks or grids and clear visual hierarchy.'
 const visualWorkflow =
-  'For new UI or redesigns ALWAYS call visual start. Read conceptReview and exploration.routes. For packaging or covers try visual compose. Use visual directions with reference when available. Test different ways to use the product. If needsAlternative use diverge. When required use select to reject weak drafts. Use improve or refine before commit. Never bypass rejection.'
+  'For EACH new or redesigned screen, including companions, use visual start then directions. Read conceptReview. Use compose for packaging. If pending, vote in both orders. If needsAlternative use diverge. Only the blind winner may proceed. Use select if required, improve or refine then commit.'
 const edit =
   'Before edits check collaborate status and locks. Claim a frame for sustained work and release it when done. Save a checkpoint before broad changes. Preview alternatives with proposals. Use small apply batches with the current revision. On conflict or merged edits inspect again and reconcile. Use personal undo or redo only when requested.'
 const verify =

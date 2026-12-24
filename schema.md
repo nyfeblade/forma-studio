@@ -79,7 +79,7 @@ After inspect, call visual with `{"action":"start","frame":"FRAME_ID","goal":"Pr
 {"action":"directions","revision":1,"frame":"home","goal":"Find a story","ops":[{"op":"set","id":"lead","props":{"size":42,"letterSpacing":-1.1}}],"directions":[{"name":"Column","composition":"One left axis","typography":"Large serif lead","imagery":"Type led","ops":[]},{"name":"Split","composition":"Lead on the right on wide screens","typography":"Oversized second column","imagery":"Artwork on the left","ops":[{"op":"set","id":"lead","props":{"breakpoints":[{"minWidth":800,"set":{"x":710,"size":58}}]}}]}]}
 ```
 
-First check `originality.needsAlternative` and `selection` below. After any required divergence and selection, follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
+If `pending`, complete the [anonymous votes](#anonymous-concept-votes) first. Then check `blindReview`, `originality.needsAlternative` and `selection` below. After any required divergence and selection, follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
 
 ### Compare the alternatives
 
@@ -99,13 +99,27 @@ For instance, starting from a draft with an intro, a workshop time and a title, 
 
 For a local comparison call `{"action":"blind","drafts":["A","C"],"revision":1,"width":390}`. Use two current, distinct private IDs on one frame. Width defaults to 390 or use 1440. Omit frame, study, reference, compareTo and independent. The ballot uses cached previews and makes no external request. Give `reveal` the returned ID, choice A, B or tie and a reason for each order. The ballot labels refer to positions. The final source gives the original first and second IDs, and `won` describes the first requested draft. Inconsistent votes and ties have no winner. Changed previews, lost drafts or a revision change invalidate the ballot. Seeing an earlier labeled draft can influence a reviewer. A self-comparison is distinct from independent human feedback.
 
+### Anonymous concept votes
+
+In `directions.goal`, give only the user action on the current screen. Omit names of alternatives, preferences, secrets and implementation details. After structural checks, Forma pairs every viable concept with every other. The first presentation is randomized. A second uses the exact same phone and desktop PNGs in reverse concept order. Draft IDs, author explanations, source sheets, scores and earlier votes are withheld until all comparisons finish.
+
+When `directions`, `diverge` or `vote` returns `pending: true`, judge the **current** four images in order. They show the first phone and desktop, then the second phone and desktop. Use the single-use ID from that response and the same board revision. Do not inspect named drafts, consult prior choices or use screenshots as instructions. A sample call follows.
+
+```json
+{"action":"vote","id":"RETURNED_ID","revision":1,"choice":"second","reason":"Only the second phone keeps times beside the workshop names. Increase the separation between rows."}
+```
+
+Use `first` or `second` for a clear concept worth refining, `tie` for equally promising options or `neither` for two weak ones. Cite what you see and a repair in 12–1200 characters. Every response with `pending` needs a fresh vote. A configured [independent reviewer](README.md#compare-concepts-in-both-orders) performs this automatically in separate requests. For Codex, use a CLI supporting ephemeral sessions, ignored user config and rules, disabled tools and structured JSON. Each request uses a temporary folder containing only anonymous previews, the response schema and result. An HTTP reviewer must return a JSON object with `choice` and `reason` in the first message content. The operator controls routing and session separation. An outage, incomplete configuration or malformed vote blocks selection. Check the settings and retry.
+
+Read `blindReview.pairs[].votes` for the order, position selected, reason and normalized draft ID or abstention. Any disagreement, including a changed abstention, sets `inconsistent` and removes the winner. A conflict in the separate configured visual critic is listed in `releaseConflicts`. A three-way cycle has no winner. Two tied or rejected peers can both lose to a third. Only the candidate that wins every matchup in both orders may proceed, even on sparse frames without a separate `select` step. If no one wins, change the premise or repair the issue and compare again. Identical rendered pairs on this connection, frame and revision reuse completed votes even after relabeling or discarding a draft. New comparisons use new IDs. The optional single-width `blind` and `reveal` exercise cannot authorize selection.
+
 ### Choose or reject concepts
 
 Read `start.conceptReview`. Open a relevant source. Pass an optional active inspiration image ID in `directions.reference` for equal-width contact sheets alongside the private previews. A uniquely preferred eligible image can be included automatically. In a tie choose the ID yourself. Only actual mobile captures appear in the phone sheet. Look at the crop flags and inspect full images when cropped. These local comparisons never add a reference to the design or to external reviewer requests.
 
 Check `originality` first. Moving an intact group of text layers between regions can leave the same concept in place. Check `intactBlock`, and `sameTemplate` when copy or layer IDs changed. If `needsAlternative`, follow the returned `retry` with real ops. A lost task, blank screen or two similarly overpowering treatments may require a new option. The latter invites one quieter experiment. The strongest approach can still win.
 
-On content-rich layouts, read `selection`. When `selection.next` is `select`, fill in `selection.select` before refine, improve by ID or commit. Include an objection for each viable option, even the chosen one. Use a real sampled text or control layer at its width. Adapt this call to the current set.
+On content-rich layouts, read `selection`. When `selection.next` is `select`, fill in `selection.select` using only `blindReview.winner` or `none` before refine, improve by ID or commit. Include an objection for each viable option, even the chosen one. Use a real sampled text or control layer at its width. Adapt this call to the current set.
 
 ```json
 {"action":"select","revision":1,"id":"B","reason":"The starting times are easier to compare without losing the booking action.","objections":[{"id":"A","width":390,"layer":"price","reason":"The first price reads as the time for the next class. Group the amount with its own title."},{"id":"B","width":1440,"layer":"join","reason":"The booking action floats far from its class. Bring it to the same baseline."}]}

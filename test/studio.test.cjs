@@ -32,6 +32,9 @@ async function temporaryWorkspace(t) {
     'FORMA_TEAM_DIR',
     'FORMA_DEV_ORIGIN',
     'FORMA_BIND',
+    'FORMA_CONCEPT_CRITIC_URL',
+    'FORMA_CONCEPT_CRITIC_MODEL',
+    'FORMA_CONCEPT_CRITIC_CODEX',
   ])
     delete env[k]
   const children = new Set()
@@ -1825,6 +1828,31 @@ test(
     await restored.close()
   },
 )
+async function voteForRenderedFixture(client, plan, match) {
+  const call = (arguments_) =>
+    client.request('tools/call', { name: 'visual', arguments: arguments_ })
+  let response = await call(plan)
+  for (let n = 0; n < 2; n++) {
+    const { id, revision, pending } = JSON.parse(response.content[0].text)
+    assert.equal(pending, true)
+    const [first, second] = [2, 5].map((i) =>
+      match(
+        require('pngjs').PNG.sync.read(
+          Buffer.from(response.content[i].data, 'base64'),
+        ),
+      ),
+    )
+    assert.notEqual(first, second)
+    response = await call({
+      action: 'vote',
+      id,
+      revision,
+      choice: first ? 'first' : 'second',
+      reason: 'Keep the subject in the requested region.',
+    })
+  }
+  return JSON.parse(response.content[0].text)
+}
 function playFixture() {
   const frame = (id, x, props = {}) => ({
     type: 'frame',
@@ -3829,7 +3857,11 @@ test(
       name: 'Bottom',
       ops: [set({ y: 438 })],
     }
-    const result = await visual(plan)
+    const result = await voteForRenderedFixture(
+      c,
+      plan,
+      (png) => png.data[4 * (png.width * 88 + 60)] === 255,
+    )
     assert.equal(result.candidates.length, 2)
     const decision = { revision: 1, id: 'B', reason: 'Better balance' }
     await assert.rejects(visual({ action: 'commit', ...decision }), /Refine/)
@@ -3936,7 +3968,11 @@ test(
       visual({ action: 'commit', ...decision }),
       /current revision/,
     )
-    await visual({ ...plan, revision: 2 })
+    await voteForRenderedFixture(
+      c,
+      { ...plan, revision: 2 },
+      (png) => png.data[4 * (png.width * 88 + 60)] === 255,
+    )
     await visual({
       action: 'refine',
       ...decision,
@@ -3960,6 +3996,10 @@ test('configured rejection or outage blocks visual commit and identical drafts c
   const changes = []
   let verdict = 'revise'
   const editor = createVisual({
+    conceptReviewer: async ([[first]]) => ({
+      choice: PNG.sync.read(first).data[4 * 20] === 255 ? 'first' : 'second',
+      reason: 'The narrower inset leaves more room for the title.',
+    }),
     api: async (path, body) => {
       if (body) {
         changes.push(body)
@@ -4717,7 +4757,11 @@ test(
       ],
     }
     await assert.rejects(peer.tool('visual', plan), /Missing component/)
-    const results = await visual(plan)
+    const results = await voteForRenderedFixture(
+      c,
+      plan,
+      (png) => png.data[4 * (png.width * 155 + 160)] !== 236,
+    )
     assert.equal(results.candidates[0].verdict, 'revise')
     assert.equal(results.candidates[0].views[0].artwork[0].distorted, true)
     assert.equal(results.candidates[1].views[0].artwork[0].form, 'print face')

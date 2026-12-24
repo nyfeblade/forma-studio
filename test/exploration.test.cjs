@@ -117,10 +117,20 @@ test('exchanging details inside the same repeated regions is a variation, one-wi
     true,
   )
 })
-function harness() {
+function harness(
+  conceptReviewer = async ([[first], [second]]) => ({
+    choice:
+      PNG.sync.read(first).data.indexOf(240) <
+      PNG.sync.read(second).data.indexOf(240)
+        ? 'first'
+        : 'second',
+    reason: 'The times sit closer to the title in these rows.',
+  }),
+) {
   const doc = listing()
   const calls = []
   const visual = createVisual({
+    conceptReviewer,
     api: async (_, body) => {
       assert.equal(body, undefined)
       return doc
@@ -419,6 +429,10 @@ test('concept previews honor scoped references, supersession, desktop-only evide
   assert.equal(intro.conceptReview.evidence[0].fields.length, 3)
   const seen = []
   const client = createVisual({
+    conceptReviewer: async ([[first], [second]]) => ({
+      choice: Buffer.compare(first, second) > 0 ? 'first' : 'second',
+      reason: 'Compare the grouping of the two visible columns.',
+    }),
     api: async () => doc,
     render: async (d) => {
       let png = new PNG({ width: 30, height: 30 })
@@ -452,7 +466,10 @@ test('concept previews honor scoped references, supersession, desktop-only evide
   assert.equal(out.selection.comparisons[1].reference, 'kept')
 })
 test('a rejected pair stays rejected after branching and cannot return as an identical refinement', async () => {
-  const { visual, plan, doc } = harness()
+  const { visual, plan, doc } = harness(async ([[first]]) => ({
+    choice: PNG.sync.read(first).data[4 * 24] === 20 ? 'first' : 'second',
+    reason: 'Vertical stacking makes the time easier to find.',
+  }))
   plan.directions[1].ops = row(doc)
   await visual.run(plan)
   await visual.run({ ...choice, id: 'none' })
@@ -466,7 +483,7 @@ test('a rejected pair stays rejected after branching and cannot return as an ide
     }),
   )
   assert.deepEqual(retry.selection.declined, ['A'])
-  await assert.rejects(visual.run({ ...choice, id: 'A' }), /viable/)
+  await assert.rejects(visual.run({ ...choice, id: 'A' }), /diverge/)
   await visual.run(plan)
   await visual.run({ ...choice, id: 'A' })
   await assert.rejects(
@@ -528,6 +545,10 @@ test('a matching quiet source holds a noisy direction through selection and refi
   plan.directions[1].ops = [...row(doc), set('name0', { size: 20 })]
   const edits = []
   const visual = createVisual({
+    conceptReviewer: async ([[first]]) => ({
+      choice: PNG.sync.read(first).data[4 * 12 + 1] === 5 ? 'first' : 'second',
+      reason: 'The color identifies each process at a glance.',
+    }),
     api: async (_, body) => {
       if (body) edits.push(body)
       return doc
@@ -590,4 +611,76 @@ test('a matching quiet source holds a noisy direction through selection and refi
     exceptions[0].reason,
   )
   assert.equal(edits.length, 0)
+})
+test('private directions withhold names, votes and drafts until reversal, block biased advancement and invalidate prior tokens', async () => {
+  const { doc, visual, plan } = harness(null)
+  plan.directions[1].ops = row(doc)
+  const first = await visual.run(plan)
+  const meta = data(first)
+  assert.equal(meta.pending, true)
+  assert.equal(meta.candidates, undefined)
+  assert.doesNotMatch(JSON.stringify(first), /Small display|Aligned|name1/)
+  assert.throws(() => visual.draft(doc, 'B', 'list'), /pending/)
+  for (const action of ['select', 'refine', 'commit', 'improve', 'diverge'])
+    await assert.rejects(visual.run({ ...choice, action }), /pending/)
+  const v = {
+    action: 'vote',
+    id: meta.id,
+    revision: 1,
+    choice: 'first',
+    reason: 'A clearer path between times and workshops.',
+  }
+  await assert.rejects(visual.run({ ...v, choice: 'A' }), /Vote first/)
+  await assert.rejects(visual.run({ ...v, reason: 'fine' }), /Vote first/)
+  await assert.rejects(harness(null).visual.run(v), /current anonymous/)
+  const next = await visual.run(v)
+  assert.notEqual(data(next).id, v.id)
+  assert.ok(!JSON.stringify(next).includes(v.reason))
+  for (const i of [2, 3])
+    assert.equal(first.content[i].data, next.content[i + 3].data)
+  await assert.rejects(visual.run(v), /current anonymous/)
+  const held = data(await visual.run({ ...v, id: data(next).id }))
+  assert.equal(held.blindReview.inconsistent, true)
+  assert.equal(held.blindReview.winner, null)
+  assert.equal(held.selection.next, 'diverge')
+  assert.equal(held.selection.select, undefined)
+  for (const action of ['select', 'refine', 'commit', 'improve'])
+    await assert.rejects(visual.run({ ...choice, action }), /diverge/)
+  await visual.run({ action: 'discard' })
+  assert.equal(data(await visual.run(plan)).blindReview.pairs[0].reused, true)
+  const repaired = await visual.run({
+    action: 'diverge',
+    revision: 1,
+    id: 'B',
+    reason: 'Make the reading path clearer.',
+    ops: [set('name0', { size: 26 })],
+  })
+  assert.equal(data(repaired).pending, true)
+  doc.revision++
+  await assert.rejects(visual.run({ ...v, id: data(repaired).id }), /revision/)
+})
+test('automatic rejection and outage fail closed and the only selectable concept is the verified winner', async () => {
+  for (const invalid of ['neither', 'bad', 'error']) {
+    const { visual, plan, doc } = harness(async () => {
+      if (invalid === 'error') throw Error('private service details')
+      return {
+        choice: invalid,
+        reason: 'The times and title collide on both phones.',
+      }
+    })
+    plan.directions[1].ops = row(doc)
+    if (invalid === 'neither') {
+      const result = data(await visual.run(plan))
+      assert.equal(result.blindReview.outcome, 'rejected')
+      assert.equal(result.originality.needsAlternative, true)
+    } else await assert.rejects(visual.run(plan), /unavailable or invalid/)
+    await assert.rejects(visual.run(choice), /diverge|private directions/)
+  }
+  const { visual, plan, doc } = harness()
+  plan.directions[1].ops = row(doc)
+  const report = data(await visual.run(plan))
+  assert.equal(report.blindReview.winner, 'B')
+  assert.equal(report.selection.select.id, 'B')
+  await assert.rejects(visual.run({ ...choice, id: 'A' }), /blind winner/)
+  assert.deepEqual((await visual.run(choice)).rejected, ['A'])
 })

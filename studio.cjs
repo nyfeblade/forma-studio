@@ -1326,7 +1326,7 @@ const tools = {
     },
   ],
   apply: [
-    'Preflight large batches with preflight:true before saving. Returns current and projected expanded layers, component path and remaining budget. Edit only after inspect. For new UI and redesigns use visual start, directions, select when required, refine and commit first. Use apply for targeted changes. Check collaborate, locks and applicable guidance. Save a checkpoint before major work. Read guide topic schema for operations. Apply an atomic batch with the latest revision. On conflict or merged edits inspect again. Follow up with review, layout, snapshot, contrast and Play where relevant.',
+    'Preflight large batches with preflight:true before saving. Returns current and projected expanded layers, component path and remaining budget. Edit only after inspect. For every new or redesigned screen including companions use visual start, directions, vote if pending, select when required, refine and commit first. Use apply for targeted changes. Check collaborate, locks and applicable guidance. Save a checkpoint before major work. Read guide topic schema for operations. Apply an atomic batch with the latest revision. On conflict or merged edits inspect again. Follow up with review, layout, snapshot, contrast and Play where relevant.',
     {
       revision: { type: 'integer' },
       preflight: {

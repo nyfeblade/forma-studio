@@ -1,6 +1,6 @@
 {
   "name": "forma-studio",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "Local canvas, design review tools and a stdio MCP server for UI design agents",
   "license": "MIT",
   "private": true,

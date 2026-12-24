@@ -1,5 +1,9 @@
 # Forma roadmap
 
+## 1.20 · Require agreement across both presentation orders
+
+[Concept ballots](schema.md#anonymous-concept-votes) hide identities through voting, flag disagreement and keep weak or unresolved sets out of refinement. Operators can enable fresh Codex sessions or a separate vision endpoint. The next check is whether independent people agree with those choices on varied briefs.
+
 ## 1.19 · Review concepts before refinement
 
 [Concept review](schema.md#choose-or-reject-concepts) brings scoped screenshots into the comparison, detects translated groups and renamed templates, and requires the designer to challenge each complex option before choosing one or rejecting all. A private selection leaves the board untouched. [Regression tests](test/exploration.test.cjs) cover missing actions, conflicting evidence and isolated choices.

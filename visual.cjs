@@ -14,7 +14,9 @@ const str = { type: 'string' },
 const creative = require('./creative.cjs')
 const exploration = require('./exploration.cjs')
 const concepts = require('./concepts.cjs')
+const ballots = require('./concept-ballot.cjs')
 const actions = [
+  'vote',
   'select',
   'diverge',
   'compose',
@@ -32,7 +34,7 @@ const actions = [
   'discard',
 ]
 const tool = [
-  'For new UI or redesigns start here after inspect. start returns exploration.routes, artDirection and evidence. For packaging or cover studies, compose with frame, revision and art first. Inspect its proof and place the private component refs in directions. directions previews 2–3 private native designs using shared ops plus per-direction ops. Pass reference for an equal-width source comparison. Read originality and selection. When selection is required call select before refinement with a chosen id or none, reason and objections [{id,layer,width,reason}] for EVERY viable draft including the winner. Reject weak sets. If needsAlternative, call diverge with id, revision, reason and incremental ops on one sibling before refining. branch:true keeps both and adds C. Compare at both sizes. improve with revision and frame or private id tests native repairs in a new private draft. Supply focus.subject and focus.action when ambiguous. Use refine with incremental ops for custom work. Verify gains at both sizes before commit. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
+  'For new UI or redesigns start here after inspect. start returns exploration.routes, artDirection and evidence. For packaging or cover studies, compose with frame, revision and art first. Inspect its proof and place the private component refs in directions. directions previews 2–3 private native designs using shared ops plus per-direction ops. Pass reference for an equal-width source comparison. When pending, vote with the current id, revision, choice first/second/tie/neither and a specific reason. Read blindReview after both orders. No consistent winner means change the work with diverge or new directions. Only the winner can advance. Read originality and selection. When selection is required call select before refinement with a chosen id or none, reason and objections [{id,layer,width,reason}] for EVERY viable draft including the winner. Reject weak sets. If needsAlternative, call diverge with id, revision, reason and incremental ops on one sibling before refining. branch:true keeps both and adds C. Compare at both sizes. improve with revision and frame or private id tests native repairs in a new private draft. Supply focus.subject and focus.action when ambiguous. Use refine with incremental ops for custom work. Verify gains at both sizes before commit. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
   {
     action: { ...str, enum: actions },
     frame: str,
@@ -64,7 +66,11 @@ const tool = [
         'Layers or groups that automatic improvement must leave unchanged.',
     },
     revision: { type: 'integer' },
-    goal: { ...str, description: 'User outcome and main action, no secrets.' },
+    goal: {
+      ...str,
+      description:
+        'The user action on this screen only. Keep it neutral, free of secrets, concept labels and preferences.',
+    },
     study: { ...str, enum: catalog.map((s) => s.id) },
     query: str,
     categorySuggestions: {
@@ -169,7 +175,12 @@ const tool = [
         'Detail to pin, such as type scale, spacing or menu behavior. Pair with reference and feedback.',
     },
     width: { type: 'integer', enum: [390, 1440] },
-    choice: { ...str, enum: ['A', 'B', 'tie'] },
+    choice: {
+      ...str,
+      enum: ['A', 'B', ...ballots.choices],
+      description:
+        'For vote use first, second, tie or neither. For reveal use A, B or tie.',
+    },
     stance: { ...str, enum: ['keep', 'avoid'] },
     feedback: {
       ...str,
@@ -344,8 +355,8 @@ const plan = [
   'Follow active reference pins only for the details named. Treat project guidance as the default and honor specific frame exceptions. Choose one unmistakable visual idea. Ground it in the brief, reference notes and saved preferences. Use the identity on the actual subject rather than making the entire interface a copy of the reference. Preserve the task, controls and true data. Avoid fake navigation, promises and filler.',
   'Critique the obvious solution BEFORE drawing. Describe what would make it look like a competent template. Try two genuinely different visual ideas, not two sizes of one poster. For a physical subject consider a believable object with silhouette, material, seams, lighting and real scale using editable geometry. For information UI let the content itself drive the signature composition. Respect intentional minimalism and the human direction.',
   'At desktop size compose the whole viewport. Balance the main group below the masthead, give the eye a clear path to the action, avoid an empty lower third or a phone layout adrift. On phones recompose and simplify. Pair related values and controls tightly, keep secondary controls light with generous targets, and keep ordinary guidance calm until an error occurs. Never fill space with invented content.',
-  'Before writing the primary screen, use visual directions. Put all common edits (including new parents) in top-level ops. Supply two directions with name, composition, typography, imagery and ops each. One may have empty ops to use the shared base. The other must change spatial hierarchy, scale or framing, not just color. Each builds from the SAME base. No drafts touch the board. Put each hit target above its artwork and caption or let the group handle the click. Verify centers in Play.',
-  'When selection is required, call select with a concrete objection for every viable draft and the deciding tradeoff. Reject all with id none if necessary. Read the first three things that catch your eye in each render. Name one decision that gives this identity and the strongest reason a senior designer would reject it. Use improve with id and revision to test native corrections privately. Use refine with reason and incremental ops to address the remaining weakness. Compare both versions, address findings and repeat if weaker or merely tidy. Use commit with that id, revision and reason only after a pass. Apply the winning system to companion screens. Use critique on each and test Play before delivery.',
+  'Before writing each new or redesigned screen, including companion screens, use visual directions. Put all common edits (including new parents) in top-level ops. Supply two directions with name, composition, typography, imagery and ops each. One may have empty ops to use the shared base. The other must change spatial hierarchy, scale or framing, not just color. Each builds from the SAME base. No drafts touch the board. Put each hit target above its artwork and caption or let the group handle the click. Verify centers in Play.',
+  'Make both alternatives legible and functional at both sizes before anonymous review. If pending, call vote on each presentation. Read blindReview. With no winner, repair or replace the weak options and compare again. When selection is required, call select for the verified winner or none with a concrete objection for every viable draft and the deciding tradeoff. Reject all with id none if necessary. Read the first three things that catch your eye in each render. Name one decision that gives this identity and the strongest reason a senior designer would reject it. Use improve with id and revision to test native corrections privately. Use refine with reason and incremental ops to address the remaining weakness. Compare both versions, address findings and repeat if weaker or merely tidy. Use commit with that id, revision and reason only after a pass. For each companion screen repeat start and directions with the winning system as the shared base. Use critique on each and test Play before delivery.',
   'Use blind against a matching human example or supplied UI reference when available. Call reveal with the current id, choice and reason for each order before learning identities. Inspect any inconsistent judgments. A model vote is never a human preference.',
 ]
 const allowed = new Set([
@@ -544,9 +555,12 @@ function output(items, meta = {}, previous) {
     ...meta,
     standard:
       'Check the likely first read against the intended subject and action. Explain a relationship worth keeping and a specific objection. Compare both renders. A pass clears the local checks only. Human visual judgment remains open.',
-    reviewer: items[0].vision
-      ? 'pixel checks and configured vision reviewer'
-      : 'offline pixel and layout checks only. Have a person judge the art direction.',
+    reviewer:
+      meta.blindReview?.method === 'separate review requests'
+        ? 'Independent concept votes and local checks. Verify any separate release findings.'
+        : items[0].vision
+          ? 'pixel checks and configured vision reviewer'
+          : 'offline pixel and layout checks only. Have a person judge the art direction.',
     candidates: items.map(
       ({ images, ops, shape, layouts, anchors, ...item }) => item,
     ),
@@ -594,12 +608,28 @@ function blindBallot(trial) {
     ],
   }
 }
-function createVisual({ api, render, normalize, review, compare }) {
-  let workspace, trial
+function createVisual({
+  api,
+  render,
+  normalize,
+  review,
+  compare,
+  conceptReviewer = ballots.configured(),
+}) {
+  let workspace, trial, cacheRevision
+  const ballotsByFrame = new Map()
+  function finish(set) {
+    if (set.ballot) ballots.applyDecision(set, ballots.decision(set.ballot))
+    const reply = set.report()
+    delete set.report
+    delete set.ballot
+    return reply
+  }
   const seed = randomInt(12)
   const forks = new Map()
   const studies = new Map()
-  function reset() {
+  function reset(clearReviews = true) {
+    if (clearReviews) ballotsByFrame.clear()
     forks.clear()
     studies.clear()
     workspace = trial = undefined
@@ -642,11 +672,13 @@ function createVisual({ api, render, normalize, review, compare }) {
         )
         return { discarded: true, id: a.id }
       }
-      reset()
+      reset(false)
       return { discarded: true }
     }
     const doc = await api(
-      ['study', 'start', 'remember', 'forget', 'reveal'].includes(a.action)
+      ['study', 'start', 'remember', 'forget', 'reveal', 'vote'].includes(
+        a.action,
+      )
         ? '/doc?compact&meta'
         : '/doc',
     )
@@ -657,6 +689,35 @@ function createVisual({ api, render, normalize, review, compare }) {
       check(
         a.revision === revision,
         'Use the current revision from inspect. Reconcile changes before drawing.',
+      )
+    if (a.action === 'vote') {
+      requireRevision()
+      check(
+        workspace?.revision === revision &&
+          workspace.ballot &&
+          !workspace.ballot.independent,
+        'Use the current anonymous vote ID and revision.',
+      )
+      ballots.vote(workspace.ballot, a)
+      return ballots.pending(workspace.ballot)
+        ? ballots.present(workspace.ballot)
+        : finish(workspace)
+    }
+    if (
+      workspace?.ballot &&
+      workspace.revision === revision &&
+      ([
+        'directions',
+        'blind',
+        'select',
+        'diverge',
+        'refine',
+        'commit',
+      ].includes(a.action) ||
+        (a.action === 'improve' && a.id))
+    )
+      throw Error(
+        'Complete the pending visual vote before inspecting or changing a concept. Use discard to abandon the set.',
       )
     if (a.action === 'study' || a.action === 'start') {
       if (a.frame)
@@ -717,7 +778,7 @@ function createVisual({ api, render, normalize, review, compare }) {
           action: 'directions',
           revision,
           frame: a.frame || 'FRAME_ID',
-          goal: 'What the user must accomplish',
+          goal: 'What the user must accomplish on this screen',
           ops: [],
           directions: ['A', 'B'].map((name) => ({
             name,
@@ -1160,6 +1221,16 @@ function createVisual({ api, render, normalize, review, compare }) {
         'Rejected concept. Refine the selected draft or compare new directions.',
       )
     }
+    if (
+      a.id &&
+      ['refine', 'improve', 'commit'].includes(a.action) &&
+      studio?.revision === revision &&
+      studio.ballotResult
+    )
+      check(
+        studio.ballotResult.winner === a.id,
+        'This draft did not win the blind review. Use the verified winner or compare new directions.',
+      )
     if (a.action === 'improve') {
       for (const [key, value] of forks)
         if (value.revision !== revision) forks.delete(key)
@@ -1367,6 +1438,7 @@ function createVisual({ api, render, normalize, review, compare }) {
         frame,
         goal,
         items: [item],
+        priorReview: original && (studio.ballotResult || studio.priorReview),
         history: new Map([[id, history]]),
         baseline: new Map([[id, origin]]),
         retry,
@@ -1628,62 +1700,104 @@ function createVisual({ api, render, normalize, review, compare }) {
           items.map((it) => [it.id, [it.images.map(fingerprint)]]),
         ),
       }
-      const response = output(items, {
-        revision,
-        frame: a.frame,
-        originality,
-        selection,
-        ...(branch
-          ? { branchedFrom: replacement.id, added: 'C' }
-          : { replaced: replacement?.id }),
-        ...(originality.needsAlternative
-          ? {}
-          : {
-              optionalBallot: {
-                action: 'blind',
-                drafts: ['A', 'B'],
-                revision,
-                width: 390,
+      studio.report = () => {
+        const response = output(items, {
+          revision,
+          blindReview: studio.ballotResult,
+          frame: a.frame,
+          originality,
+          selection,
+          ...(branch
+            ? { branchedFrom: replacement.id, added: 'C' }
+            : { replaced: replacement?.id }),
+
+          comparison: items.map((it) => ({
+            id: it.id,
+            media: it.views
+              .slice(0, 2)
+              .map((v) => v.artwork?.map((b) => b.form) || []),
+            leads: it.creativeReview.maps.map((b) => b.lead),
+          })),
+          experiments:
+            originality.needsAlternative || selection
+              ? []
+              : items
+                  .filter((it) => it.id === studio.ballotResult?.winner)
+                  .map((it) => ({
+                    name: 'visual',
+                    arguments: {
+                      action: 'improve',
+                      revision,
+                      id: it.id,
+                      preserve: a.preserve,
+                    },
+                  })),
+          next: originality.needsAlternative
+            ? originality.decision
+            : selection
+              ? 'Read blindReview and inspect the actual images. Use visual select with the verified winner and objections for all viable options, or none to reject all. Inspect any conflicting vision orders. No changes are live.'
+              : items.some((it) => it.vision?.inconsistent)
+                ? 'Judgments conflict across orders. No reliable winner. Inspect the evidence and refine a specific weakness before comparing again.'
+                : 'Read originality, judgment and creativeReview. Which alternative explains the choice more clearly? What does each sacrifice? Inspect the responsive artwork. Name the strongest visible objection. Try visual improve with id and revision or refine with incremental ops. Fix the cause before styling details. No changes are live yet.',
+        })
+        for (const s of sheets)
+          if (s.png)
+            response.content.push(
+              {
+                type: 'text',
+                text:
+                  'Equal width · ' + s.width + ' px · ' + s.labels.join(' / '),
               },
-            }),
-        comparison: items.map((it) => ({
-          id: it.id,
-          media: it.views
-            .slice(0, 2)
-            .map((v) => v.artwork?.map((b) => b.form) || []),
-          leads: it.creativeReview.maps.map((b) => b.lead),
-        })),
-        experiments:
-          originality.needsAlternative || selection
-            ? []
-            : items.map((it) => ({
-                name: 'visual',
-                arguments: {
-                  action: 'improve',
-                  revision,
-                  id: it.id,
-                  preserve: a.preserve,
-                },
-              })),
-        next: originality.needsAlternative
-          ? originality.decision
-          : selection
-            ? 'Compare the actual previews and any source at equal width. Call visual select with selection.select filled in before refining. Use none to reject all. Inspect any conflicting vision orders. No changes are live.'
-            : items.some((it) => it.vision?.inconsistent)
-              ? 'Judgments conflict across orders. No reliable winner. Inspect the evidence and refine a specific weakness before comparing again.'
-              : 'Read originality, judgment and creativeReview. Which alternative explains the choice more clearly? What does each sacrifice? Inspect the responsive artwork. Name the strongest visible objection. Try visual improve with id and revision or refine with incremental ops. Fix the cause before styling details. No changes are live yet.',
-      })
-      for (const s of sheets)
-        if (s.png)
-          response.content.push(
-            {
-              type: 'text',
-              text:
-                'Equal width · ' + s.width + ' px · ' + s.labels.join(' / '),
-            },
-            { type: 'image', mimeType: 'image/png', data: s.png },
+              { type: 'image', mimeType: 'image/png', data: s.png },
+            )
+        return response
+      }
+      if (originality.needsAlternative) {
+        // The set is unsuitable for a ballot. Withhold labelled previews of
+        // possible retained peers before the agent has voted.
+        const summary = finish(studio)
+        summary.content = summary.content.slice(0, 1)
+        const meta = JSON.parse(summary.content[0].text)
+        meta.order = 'No image ballot yet. Resolve the structural issue first.'
+        summary.content[0] = block(meta)
+        return summary
+      }
+      const viable = items.filter((it) => !selection?.rejected.includes(it.id))
+      if (viable.length < 2) {
+        originality.needsAlternative = true
+        originality.decision =
+          'Supply two viable alternatives. Replace a rejected draft with diverge or start new directions.'
+        if (selection) {
+          selection.next = 'diverge'
+          delete selection.select
+        }
+        return finish(studio)
+      }
+      if (cacheRevision !== revision) {
+        ballotsByFrame.clear()
+        cacheRevision = revision
+      }
+      if (!ballotsByFrame.has(a.frame)) ballotsByFrame.set(a.frame, new Map())
+      const cache = ballotsByFrame.get(a.frame)
+      studio.ballot = ballots.begin(viable, revision, cache, a.goal)
+      if (conceptReviewer) {
+        try {
+          await ballots.independent(studio.ballot, a.goal, conceptReviewer)
+        } catch {
+          if (workspace === studio) workspace = undefined
+          throw Error(
+            'Independent concept review unavailable or invalid. No selection granted. Check operator settings and retry directions.',
           )
-      return response
+        }
+        check(
+          workspace === studio &&
+            (await api('/doc?compact&meta')).revision === revision,
+          'Concept set changed before voting finished. Reinspect and compare current directions.',
+        )
+      }
+      return ballots.pending(studio.ballot)
+        ? ballots.present(studio.ballot)
+        : finish(studio)
     }
     check(
       studio && studio.revision === revision,
@@ -1849,6 +1963,9 @@ function createVisual({ api, render, normalize, review, compare }) {
       budget: E.layerBudget(saved),
       frame: studio.frame,
       direction: current.name,
+      ...(studio.ballotResult || studio.priorReview
+        ? { blindReview: studio.ballotResult || studio.priorReview }
+        : {}),
       ...(current.challenge?.exception
         ? { deliberateDeparture: current.challenge }
         : {}),
@@ -1856,13 +1973,17 @@ function createVisual({ api, render, normalize, review, compare }) {
       progress: current.progress,
       remaining: current.diagnoses?.slice(0, 4),
       reason: a.reason,
-      next: 'Inspect the saved board. Check remaining concerns even after a pass. Match companion screens, compare references, run visual blind against a UI study, test Play and check actual pixels before handoff.',
+      next: 'Inspect the saved board. Check remaining concerns even after a pass. For each new or redesigned companion screen repeat visual start and directions, compare references, run visual blind against a UI study, test Play and check actual pixels before handoff.',
     }
     reset()
     return result
   }
   function draft(doc, id, frame) {
     const studio = forks.get(id) || workspace
+    check(
+      !studio?.ballot,
+      'Complete the pending visual vote before inspecting a named draft.',
+    )
     const item = studio?.items.find((x) => x.id === id)
     check(
       item && studio.revision === doc.revision && studio.frame === frame,

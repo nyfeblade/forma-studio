@@ -215,6 +215,10 @@ test('refine reports paired renders and changes, refuses churn and a tie, and co
   const edits = []
   let prefer = 'preferred'
   const visual = createVisual({
+    conceptReviewer: async ([[first]]) => ({
+      choice: PNG.sync.read(first).data[4 * 20] === 255 ? 'first' : 'second',
+      reason: 'The narrower inset leaves more room for the title.',
+    }),
     api: async (_, body) => {
       if (body) edits.push(body)
       return doc
