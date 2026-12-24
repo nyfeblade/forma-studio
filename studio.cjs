@@ -1326,7 +1326,7 @@ const tools = {
     },
   ],
   apply: [
-    'Preflight large batches with preflight:true before saving. Returns current and projected expanded layers, component path and remaining budget. Edit only after inspect. For new UI and redesigns use visual start, directions, refine and commit first. Use apply for targeted changes. Check collaborate, locks and applicable guidance. Save a checkpoint before major work. Read guide topic schema for operations. Apply an atomic batch with the latest revision. On conflict or merged edits inspect again. Follow up with review, layout, snapshot, contrast and Play where relevant.',
+    'Preflight large batches with preflight:true before saving. Returns current and projected expanded layers, component path and remaining budget. Edit only after inspect. For new UI and redesigns use visual start, directions, select when required, refine and commit first. Use apply for targeted changes. Check collaborate, locks and applicable guidance. Save a checkpoint before major work. Read guide topic schema for operations. Apply an atomic batch with the latest revision. On conflict or merged edits inspect again. Follow up with review, layout, snapshot, contrast and Play where relevant.',
     {
       revision: { type: 'integer' },
       preflight: {
@@ -1404,7 +1404,7 @@ const screenReviews = require('./compare-screens.cjs').create({
 })
 const studioVisual = require('./visual.cjs').createVisual({
   api,
-  normalize: (imgs, w, h) => renderer.compareImages(imgs, w, h),
+  normalize: (imgs, w, h, labels) => renderer.compareImages(imgs, w, h, labels),
   compare: screenReviews.automatic,
   render: (doc, frame, size) => snapshot(frame, false, doc, 1, size),
 })

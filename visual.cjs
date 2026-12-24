@@ -13,7 +13,9 @@ const str = { type: 'string' },
   ops = { type: 'array', items: { type: 'object' }, maxItems: 500 }
 const creative = require('./creative.cjs')
 const exploration = require('./exploration.cjs')
+const concepts = require('./concepts.cjs')
 const actions = [
+  'select',
   'diverge',
   'compose',
   'start',
@@ -30,7 +32,7 @@ const actions = [
   'discard',
 ]
 const tool = [
-  'For new UI or redesigns start here after inspect. start returns exploration.routes, artDirection and evidence. For packaging or cover studies, compose with frame, revision and art first. Inspect its proof and place the private component refs in directions. directions previews 2–3 private native designs using shared ops plus per-direction ops. Read originality and judgment. If needsAlternative, call diverge with id, revision, reason and incremental ops on one sibling before refining. branch:true keeps both and adds C. Compare at both sizes. improve with revision and frame or private id tests native repairs in a new private draft. Supply focus.subject and focus.action when ambiguous. Use refine with incremental ops for custom work. Verify gains at both sizes before commit. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
+  'For new UI or redesigns start here after inspect. start returns exploration.routes, artDirection and evidence. For packaging or cover studies, compose with frame, revision and art first. Inspect its proof and place the private component refs in directions. directions previews 2–3 private native designs using shared ops plus per-direction ops. Pass reference for an equal-width source comparison. Read originality and selection. When selection is required call select before refinement with a chosen id or none, reason and objections [{id,layer,width,reason}] for EVERY viable draft including the winner. Reject weak sets. If needsAlternative, call diverge with id, revision, reason and incremental ops on one sibling before refining. branch:true keeps both and adds C. Compare at both sizes. improve with revision and frame or private id tests native repairs in a new private draft. Supply focus.subject and focus.action when ambiguous. Use refine with incremental ops for custom work. Verify gains at both sizes before commit. critique checks a frame and compares active app and inspiration captures locally at both sizes. Supply appState for a configured live comparison, app or reference to select specific captures. blind compares to a study, board image reference or another frame, use reveal with choice and reason twice, once per order. Inconsistent judgments cannot win. remember/forget change board preferences only on explicit human feedback.',
   {
     action: { ...str, enum: actions },
     frame: str,
@@ -52,7 +54,7 @@ const tool = [
       },
       maxItems: 12,
       description:
-        'Intentional choices for critique or improve. Supply an exact issue id from diagnoses and a concrete reason. Scoped to this review and its draft.',
+        'Intentional choices for critique or improve. In select, a specific reason may justify the chosen draft’s reference-emphasis departure. Supply an exact issue id from diagnoses and a concrete reason. Scoped to this review and its draft.',
     },
     preserve: {
       type: 'array',
@@ -105,6 +107,23 @@ const tool = [
       type: 'boolean',
       description:
         'With blind and compareTo, have the configured reviewer judge both anonymous frame orders in separate requests. Sends both frame previews and the goal. Off by default.',
+    },
+    objections: {
+      type: 'array',
+      maxItems: 3,
+      items: {
+        type: 'object',
+        properties: {
+          id: str,
+          layer: str,
+          width: { type: 'integer', enum: [390, 1440] },
+          reason: str,
+        },
+        required: ['id', 'layer', 'width', 'reason'],
+        additionalProperties: false,
+      },
+      description:
+        'For select, one distinct visible objection per viable draft. Use real layer IDs from selection.candidates at the given width. Include the chosen draft. Choose id none to reject all.',
     },
     branch: {
       type: 'boolean',
@@ -326,7 +345,7 @@ const plan = [
   'Critique the obvious solution BEFORE drawing. Describe what would make it look like a competent template. Try two genuinely different visual ideas, not two sizes of one poster. For a physical subject consider a believable object with silhouette, material, seams, lighting and real scale using editable geometry. For information UI let the content itself drive the signature composition. Respect intentional minimalism and the human direction.',
   'At desktop size compose the whole viewport. Balance the main group below the masthead, give the eye a clear path to the action, avoid an empty lower third or a phone layout adrift. On phones recompose and simplify. Pair related values and controls tightly, keep secondary controls light with generous targets, and keep ordinary guidance calm until an error occurs. Never fill space with invented content.',
   'Before writing the primary screen, use visual directions. Put all common edits (including new parents) in top-level ops. Supply two directions with name, composition, typography, imagery and ops each. One may have empty ops to use the shared base. The other must change spatial hierarchy, scale or framing, not just color. Each builds from the SAME base. No drafts touch the board. Put each hit target above its artwork and caption or let the group handle the click. Verify centers in Play.',
-  'Read the first three things that catch your eye in each render. Name one decision that gives this identity and the strongest reason a senior designer would reject it. Use improve with id and revision to test native corrections privately. Use refine with reason and incremental ops to address the remaining weakness. Compare both versions, address findings and repeat if weaker or merely tidy. Use commit with that id, revision and reason only after a pass. Apply the winning system to companion screens. Use critique on each and test Play before delivery.',
+  'When selection is required, call select with a concrete objection for every viable draft and the deciding tradeoff. Reject all with id none if necessary. Read the first three things that catch your eye in each render. Name one decision that gives this identity and the strongest reason a senior designer would reject it. Use improve with id and revision to test native corrections privately. Use refine with reason and incremental ops to address the remaining weakness. Compare both versions, address findings and repeat if weaker or merely tidy. Use commit with that id, revision and reason only after a pass. Apply the winning system to companion screens. Use critique on each and test Play before delivery.',
   'Use blind against a matching human example or supplied UI reference when available. Call reveal with the current id, choice and reason for each order before learning identities. Inspect any inconsistent judgments. A model vote is never a human preference.',
 ]
 const allowed = new Set([
@@ -394,8 +413,8 @@ async function renderPair(
       'For very long screens use a scroll viewport up to 2400 × 3000.',
     )
     const data = await render(doc, frame, size)
-    views.push(critic.assess(doc, frame, size, data, focus, exceptions))
     const { bounds, layout } = exploration.capture(p, frame)
+    views.push(critic.assess(doc, frame, size, data, focus, exceptions, layout))
     layouts.push(layout)
     const placements = creative.read(p, frame, studies, size.width, bounds)
     if (placements.length) {
@@ -506,6 +525,7 @@ async function assessAll(items, goal, review, previous) {
   items.forEach((item, i) => {
     item.vision = responses?.[i] || null
     item.verdict =
+      (item.challenge && !item.challenge.exception) ||
       item.design?.status === 'revise' ||
       item.progress?.lost.length ||
       (item.progress?.status === 'regression' && !item.vision) ||
@@ -599,13 +619,13 @@ function createVisual({ api, render, normalize, review, compare }) {
       )
     if (a.exceptions !== undefined)
       check(
-        ['critique', 'improve'].includes(a.action) &&
+        ['critique', 'improve', 'select'].includes(a.action) &&
           Array.isArray(a.exceptions) &&
           a.exceptions.length <= 12 &&
           a.exceptions.every(
             (x) => text(x?.id) && text(x?.reason) && x.reason.length <= 500,
           ),
-        'Use critique or improve with exact finding IDs and reasons up to 500 characters.',
+        'Use select, critique or improve with exact finding IDs and reasons up to 500 characters.',
       )
     if (a.preserve !== undefined)
       check(
@@ -659,6 +679,7 @@ function createVisual({ api, render, normalize, review, compare }) {
       const result = {
         revision,
         budget: E.layerBudget(doc),
+        conceptReview: concepts.brief(doc, a.frame, active, seed),
         artDirection: creative.brief(doc, a.frame, active, objects),
         exploration: {
           ...exploration.prompts(doc, a.frame, seed),
@@ -1093,16 +1114,52 @@ function createVisual({ api, render, normalize, review, compare }) {
       return { content: [block(creative.describe(study)), image(bytes)] }
     }
     if (
-      a.id &&
-      (a.action === 'improve' ||
+      (a.id || a.action === 'select') &&
+      (a.action === 'select' ||
+        a.action === 'improve' ||
         a.action === 'refine' ||
         a.action === 'commit') &&
       studio?.revision === revision &&
       studio?.originality?.needsAlternative
     )
       throw Error(
-        'This set still contains close variations. Read originality.comparisons. Use visual diverge with id, revision, reason and incremental ops on one alternative before refining. With two drafts use branch:true to keep both and add C. For a fixed layout use improve on the saved frame.',
+        (studio.originality.decision ||
+          'This set still contains close variations.') +
+          ' Read originality.comparisons. Use visual diverge with id, revision, reason and incremental ops on one alternative before refining. With two drafts use branch:true to keep both and add C.',
       )
+    if (a.action === 'select') {
+      check(
+        studio &&
+          studio.revision === revision &&
+          (!a.frame || a.frame === studio.frame),
+        'Choose the current private directions and revision.',
+      )
+      const decision = concepts.select(studio, a)
+      // Do not allow an exact rejected rendering to return under the winner’s ID.
+      if (a.id !== 'none') {
+        const history = studio.history.get(a.id)
+        for (const id of decision.rejected)
+          history.push(
+            studio.items.find((it) => it.id === id).images.map(fingerprint),
+          )
+      }
+      return decision
+    }
+    if (
+      a.id &&
+      ['improve', 'refine', 'commit'].includes(a.action) &&
+      studio?.revision === revision &&
+      studio.selection
+    ) {
+      check(
+        studio.selection.choice,
+        'Call visual select first with id or none, revision, reason and objections for each viable option. See selection.select.',
+      )
+      check(
+        studio.selection.choice === a.id,
+        'Rejected concept. Refine the selected draft or compare new directions.',
+      )
+    }
     if (a.action === 'improve') {
       for (const [key, value] of forks)
         if (value.revision !== revision) forks.delete(key)
@@ -1284,6 +1341,11 @@ function createVisual({ api, render, normalize, review, compare }) {
               },
             })
       }
+      const benchmarks = original ? studio.benchmarks : undefined
+      const exception = original
+        ? studio.selection?.exception || studio.exception
+        : undefined
+      item.challenge = concepts.challenge(item, benchmarks, exception)
       await assessAll([item], goal, review, best ? base : undefined)
       if (!best) item.verdict = 'revise'
       const outcome = !best
@@ -1299,6 +1361,8 @@ function createVisual({ api, render, normalize, review, compare }) {
         retry.set(id, { images: base.images })
       else if (best) history.push(item.images.map(fingerprint))
       forks.set(id, {
+        benchmarks,
+        exception,
         revision,
         frame,
         goal,
@@ -1390,6 +1454,7 @@ function createVisual({ api, render, normalize, review, compare }) {
           [2, 3].includes(a.directions.length),
         'Supply goal, frame, revision and 2–3 directions with name, composition, typography, imagery and ops.',
       )
+      const benchmark = concepts.source(doc, a.frame, a.reference)
       const items = []
       for (const d of a.directions) {
         check(
@@ -1460,9 +1525,98 @@ function createVisual({ api, render, normalize, review, compare }) {
         })
       }
       const originality = exploration.compareSet(items, revision)
+      const initial = screen(doc, a.frame)
+        ? sizes.map(
+            (size) =>
+              exploration.capture(
+                E.layout(doc, { frame: a.frame, ...size }),
+                a.frame,
+              ).layout,
+          )
+        : []
+      // A rejected idea is still useful as a comparator. Retaining it in
+      // a branch does not make it eligible for selection again.
+      const declined = replacement
+        ? items
+            .filter((it) => {
+              const old = workspace.items.find((p) =>
+                p.images.every((image, k) => image.equals(it.images[k])),
+              )
+              return (
+                old &&
+                (workspace.declined.includes(old.id) ||
+                  (workspace.selection?.choice &&
+                    workspace.selection.rejected.includes(old.id)))
+              )
+            })
+            .map((it) => it.id)
+        : []
+      const selection = concepts.review(
+        items,
+        originality,
+        revision,
+        initial,
+        E.preferencesFor(doc, a.frame).length > 0,
+        declined,
+      )
+      const sheets = [],
+        benchmarks = []
+      if (selection && normalize) {
+        const source =
+          benchmark && doc.references?.find((r) => r.id === benchmark.id)
+        for (const [k, size] of sizes.entries()) {
+          const src = k === 0 ? source?.mobileSrc : source?.src
+          const labels = items.map((it) => it.id)
+          const images = items.map(
+            (it) => 'data:image/png;base64,' + it.images[k].toString('base64'),
+          )
+          if (src) {
+            labels.unshift('Reference')
+            images.unshift(src)
+          }
+          try {
+            const sheet = await normalize(
+              images,
+              k ? 480 : 260,
+              k ? 300 : 563,
+              labels,
+            )
+            if (src) {
+              const metric = concepts.benchmark(
+                sheet,
+                source.id,
+                size.width,
+                k ? 480 : 260,
+                k ? 300 : 563,
+              )
+              if (metric) benchmarks.push(metric)
+            }
+            sheets.push({
+              width: size.width,
+              labels,
+              reference: src ? source.id : undefined,
+              cropped: sheet.sources.map((s) => s.cropped),
+              png: sheet.pngs[0],
+            })
+          } catch {
+            sheets.push({ width: size.width, unavailable: true })
+          }
+        }
+        selection.comparisons = sheets.map(({ png, ...s }) => s)
+        selection.benchmarks = benchmarks
+        for (const it of items) {
+          it.challenge = concepts.challenge(it, benchmarks)
+          if (it.challenge)
+            selection.candidates.find((c) => c.id === it.id).mustResolve =
+              it.challenge
+        }
+      }
       await assessAll(items, a.goal, review)
       workspace = studio = {
         plan: a,
+        benchmarks,
+        declined,
+        selection,
         originality,
         revision,
         frame: a.frame,
@@ -1474,10 +1628,11 @@ function createVisual({ api, render, normalize, review, compare }) {
           items.map((it) => [it.id, [it.images.map(fingerprint)]]),
         ),
       }
-      return output(items, {
+      const response = output(items, {
         revision,
         frame: a.frame,
         originality,
+        selection,
         ...(branch
           ? { branchedFrom: replacement.id, added: 'C' }
           : { replaced: replacement?.id }),
@@ -1498,23 +1653,37 @@ function createVisual({ api, render, normalize, review, compare }) {
             .map((v) => v.artwork?.map((b) => b.form) || []),
           leads: it.creativeReview.maps.map((b) => b.lead),
         })),
-        experiments: originality.needsAlternative
-          ? []
-          : items.map((it) => ({
-              name: 'visual',
-              arguments: {
-                action: 'improve',
-                revision,
-                id: it.id,
-                preserve: a.preserve,
-              },
-            })),
+        experiments:
+          originality.needsAlternative || selection
+            ? []
+            : items.map((it) => ({
+                name: 'visual',
+                arguments: {
+                  action: 'improve',
+                  revision,
+                  id: it.id,
+                  preserve: a.preserve,
+                },
+              })),
         next: originality.needsAlternative
           ? originality.decision
-          : items.some((it) => it.vision?.inconsistent)
-            ? 'Judgments conflict across orders. No reliable winner. Inspect the evidence and refine a specific weakness before comparing again.'
-            : 'Read originality, judgment and creativeReview. Which alternative explains the choice more clearly? What does each sacrifice? Inspect the responsive artwork. Name the strongest visible objection. Try visual improve with id and revision or refine with incremental ops. Fix the cause before styling details. No changes are live yet.',
+          : selection
+            ? 'Compare the actual previews and any source at equal width. Call visual select with selection.select filled in before refining. Use none to reject all. Inspect any conflicting vision orders. No changes are live.'
+            : items.some((it) => it.vision?.inconsistent)
+              ? 'Judgments conflict across orders. No reliable winner. Inspect the evidence and refine a specific weakness before comparing again.'
+              : 'Read originality, judgment and creativeReview. Which alternative explains the choice more clearly? What does each sacrifice? Inspect the responsive artwork. Name the strongest visible objection. Try visual improve with id and revision or refine with incremental ops. Fix the cause before styling details. No changes are live yet.',
       })
+      for (const s of sheets)
+        if (s.png)
+          response.content.push(
+            {
+              type: 'text',
+              text:
+                'Equal width · ' + s.width + ' px · ' + s.labels.join(' / '),
+            },
+            { type: 'image', mimeType: 'image/png', data: s.png },
+          )
+      return response
     }
     check(
       studio && studio.revision === revision,
@@ -1593,6 +1762,11 @@ function createVisual({ api, render, normalize, review, compare }) {
         reason: a.reason,
         iteration: attempt + 1,
       }
+      revised.challenge = concepts.challenge(
+        revised,
+        studio.benchmarks,
+        studio.selection?.exception || studio.exception,
+      )
       revised.changes = craft.changes(current.views, next.views)
       const origin = studio.baseline.get(current.id)
       revised.progress = intelligence.progression(origin.views, next.views)
@@ -1610,12 +1784,19 @@ function createVisual({ api, render, normalize, review, compare }) {
         !hasLayoutChange ||
         (!reorganized && !craft.distinct(origin.anchors, next.anchors)) ||
         !!unresolved
-      if (revised.progress.status === 'measured-gain') revised.unproven = false
+      if (
+        revised.progress.status === 'measured-gain' ||
+        (origin.challenge &&
+          !revised.challenge &&
+          revised.progress.status !== 'regression')
+      )
+        revised.unproven = false
       if (revised.lastStep.status === 'regression' && !current.vision)
         revised.unproven = true
       if (repairOnly) {
         // The approved pair is byte-identical. Only a local guard changed.
         revised.verdict =
+          (revised.challenge && !revised.challenge.exception) ||
           revised.design.status === 'revise' ||
           revised.progress.lost.length ||
           (!revised.vision &&
@@ -1650,8 +1831,12 @@ function createVisual({ api, render, normalize, review, compare }) {
       )
     }
     check(
-      current.iteration && current.verdict === 'pass',
-      'Refine the draft visibly and clear outstanding visual blockers before committing.',
+      current.iteration &&
+        current.verdict === 'pass' &&
+        (!current.challenge || current.challenge.exception),
+      current.challenge && !current.challenge.exception
+        ? current.challenge.issue
+        : 'Refine the draft visibly and clear outstanding visual blockers before committing.',
     )
     const saved = await api('/doc?compact&meta', {
       revision,
@@ -1664,6 +1849,9 @@ function createVisual({ api, render, normalize, review, compare }) {
       budget: E.layerBudget(saved),
       frame: studio.frame,
       direction: current.name,
+      ...(current.challenge?.exception
+        ? { deliberateDeparture: current.challenge }
+        : {}),
       iterations: current.iteration,
       progress: current.progress,
       remaining: current.diagnoses?.slice(0, 4),

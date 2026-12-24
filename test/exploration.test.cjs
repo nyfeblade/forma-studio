@@ -53,15 +53,13 @@ function listing() {
 }
 const set = (id, props) => ({ op: 'set', id, props })
 const row = (doc) =>
-  doc.nodes
-    .slice(2)
-    .map((n) =>
-      set(n.id, {
-        x: 8 + Number(n.id.at(-1)) * 120,
-        y: n.id.startsWith('clock') ? 110 : 40,
-        w: 105,
-      }),
-    )
+  doc.nodes.slice(2).map((n) =>
+    set(n.id, {
+      x: 8 + Number(n.id.at(-1)) * 120,
+      y: n.id.startsWith('clock') ? 110 : 40,
+      w: 105,
+    }),
+  )
 const layout = (d) => capture(E.layout(d), 'list').layout
 test('prompts use actual attributes and stay stable per session, structure ignores labels, recolors and a headline alone', () => {
   const doc = listing()
@@ -244,4 +242,352 @@ test('private ballots reverse the cached images without disclosing identities, w
   await assert.rejects(vote(stale, 'A'), /changed/)
   visual.reset()
   await assert.rejects(poll(), /current private/)
+})
+
+const concepts = require('../concepts.cjs')
+const objections = [
+  {
+    id: 'A',
+    layer: 'clock1',
+    width: 390,
+    reason: 'The second time is too far from its class. Align them.',
+  },
+  {
+    id: 'B',
+    layer: 'name0',
+    width: 1440,
+    reason: 'The longest title has a cramped column. Widen it.',
+  },
+]
+const choice = {
+  action: 'select',
+  revision: 1,
+  id: 'B',
+  reason: 'The parallel time line makes classes easier to compare.',
+  objections,
+}
+test('a translated ledger is one idea even across a heading, while reorganizing its rows is a new idea', () => {
+  const make = (n, x, y) => ({
+    id: 'x' + n,
+    copy: 'record' + n,
+    x,
+    y,
+    w: 0.08,
+    h: 0.04,
+    size: 14,
+  })
+  const list = Array.from({ length: 12 }, (_, i) =>
+    make(i, 0.12 + (i % 3) * 0.3, 0.42 + Math.floor(i / 3) * 0.1),
+  )
+  const frame = (anchors) => ({ actions: 0, anchors })
+  const a = frame([...list, make(12, 0.4, 0.15), make(13, 0.4, 0.22)])
+  const shifted = frame(
+    a.anchors.map((t, i) => ({ ...t, y: t.y + (i < 12 ? -0.3 : 0.5) })),
+  )
+  const same = compare(a, shifted, 1440)
+  assert.equal(same.status, 'similar')
+  assert.equal(same.intactBlock.unchanged, 12)
+  assert.ok(same.changedRelationships >= 20)
+  const reworded = frame(
+    a.anchors.map((t, i) => ({ ...t, id: 'y' + i, copy: 'class' + i })),
+  )
+  assert.equal(compare(a, reworded, 390).sameTemplate, true)
+  const columns = frame(
+    a.anchors.map((t, i) => ({
+      ...t,
+      x: 0.16 + 0.42 * Math.floor(i / 7),
+      y: 0.09 + 0.12 * (i % 7),
+    })),
+  )
+  assert.equal(compare(a, columns, 1440).status, 'different')
+})
+test('selection checks actual evidence, protects rejected drafts, expires across clients and keeps votes off the board', async () => {
+  const { visual, plan, doc } = harness(),
+    bytes = JSON.stringify(doc)
+  plan.directions[1].ops = row(doc)
+  const out = data(await visual.run(plan))
+  assert.equal(out.selection.next, 'select')
+  assert.equal(out.selection.select.objections.length, 2)
+  for (const action of ['improve', 'refine', 'commit'])
+    await assert.rejects(visual.run({ ...choice, action }), /visual select/)
+  await assert.rejects(harness().visual.run(choice), /current private/)
+  for (const bad of [
+    { layer: 'fake' },
+    { width: 768 },
+    { reason: objections[0].reason },
+    { id: 'A' },
+  ])
+    await assert.rejects(
+      visual.run({
+        ...choice,
+        objections: [objections[0], { ...objections[1], ...bad }],
+      }),
+      /objection/,
+    )
+  await assert.rejects(visual.run({ ...choice, revision: 0 }), /revision/)
+  assert.deepEqual((await visual.run(choice)).rejected, ['A'])
+  await assert.rejects(visual.run({ ...choice, id: 'A' }), /Choose once/)
+  for (const action of ['improve', 'refine', 'commit'])
+    await assert.rejects(
+      visual.run({ action, revision: 1, id: 'A', reason: choice.reason }),
+      /Rejected concept/,
+    )
+  assert.equal(JSON.stringify(doc), bytes)
+  const edit = data(
+    await visual.run({
+      action: 'refine',
+      revision: 1,
+      id: 'B',
+      reason: choice.reason,
+      ops: [set('name0', { size: 24 })],
+    }),
+  )
+  assert.ok(edit.candidates[0].iteration)
+  visual.reset()
+  await assert.rejects(visual.run(choice), /current private/)
+})
+test('a reviewer can reject all and require another experiment without saving', async () => {
+  const { visual, plan, doc } = harness()
+  plan.directions[1].ops = row(doc)
+  await visual.run(plan)
+  const none = await visual.run({ ...choice, id: 'none' })
+  assert.deepEqual(none.rejected, ['A', 'B'])
+  await assert.rejects(visual.run(choice), /diverge/)
+  await assert.rejects(
+    visual.run({ action: 'improve', revision: 1, id: 'B' }),
+    /diverge/,
+  )
+  assert.equal(doc.revision, 1)
+})
+test('a blank or unusable challenger cannot qualify a sibling for selection', async () => {
+  const { visual, plan, doc } = harness()
+  plan.directions[1].ops = [
+    ...row(doc),
+    ...[0, 1, 2].map((i) => set('go' + i, { hidden: true })),
+  ]
+  const out = data(await visual.run(plan))
+  assert.deepEqual(out.selection.rejected, ['B'])
+  assert.equal(out.selection.next, 'diverge')
+  assert.match(out.selection.candidates[1].reasons[0], /actions/)
+  await assert.rejects(visual.run(choice), /diverge/)
+})
+test('saturated fields need overlapping evidence, pins protect deliberate treatments and the heuristic never picks a winner', () => {
+  const image = new PNG({ width: 60, height: 60 })
+  for (let i = 0; i < 3600; i++) image.data.set([220, 48, 51, 255], i * 4)
+  const l = layout(listing())
+  assert.equal(concepts.emphasis(l, image).challenge, undefined)
+  l.anchors.find((t) => !t.control).size = 80
+  const emphasis = concepts.emphasis(l, image)
+  assert.ok(emphasis.challenge)
+  const items = ['A', 'B'].map((id) => ({
+    id,
+    layouts: [l, l],
+    views: [
+      { width: 390, emphasis },
+      { width: 1440, emphasis },
+    ],
+  }))
+  const source = () => ({
+    comparisons: [{ ids: ['A', 'B'], status: 'different' }],
+    decision: 'Inspect.',
+  })
+  const original = source()
+  const gate = concepts.review(items, original, 1, [l, l])
+  assert.equal(gate.next, 'diverge')
+  assert.equal(original.retry.branch, true)
+  assert.deepEqual(gate.rejected, [])
+  assert.equal(concepts.review(items, source(), 1, [l, l], true).next, 'select')
+})
+test('concept previews honor scoped references, supersession, desktop-only evidence and private image boundaries', async () => {
+  const { plan, doc } = harness()
+  plan.directions[1].ops = row(doc)
+  const src =
+    'data:image/png;base64,' +
+    PNG.sync.write(new PNG({ width: 24, height: 24 })).toString('base64')
+  doc.references = [
+    { id: 'kept', name: 'Screen', src, frame: 'list' },
+    { id: 'old', name: 'Old', src, status: 'superseded' },
+    { id: 'other', name: 'Else', src, frame: 'other' },
+    { id: 'app', name: 'App', src, role: 'app' },
+  ]
+  for (const id of ['old', 'other', 'app'])
+    assert.throws(() => concepts.source(doc, 'list', id), /active/)
+  assert.equal(concepts.source(doc, 'list').id, 'kept')
+  doc.references = doc.references.slice(0, 1)
+  const { visual } = harness()
+  const intro = await visual.run({ action: 'start', frame: 'list' })
+  assert.equal(intro.conceptReview.evidence[0].fields.length, 3)
+  const seen = []
+  const client = createVisual({
+    api: async () => doc,
+    render: async (d) => {
+      let png = new PNG({ width: 30, height: 30 })
+      for (let i = 0; i < 900; i++)
+        png.data.set([i % 2 ? 220 : 110, 48, d.nodes[5].x, 255], 4 * i)
+      return PNG.sync.write(png)
+    },
+    normalize: async (images, w, h, labels) => {
+      seen.push([images.includes(src), labels.length])
+      return {
+        pngs: ['local'],
+        sources: images.map(() => ({ cropped: false })),
+      }
+    },
+    review: async (images) => {
+      assert.equal(images.length, 2)
+      assert.ok(
+        images.every(
+          (pair) => pair.length === 2 && pair.every((b) => Buffer.isBuffer(b)),
+        ),
+      )
+      return null
+    },
+  })
+  const out = data(await client.run({ ...plan, reference: 'kept' }))
+  assert.deepEqual(seen, [
+    [false, 2],
+    [true, 3],
+  ])
+  assert.ok(!JSON.stringify(out.selection).includes(src))
+  assert.equal(out.selection.comparisons[1].reference, 'kept')
+})
+test('a rejected pair stays rejected after branching and cannot return as an identical refinement', async () => {
+  const { visual, plan, doc } = harness()
+  plan.directions[1].ops = row(doc)
+  await visual.run(plan)
+  await visual.run({ ...choice, id: 'none' })
+  const retry = data(
+    await visual.run({
+      action: 'diverge',
+      id: 'B',
+      revision: 1,
+      reason: 'Change the priority and class placement.',
+      ops: [set('name0', { size: 32 })],
+    }),
+  )
+  assert.deepEqual(retry.selection.declined, ['A'])
+  await assert.rejects(visual.run({ ...choice, id: 'A' }), /viable/)
+  await visual.run(plan)
+  await visual.run({ ...choice, id: 'A' })
+  await assert.rejects(
+    visual.run({ ...choice, action: 'refine', id: 'A', ops: row(doc) }),
+    /repeats/,
+  )
+})
+test('the local source comparison measures the reference column alone and respects the viewport, colors and actual evidence', () => {
+  const sheet = new PNG({ width: 600, height: 260 })
+  for (let i = 0; i < sheet.width * sheet.height; i++)
+    sheet.data.set(
+      [250, i % 600 < 300 && i >= 600 * 60 ? 250 : 60, 250, 255],
+      i * 4,
+    )
+  const report = {
+    pngs: [PNG.sync.write(sheet).toString('base64')],
+    sources: [{ width: 720, height: 480 }],
+  }
+  const metric = concepts.benchmark(report, 'example', 1440, 300, 200)
+  assert.equal(metric.accentPct, 0)
+  assert.equal(concepts.benchmark(report, 'example', 390, 300, 600), undefined)
+  const item = {
+    views: [
+      {
+        width: 1440,
+        emphasis: {
+          lead: 'headline',
+          outsideAccentPct: 24,
+          challenge: 'Inspect',
+        },
+      },
+    ],
+  }
+  assert.equal(concepts.challenge(item, [metric]).layer, 'headline')
+  assert.equal(concepts.challenge(item, [{ ...metric, width: 390 }]), undefined)
+  assert.equal(
+    concepts.challenge(item, [{ ...metric, accentPct: 22 }]),
+    undefined,
+  )
+  assert.equal(
+    concepts.challenge(item, [metric], 'Keep the approved backdrop.').exception,
+    'Keep the approved backdrop.',
+  )
+})
+test('a matching quiet source holds a noisy direction through selection and refinement, with a narrow deliberate exception', async () => {
+  const doc = listing()
+  const plain = new PNG({ width: 480, height: 336 })
+  const encoded = PNG.sync.write(plain).toString('base64')
+  doc.references = [
+    {
+      id: 'reference',
+      name: 'Prior design',
+      src: 'data:image/png;base64,' + encoded,
+      frame: 'list',
+    },
+  ]
+  const { plan } = harness()
+  plan.ops = [set('name0', { size: 76 })]
+  plan.directions[1].ops = [...row(doc), set('name0', { size: 20 })]
+  const edits = []
+  const visual = createVisual({
+    api: async (_, body) => {
+      if (body) edits.push(body)
+      return doc
+    },
+    normalize: async (images) => ({
+      pngs: [encoded],
+      sources: images.map(() => ({ width: 480, height: 300, cropped: false })),
+    }),
+    render: async (d) => {
+      const png = new PNG({ width: 60, height: 60 })
+      const x = d.nodes.find((n) => n.id === 'name1').x % 60
+      for (let i = 0; i < 3600; i++)
+        png.data.set([240, i % 60 < x ? 5 : 75, 45, 255], i * 4)
+      return PNG.sync.write(png)
+    },
+    review: async () => null,
+  })
+  const first = data(await visual.run(plan))
+  assert.equal(first.selection.next, 'select')
+  assert.equal(
+    first.selection.candidates[0].mustResolve.id,
+    'reference-emphasis',
+  )
+  assert.equal(first.selection.candidates[1].mustResolve, undefined)
+  const pick = { ...choice, id: 'A' }
+  await assert.rejects(
+    visual.run({
+      ...pick,
+      exceptions: [{ id: 'wrong', reason: choice.reason }],
+    }),
+    /exact/,
+  )
+  const selected = await visual.run(pick)
+  assert.equal(selected.mustResolve.reference, 'reference')
+  const change = {
+    action: 'refine',
+    id: 'A',
+    revision: 1,
+    reason: 'Increase the gutter for secondary items.',
+    ops: [set('name1', { x: 36 })],
+  }
+  const revised = data(await visual.run(change)).candidates[0]
+  assert.equal(revised.verdict, 'revise')
+  assert.ok(revised.challenge)
+  await assert.rejects(
+    visual.run({ ...change, action: 'commit' }),
+    /broad accent/,
+  )
+  await visual.run(plan)
+  const exceptions = [
+    {
+      id: 'reference-emphasis',
+      reason:
+        'The approved class colors identify the selected printing process.',
+    },
+  ]
+  await visual.run({ ...pick, exceptions })
+  assert.equal(
+    data(await visual.run(change)).candidates[0].challenge.exception,
+    exceptions[0].reason,
+  )
+  assert.equal(edits.length, 0)
 })

@@ -14,6 +14,12 @@ Ask the connected agent to redesign a screen. `visual start` looks at its conten
 
 `visual directions` compares the position, order and grouping of real labels and controls. It calls out similar structures, repeated choices in unchanged containers and visible controls that disappear. An agent can [branch a third private design](schema.md#compare-the-alternatives) using `visual diverge` and compare drafts in both orders with `visual blind`. Only an explicit commit of a refined, passing design changes the board. No model or external service is required for these local checks.
 
+### Reject weak concepts before polishing
+
+The [concept review](schema.md#choose-or-reject-concepts) in `visual directions` checks whether a heading simply traded places with an intact list, whether rewritten copy hides a repeated layout and whether an option lost the task. Where there is enough content, the agent sees equal-width previews and must use `visual select` to name a visible weakness in **every viable draft**, including its favorite. The agent can reject the whole set with `id: "none"` and try a different premise. Private selections never become saved human preferences.
+
+Pass an active screenshot ID as `reference` for a local comparison with the designs. Phone previews use actual mobile captures only. With two busy treatments around data, Forma can ask for a quieter experiment before selection. A large accent field around data and outsized display type can hold a draft for revision when the reference uses color sparingly. The agent can justify a deliberate departure with an explicit exception, which is reported at commit. A person still judges whether the accent is meaningful or the idea is beautiful.
+
 ## Art direction from the brief
 
 When an agent calls `visual start`, Forma identifies likely subjects and controls, relevant references and pinned feedback. The agent chooses one relationship to carry forward and explores two compositions. Compare their dominant regions and how well the task survives at phone size. Decide what still feels specific when the brand is covered.

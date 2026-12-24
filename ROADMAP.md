@@ -1,5 +1,11 @@
 # Forma roadmap
 
+## 1.19 · Review concepts before refinement
+
+[Concept review](schema.md#choose-or-reject-concepts) brings scoped screenshots into the comparison, detects translated groups and renamed templates, and requires the designer to challenge each complex option before choosing one or rejecting all. A private selection leaves the board untouched. [Regression tests](test/exploration.test.cjs) cover missing actions, conflicting evidence and isolated choices.
+
+Open work includes blinded human evaluations across different briefs and checking false alarms on intentional repetition, sparse screens and expressive data displays.
+
 ## 1.18 · Comparing alternatives
 
 [Private exploration](schema.md#compare-the-alternatives) connects content to layout experiments, checks structure separately at each width, and lets an agent replace a weak draft or branch a third one. Anonymous local ballots compare two private drafts in both orders. [Tests](test/exploration.test.cjs) cover similar designs, preserved alternatives, missing controls, revision conflicts and inconsistent votes.

@@ -1,6 +1,7 @@
 // Compare what the user reads and operates. Keep copy and geometry private.
 // A changed surface, illustration or name alone cannot reorganize a decision.
 const E = require('./engine')
+const concepts = require('./concepts.cjs')
 const pct = (a, b) => Math.round((100 * a) / Math.max(1, b))
 const bySize = (a, b) => b.size - a.size || a.y - b.y || a.x - b.x
 const labels = (list) => list.map((o) => o.id).slice(0, 4)
@@ -231,8 +232,13 @@ function compare(a, b, width) {
         .length >= 4) &&
     shared.length >= 0.5 * Math.max(a.anchors.length, b.anchors.length)
   // Do not reward one displaced headline connected to every other element.
+  const sameTemplate =
+    shared.length < 0.5 * Math.max(a.anchors.length, b.anchors.length) &&
+    concepts.sameTemplate(a, b)
+  const intactBlock = multi && concepts.intact(shared, a, b)
   const regrouped =
     multi &&
+    !intactBlock &&
     !stableChoices &&
     moved.length >= Math.max(2, Math.ceil(0.2 * shared.length)) &&
     structure.changed >= Math.max(2, 0.105 * structure.total)
@@ -240,11 +246,19 @@ function compare(a, b, width) {
     width,
     shared: shared.length,
     stableChoices,
+    ...(intactBlock ? { intactBlock } : {}),
     moved: moved.length,
     changedRelationships: structure.changed,
     totalRelationships: structure.total,
     examples: structure.examples,
-    status: !multi ? 'inconclusive' : regrouped ? 'different' : 'similar',
+    ...(sameTemplate ? { sameTemplate } : {}),
+    status: sameTemplate
+      ? 'similar'
+      : !multi
+        ? 'inconclusive'
+        : regrouped
+          ? 'different'
+          : 'similar',
   }
 }
 function evidence(item) {
@@ -369,7 +383,7 @@ function compareSet(items, revision) {
   const locked =
     items.length === 2 &&
     one &&
-    comparisons[0].views.find((v) => v.stableChoices)
+    comparisons[0].views.find((v) => v.stableChoices || v.intactBlock)
   const close = locked
     ? comparisons[0]
     : comparisons.every((c) => c.status === 'variation')
@@ -390,17 +404,19 @@ function compareSet(items, revision) {
           },
         }
       : {}),
-    decision: locked
-      ? 'The same choices (' +
-        locked.stableChoices.join(', ') +
-        ') still occupy the same containers at ' +
-        locked.width +
-        ' px. Test a third premise at that width before refining. Use diverge with branch:true, a draft id and incremental ops. Preserve all choices. Try a shared visual field with aligned columns for decisive facts or a different reading path. Keep the strongest of all three, including an earlier draft if clearer.'
-      : close
-        ? 'These are variations. Keep the stronger draft. Use diverge on its sibling with incremental ops. Change who shares a row, which information leads and how controls relate to it. Recheck both widths before refining.'
-        : one
-          ? 'The layouts clearly diverge at one width. Check whether convergence at the other serves the user. Otherwise try diverge before refining.'
-          : 'Compare the strongest objection to each layout. Favor clear task paths, meaningful details and accurate content. Use diverge if the weaker alternative is a straw man.',
+    decision: close?.views.some((v) => v.intactBlock)
+      ? 'The same group moves together. Inspect intactBlock.examples. Test a different relationship inside the group. For example, split an index into a focused record with its own action and a compact queue, or group records by what is due. Reordering intact sections is insufficient. Use diverge before refining.'
+      : locked
+        ? 'The same choices (' +
+          locked.stableChoices.join(', ') +
+          ') still occupy the same containers at ' +
+          locked.width +
+          ' px. Test a third premise at that width before refining. Use diverge with branch:true, a draft id and incremental ops. Preserve all choices. Try a shared visual field with aligned columns for decisive facts or a different reading path. Keep the strongest of all three, including an earlier draft if clearer.'
+        : close
+          ? 'These are variations. Keep the stronger draft. Use diverge on its sibling with incremental ops. Change who shares a row, which information leads and how controls relate to it. Recheck both widths before refining.'
+          : one
+            ? 'The layouts clearly diverge at one width. Check whether convergence at the other serves the user. Otherwise try diverge before refining.'
+            : 'Compare the strongest objection to each layout. Favor clear task paths, meaningful details and accurate content. Use diverge if the weaker alternative is a straw man.',
     standard:
       'Compare each candidate’s reading path, what it sacrifices and one specific quality the other handles better. Explain the deciding tradeoff at commit. A structural difference cannot establish quality. Inconclusive means inspect the renders directly.',
   }

@@ -293,6 +293,27 @@ test('refine reports paired renders and changes, refuses churn and a tie, and co
   }
   const commit = () => visual.run({ ...base, action: 'commit' })
   const refine = (...ops) => visual.run({ ...base, action: 'refine', ops })
+  await assert.rejects(refine(move(20)), /visual select/)
+  await visual.run({
+    ...base,
+    action: 'select',
+    objections: [
+      {
+        id: 'A',
+        width: 390,
+        layer: 'hint',
+        reason:
+          'The red hint reads as an error before anyone has touched the stepper.',
+      },
+      {
+        id: 'B',
+        width: 1440,
+        layer: 'title',
+        reason:
+          'The taller heading competes with the graphic. Move the title away from the artwork.',
+      },
+    ],
+  })
   const churn = await refine(move(20))
   assert.equal(read(churn).verdict, 'revise')
   await assert.rejects(commit(), /blockers/)

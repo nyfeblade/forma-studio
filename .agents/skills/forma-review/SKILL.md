@@ -9,6 +9,10 @@ Start with the customer, action and expected result in one sentence. Name the mo
 
 Compare each candidate’s `judgment` against the phone and desktop renders. Read `originality.comparisons` for movements, changed relationships, possible lost choices and convergence. Trace how a person identifies the right option, compares it with a neighbor and reaches the correct control. Inspect deliberate whitespace and the strongest contrast region in context. Treat ambiguous evidence as an open question. For close variations use `visual diverge` on a sibling before refinement. Preserve human constraints. For two private candidates use `blind` with `drafts` containing both IDs, revision and width. Submit a reason and vote in both orders. Check the returned source IDs before interpreting the result. Never report a structural difference as a preference.
 
+## Reject weak directions
+
+Inspect the equal-width comparisons under `selection`. Compare actual type, density, task visibility and what draws attention. Check whether a bright graphic or an outsized claim takes focus from the content it should explain. Review `intactBlock` and `sameTemplate` for repeated structures. Use `diverge` when requested. Otherwise use `visual select` when required, with one objection per viable option including the winner. Cite the width, layer, consequence and repair. If all are weak choose `none`. Never promote a direction solely because it had fewer warnings. An agent decision is private and cannot stand in for human feedback.
+
 ## Release decision
 
 Call `visual` action `critique` on each changed screen. Read the layer evidence at each width and inspect the pixels. Name the first three things that draw attention. Check that their order fits the decision. A tidy but interchangeable result needs a concrete compositional revision. Keep deliberate whitespace and quiet styles. Look for copied graphic panels that overwhelm the subject, accidental cropping, repetitive type roles, secondary controls or hints that shout over the next step. Compare the same regions before and after a change. Reject cosmetic churn or improvements at one width that break the other. Treat independent preference as advice about the render, never saved human taste.
@@ -48,6 +52,8 @@ Pick the two or three checks most likely to change the outcome. Exercise the sam
 
 Use `review {"frame":"FRAME_ID","scan":true,"from":1440,"to":320,"height":844,"grouped":true}`. Check `scan.firstWidth`, then run Play at that width and the preceding pixel. Continue from `scan.resume` when present. Repeat at 320 × 640 and 390 × 844. Check the active error state at matching sizes with `references` and `play:true`. Compare the still frame separately. Group repeated warnings by cause, inspect representative layers and distinguish confirmed defects, unverified estimates and aesthetic preferences. For an authorized repair, repeat the identical test and record the result. Count a suggestion as useful only after observing improvement. Leave human keyboard, screen-reader and task-comprehension checks explicit.
 
+
+Inspect `selection.candidates[].mustResolve` and the actual source side by side. Reduce competition between oversized display type, broad accent fields and small records when flagged. Keep the facts intact. Verify the result in refine. A deliberate departure requires a specific task or brand reason for an exception in select. Never justify one just to pass.
 
 On connection, call `inspect` and confirm the intended `boardId`. If a board needs selecting, use `boards` list and open, then inspect again. Pass a frame ID as `frame` for focused guidance. Read workflow tips and choose relevant suggestions. Identical layer IDs can occur in different boards.
 

@@ -90,7 +90,7 @@ function compare(a, b) {
     }
   return +((100 * changed) / total).toFixed(2)
 }
-function assess(doc, frame, size, image, focus, exceptions) {
+function assess(doc, frame, size, image, focus, exceptions, layout) {
   const p = E.layout(doc, { frame, ...size })
   const { measurement: m, findings, layers } = craft.analyze(p, frame)
   const decoded = PNG.sync.read(image)
@@ -178,6 +178,7 @@ function assess(doc, frame, size, image, focus, exceptions) {
     read,
     width: size.width,
     dominantColorPercent: profile.dominant,
+    emphasis: layout && require('./concepts.cjs').emphasis(layout, decoded),
     blockers,
     concerns,
   }

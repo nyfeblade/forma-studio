@@ -79,7 +79,7 @@ After inspect, call visual with `{"action":"start","frame":"FRAME_ID","goal":"Pr
 {"action":"directions","revision":1,"frame":"home","goal":"Find a story","ops":[{"op":"set","id":"lead","props":{"size":42,"letterSpacing":-1.1}}],"directions":[{"name":"Column","composition":"One left axis","typography":"Large serif lead","imagery":"Type led","ops":[]},{"name":"Split","composition":"Lead on the right on wide screens","typography":"Oversized second column","imagery":"Artwork on the left","ops":[{"op":"set","id":"lead","props":{"breakpoints":[{"minWidth":800,"set":{"x":710,"size":58}}]}}]}]}
 ```
 
-Follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
+First check `originality.needsAlternative` and `selection` below. After any required divergence and selection, follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
 
 ### Compare the alternatives
 
@@ -98,6 +98,22 @@ For instance, starting from a draft with an intro, a workshop time and a title, 
 ```
 
 For a local comparison call `{"action":"blind","drafts":["A","C"],"revision":1,"width":390}`. Use two current, distinct private IDs on one frame. Width defaults to 390 or use 1440. Omit frame, study, reference, compareTo and independent. The ballot uses cached previews and makes no external request. Give `reveal` the returned ID, choice A, B or tie and a reason for each order. The ballot labels refer to positions. The final source gives the original first and second IDs, and `won` describes the first requested draft. Inconsistent votes and ties have no winner. Changed previews, lost drafts or a revision change invalidate the ballot. Seeing an earlier labeled draft can influence a reviewer. A self-comparison is distinct from independent human feedback.
+
+### Choose or reject concepts
+
+Read `start.conceptReview`. Open a relevant source. Pass an optional active inspiration image ID in `directions.reference` for equal-width contact sheets alongside the private previews. A uniquely preferred eligible image can be included automatically. In a tie choose the ID yourself. Only actual mobile captures appear in the phone sheet. Look at the crop flags and inspect full images when cropped. These local comparisons never add a reference to the design or to external reviewer requests.
+
+Check `originality` first. Moving an intact group of text layers between regions can leave the same concept in place. Check `intactBlock`, and `sameTemplate` when copy or layer IDs changed. If `needsAlternative`, follow the returned `retry` with real ops. A lost task, blank screen or two similarly overpowering treatments may require a new option. The latter invites one quieter experiment. The strongest approach can still win.
+
+On content-rich layouts, read `selection`. When `selection.next` is `select`, fill in `selection.select` before refine, improve by ID or commit. Include an objection for each viable option, even the chosen one. Use a real sampled text or control layer at its width. Adapt this call to the current set.
+
+```json
+{"action":"select","revision":1,"id":"B","reason":"The starting times are easier to compare without losing the booking action.","objections":[{"id":"A","width":390,"layer":"price","reason":"The first price reads as the time for the next class. Group the amount with its own title."},{"id":"B","width":1440,"layer":"join","reason":"The booking action floats far from its class. Bring it to the same baseline."}]}
+```
+
+If `selection.candidates[].mustResolve` reports `reference-emphasis`, compare the actual images at that width. This check combines a large type ratio with broad saturated regions outside sampled labels and controls on data screens, when the chosen screenshot has very little saturated color. A selected draft carrying this concern cannot pass until you rebalance the competing elements in `refine`. For a deliberate departure justified by the actual brief or brand, include `"exceptions":[{"id":"reference-emphasis","reason":"Specific purpose of the departure"}]` with `select`. This only explains that finding for this choice. It never waives a layout problem, a missing interaction or an external verdict. Surface the exception at handoff. A color difference alone is insufficient.
+
+Choose `"id":"none"` when all ideas need replacing. Use `diverge` or resubmit directions. Review the new set again. Unchanged rejected images stay ineligible across a branch. Starting a new set resets private choices. Wrong or duplicate IDs, repeated objections, absent layers at the cited width and reasons outside 12–800 characters fail without changing the choice. Decisions stay private to this session and revision. A selected concept still requires a visible improvement and a passing review. Direct improvement of a saved frame is available for fixed compositions. A new set replaces the current decision.
 
 ### Private improvements
 
