@@ -779,6 +779,7 @@ function serve() {
         'play.js': 'text/javascript',
         'play.css': 'text/css',
         'pixel.js': 'text/javascript',
+        'visual-attention.js': 'text/javascript',
         'comparison-review.js': 'text/javascript',
         'references.js': 'text/javascript',
         'references.css': 'text/css',

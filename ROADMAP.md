@@ -1,5 +1,11 @@
 # Forma roadmap
 
+## 1.16 · Private visual improvement
+
+Agents can [specify intended hierarchy, inspect contrasting regions and test repairs](schema.md#private-improvements). The local reviewer studies spacing, competing focal points, repeated baselines and quiet bands in a reference. It suggests relationships to preserve and a design experiment. Deliberate exceptions are scoped to a review. Native edits are tested privately, with named findings tracked against the starting design at each width. A configured visual reviewer still checks both orders.
+
+[Local fixtures](test/visual-intelligence.test.cjs) cover abstention, false alarms, locked and bound layers, reflow, overlapping text and regressions. The [MCP integration test](test/studio.test.cjs) exercises two clients and a saved reference through explicit commit. Human calibration remains open. Test a wider mix of real briefs with blind reviewers, including intentionally equal choices, quiet interfaces and illustration-led designs. Measure false positives and missed defects alongside task success.
+
 ## 1.15 · Visual critique and production comparison
 
 **Released scope** — An agent or designer can put an implemented screen, an editable Forma frame and a chosen reference at the same width. The [comparison guide](schema.md#compare-and-pin) covers saved captures, private drafts, a live Play state and a [local preview adapter](examples/app-capture.cjs). Compare screens includes overlay, change map and linked evidence. The reviewer checks near-alignment, type hierarchy and repeated panels, and traces prominent reference colors into frame fills. Agents see evidence and possible repairs alongside the renders. Blind review still checks both orders.
@@ -14,7 +20,7 @@ These are proposals. Each milestone should ship independently, with a migration 
 
 | Priority | What to build | Release check |
 | --- | --- | --- |
-| 1 · Visual intelligence | Extend regional studies to reading order, baseline rhythm, competing focal points and which reference detail supports the task. Let reviewers mark false alarms. Keep both-order checks and allow abstention. | Run unrelated briefs with known regressions and intentional exceptions. Report missed issues, false positives and order reversals. Blind human reviewers should find suggested revisions improve the intended task. |
+| 1 · Visual calibration | Validate hierarchy estimates against human first impressions. Expand targeted experiments for nested components and responsive roles. Keep both-order checks and allow abstention. | Run unrelated briefs with known regressions and intentional exceptions. Report missed issues, false positives and order reversals. Blind human reviewers should find suggested revisions improve the intended task. |
 | 2 · Production fidelity | Load licensed project fonts with resolved weight and fallback diagnostics. Compare computed styles and wrapping with browser output, including blur, masks and blending. Capture breakpoint edges, dynamic regions and state manifests. | Run the same fixture with a missing font, incorrect spacing, a changed effect and a narrow wrapping bug. Identify the responsible property or disclose uncertainty. Verify across engines, zoom levels and platforms. |
 | 3 · Design memory | Build on board pins and decision history with opt-in personal and team preferences. Preserve the decision, provenance, exception, scope and retirement. Surface conflicts and allow review, export and deletion. | A second agent reopens two authorized projects and explains which choice applies. Rejected, retired and inaccessible sources stay absent. A human can override a preference without erasing its history. |
 | 4 · Design-to-code synchronization | Import component definitions, properties, variants and states through adapters. Map tokens and instances to code, compare versions, and list every affected screen. Propose a patch in either direction with an explicit approval step. | Change one shared control in a test repository. List each affected state and screen, preserve local overrides, preview a correction, reject a stale patch and demonstrate targeted rollback. |

@@ -1072,6 +1072,11 @@ function comparisonPanel({
             repair: [
               pin.feedback,
               area?.unavailable,
+              area?.emphasis?.state === 'localized'
+                ? 'Strongest contrast in this crop lies at the ' +
+                  area.emphasis.location +
+                  '.'
+                : '',
               area?.clipped ? 'Partly cropped' : '',
             ]
               .filter(Boolean)

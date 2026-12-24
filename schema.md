@@ -53,6 +53,36 @@ After inspect, call visual with `{"action":"start","frame":"FRAME_ID","goal":"Pr
 
 Follow with `{"action":"refine","id":"B","revision":1,"reason":"Headline is crowded","ops":[{"op":"set","id":"lead","props":{"lineHeight":68}}]}`, then `{"action":"commit","id":"B","revision":1,"reason":"A clear reading order at both widths"}` after approval. Read the result revision. Use `critique` with frame for live review. Use `discard` to clear private work. Drafts expire on board change or disconnect. Rebuild after a revision change. Breakpoints also support weight and letterSpacing.
 
+### Private improvements
+
+Use `visual` for each call. Start with `inspect`. Here the board is at revision 7. Substitute the actual IDs and revision.
+
+```json
+{"action":"critique","frame":"event","focus":{"subject":"title","action":"buy"},"preserve":["wordmark"]}
+```
+
+`focus` is optional. Supply a single visible layer ID for the intended first read and the primary hit target. `views[].read` gives candidate roles, ambiguity, strengths, an experiment about identity and an estimate of visual emphasis. `emphasis.rows` gives the share of contrast in each vertical third. `sequence` ranks up to three distinct layer regions by local contrast relative to the strongest. The estimate samples luminance and color differences at two scales. It can abstain on uniform pixels. Artwork, overlapping layers, cropping and dynamic states can mislead it. `comparisons[].critique.reference.emphasis` adds comparable reference evidence, including full bands of low contrast between substantial regions. Check against the named task, pins and actual images.
+
+Read `design.priority` and `diagnoses` for affected widths, layer IDs, evidence, consequences and a concrete experiment. `design.status` is `revise` for a blocking issue or cluster, `inspect` for other findings and `undetermined` when there is no diagnosis. The last two leave the aesthetic decision open. When a measurement describes an intentional choice, pass `"exceptions":[{"id":"baseline-rhythm@door","reason":"The gap marks the change to evening sessions"}]` to critique or improve. Use exact diagnosis IDs and specific reasons. Up to 12 exceptions apply to matching findings across this review and its private iterations. The measurement stays visible with its reason. Geometry, visibility and independent reviewer checks still run. No preferences are recorded.
+
+```json
+{"action":"improve","frame":"event","revision":7,"focus":{"subject":"title","action":"buy"},"preserve":["wordmark"]}
+```
+
+Use the `next` call from critique or start from a private direction with `{"action":"improve","id":"B","revision":7}`. Supply up to 80 IDs in `preserve` to exclude layers and their subtrees from automatic edits. The planner tests up to four combinations of native property edits. It skips locked layers, component internals, bound styles, conflicting breakpoint properties and some ambiguous cases. It does not invent content. It checks geometry at widths 320, 390, 768 and 1440, renders phone and desktop and looks for visible change that clears a targeted finding without a new one. A gain at one width cannot excuse a new concern at another. Inspect `attempts`, `manual`, `selectedOps` and `candidates[0].progress`. The result is private. Never reapply the reported operations.
+
+- `improved` means a tested alternative passed the configured checks. Inspect the four images in order, original phone and desktop followed by revised phone and desktop. Follow any `verifyAgainst` calls to compare the private draft with sources at matched sizes.
+- `needs-work` means a local measurement improved but review is incomplete or failed. Refine the returned candidate or discard it. An unavailable configured reviewer must recover before approval.
+- `no-safe-repair` leaves the starting pair in a private draft for custom work. It cannot be committed as returned. Correct any ambiguous focus and rerun or use native operations with `refine`.
+
+Copy the new `candidates[0].id`. Each improvement gets a separate draft. Up to eight can coexist per connection on a revision. Use `{"action":"discard","id":"EDIT_ID"}` to release one or omit id to release all. With `refine`, compare `progress` against the original and `lastStep` against the last iteration. `cleared`, `remaining` and `introduced` distinguish widths and targets. `lost` reports lost focus, fewer resolved controls or new blockers. Without an independent reviewer, arbitrary color changes and unresolved original findings cannot by themselves earn a pass. Inspect intentional changes to navigation and copy separately.
+
+```json
+{"action":"commit","id":"EDIT_ID","revision":7,"reason":"The event name leads the details and Get tickets is now the only filled action at both widths."}
+```
+
+A stale revision, unavailable draft, failed review or lock can prevent saving. Reinspect and rebuild when the board changes. A successful commit invalidates private work in this connection. Drafts stay out of the shared board, its history and exports until committed.
+
 ### Evidence and corrections
 
 `start` with an existing frame includes `before` at 390 and 1440. It analyzes layer geometry locally. `review` on an interactive frame and the first affected frame in MCP `apply` return lighter `visualFindings` at authored dimensions, without path parsing. For a rendered decision run `visual` with `{"action":"critique","frame":"home"}`.

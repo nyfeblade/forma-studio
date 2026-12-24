@@ -11,6 +11,13 @@ Start with the customer, action and expected result in one sentence. Name the mo
 
 Call `visual` action `critique` on each changed screen. Read the layer evidence at each width and inspect the pixels. Name the first three things that draw attention. Check that their order fits the decision. A tidy but interchangeable result needs a concrete compositional revision. Keep deliberate whitespace and quiet styles. Look for copied graphic panels that overwhelm the subject, accidental cropping, repetitive type roles, secondary controls or hints that shout over the next step. Compare the same regions before and after a change. Reject cosmetic churn or improvements at one width that break the other. Treat independent preference as advice about the render, never saved human taste.
 
+## Test the critique
+
+1. Give `visual critique` the intended `focus.subject` and `focus.action` layer IDs. Look at both thumbnails before reading the result. State what draws attention, why the arrangement belongs to this product and the strongest objection. Compare that judgment with each view’s `read.strengths`, `challenge`, `emphasis` and `ambiguity`. Contrast can highlight an illustration more strongly than its subject.
+2. Read `design.priority` and `diagnoses`. Check a reference’s contrast distribution and pauses between groups. Identify one relationship to preserve and one design choice that should differ. If the apparent defect is deliberate, document an exact finding id and reason in `exceptions`. Never waive a problem to get a pass.
+3. When editing is requested, try the private `improve` call from `next`. Use `preserve` for protected group IDs. Compare the starting pair to the result. Verify the specific improvement, losses and remaining issues in `progress`. Run `verifyAgainst` if sources are available. A reduction in findings alone cannot settle which design is stronger.
+4. For a merely adequate result use `refine` with a structural edit and a reason. Recheck whether a customer can recognize the subject, decision and next action. Reject a revision that hides necessary content. If evidence is mixed, leave the draft private and say what needs human judgment. For review-only work, report the evidence and leave the board untouched.
+
 ## Compare the implementation and reference
 
 1. Run `visual {"action":"critique","frame":"FRAME_ID"}`. Read both comparisons and inspect the images. Resolve competing captures in `otherCaptures` with explicit `app` and `reference` IDs. For an authorized running fixture add `appState` using its configured name. Without implementation evidence, say which part remains unverified.

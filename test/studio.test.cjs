@@ -4483,3 +4483,154 @@ test(
     }
   },
 )
+
+test(
+  'visual improve runs privately through MCP, exposes matched comparisons and saves only a checked revision',
+  renderChecks,
+  async (t) => {
+    const { client, env } = await temporaryWorkspace(t)
+    delete env.FORMA_CRITIC_URL
+    const { PNG } = require('pngjs')
+    const ref = new PNG({ width: 80, height: 90 })
+    ref.data.fill(255)
+    for (let i = 0; i < 80 * 4 * 20; i += 4) ref.data.set([15, 15, 15, 255], i)
+    const ink = '#172227',
+      paper = '#ffffff'
+    const doc = {
+      name: 'Sessions',
+      revision: 1,
+      tokens: {},
+      references: [
+        {
+          id: 'sample',
+          name: 'Study',
+          src:
+            'data:image/png;base64,' + PNG.sync.write(ref).toString('base64'),
+        },
+      ],
+      nodes: [
+        { type: 'page', name: 'Page', id: 'main' },
+        {
+          type: 'frame',
+          name: 'Event',
+          id: 'event',
+          parent: 'main',
+          x: 0,
+          y: 0,
+          w: 390,
+          h: 844,
+          fill: paper,
+        },
+        ...['headline', 'date', 'venue', 'cost', 'limit'].map((id, i) => ({
+          id,
+          name: id,
+          parent: 'event',
+          type: 'text',
+          text: id,
+          size: 16,
+          weight: 500,
+          x: 12,
+          y: [22, 117, 157, 235, 275][i],
+          w: 264,
+          h: 26,
+          fill: ink,
+        })),
+        ...['save', 'buy'].flatMap((id, i) => [
+          {
+            type: 'rect',
+            name: id,
+            id,
+            x: 12 + i * 150,
+            y: 416,
+            w: 137,
+            h: 50,
+            fill: ink,
+            parent: 'event',
+            playAction: 'toggle',
+            setKey: id,
+          },
+          {
+            type: 'text',
+            name: id + ' text',
+            id: id + '-label',
+            x: 12 + i * 150,
+            y: 429,
+            w: 137,
+            h: 24,
+            text: id,
+            size: 16,
+            weight: 500,
+            fill: paper,
+            align: 'center',
+            parent: 'event',
+          },
+        ]),
+      ],
+    }
+    const bytes = JSON.stringify(doc)
+    fs.writeFileSync(env.FORMA_PROJECT, bytes)
+    const c = client(),
+      b = client()
+    for (const connection of [c, b]) {
+      await connection.init()
+      await connection.tool('inspect', { frame: 'event' })
+    }
+    const call = (args) => c.tool('visual', args)
+    const frame = 'event',
+      focus = { action: 'buy', subject: 'headline' }
+    const critique = await call({ action: 'critique', frame, focus })
+    assert.equal(critique.candidates[0].design.status, 'revise')
+    assert.ok(critique.comparisons[0].critique.reference.emphasis.source.rows)
+    assert.ok(critique.candidates[0].views[0].read.emphasis.sequence.length)
+    const args = critique.next.arguments
+    const held = await call({ ...args, preserve: ['headline', 'save'] })
+    assert.equal(held.outcome, 'no-safe-repair')
+    const decision = {
+      revision: 1,
+      reason: 'Ticket purchase has the only filled button.',
+      action: 'commit',
+      id: held.candidates[0].id,
+    }
+    await assert.rejects(call(decision), /blockers/)
+    const churn = await call({
+      ...decision,
+      action: 'refine',
+      ops: [{ op: 'set', id: 'event', props: { fill: '#ccddff' } }],
+    })
+    assert.equal(churn.candidates[0].verdict, 'revise')
+    await call({ action: 'discard', id: decision.id })
+    const result = await c.request('tools/call', {
+      name: 'visual',
+      arguments: args,
+    })
+    assert.equal(result.content.filter((i) => i.type === 'image').length, 4)
+    const response = JSON.parse(result.content[0].text)
+    assert.equal(response.outcome, 'improved')
+    const candidate = response.candidates[0]
+    assert.equal(candidate.progress.status, 'measured-gain')
+    assert.deepEqual(candidate.progress.introduced, [])
+    assert.equal(response.verifyAgainst.length, 2)
+    const compared = await c.request('tools/call', response.verifyAgainst[0])
+    assert.ok(compared.content.some((v) => v.type === 'image'))
+    decision.id = candidate.id
+    assert.ok(
+      response.selectedOps.some(
+        (o) => o.id === 'headline' && o.props.size > 16,
+      ),
+    )
+    assert.ok(
+      response.selectedOps.some(
+        (o) => o.id === 'save' && o.props.stroke === ink,
+      ),
+    )
+    assert.equal(fs.readFileSync(env.FORMA_PROJECT, 'utf8'), bytes)
+    await assert.rejects(b.tool('visual', decision), /directions/)
+    await assert.rejects(call({ ...decision, revision: 0 }), /current revision/)
+    assert.equal((await call(decision)).revision, 2)
+    const saved = JSON.parse(fs.readFileSync(env.FORMA_PROJECT, 'utf8'))
+    assert.equal(saved.nodes.find((n) => n.id === 'save').setKey, 'save')
+    assert.equal(saved.nodes.find((n) => n.id === 'buy').fill, ink)
+    assert.equal(saved.references[0].src, doc.references[0].src)
+    assert.equal(saved.nodes.find((n) => n.id === 'save').fill, paper)
+  },
+)

@@ -23,6 +23,7 @@ async function openRenderer() {
       'layout.js',
       'engine.js',
       'pixel.js',
+      'visual-attention.js',
       'comparison-review.js',
     ])
       await page.addScriptTag({ path: path.join(__dirname, file) })

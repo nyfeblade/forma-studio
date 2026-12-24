@@ -128,7 +128,8 @@ function inspect(p, frame, bounds, resolved, paths) {
       )
     if (minus) {
       const [first, last] = [minus, plus].sort((a, b) => a.x - b.x)
-      const heavy = [first, last].every((b) =>
+      const surfaces = new Set()
+      const weighted = [first, last].map((b) =>
         layers.some((bg) => {
           if (
             !['ellipse', 'rect'].includes(bg.n.type) ||
@@ -139,12 +140,25 @@ function inspect(p, frame, bounds, resolved, paths) {
             Math.abs(midY(bg) - midY(b)) > 4
           )
             return false
+          surfaces.add(b)
+          // A dark glyph on a light outlined surface has high text
+          // contrast but does not carry the weight of a filled button.
+          let parent = p.map.get(bg.n.parent)
+          while (parent && (!parent.fill || parent.fill === 'none'))
+            parent = p.map.get(parent.parent)
+          const surface = rgb(E.color(p.d, parent?.fill))
+          if (
+            surface &&
+            surface.every((value, i) => Math.abs(value - bg.ink[i]) <= 16)
+          )
+            return false
           return (
             b.ink &&
             Math.abs(bg.ink.reduce((a, v, i) => a + v - b.ink[i], 0)) > 380
           )
         }),
       )
+      const heavy = surfaces.size === 2 && weighted.some(Boolean)
       const side = text
         .filter(
           (b) => b.x + b.w <= first.x && Math.abs(midY(b) - midY(first)) < 13,
@@ -156,9 +170,7 @@ function inspect(p, frame, bounds, resolved, paths) {
           'control-group',
           side ? [side, first, last] : [first, last],
           [
-            heavy
-              ? 'Two high-contrast filled step buttons carry primary-action weight.'
-              : '',
+            heavy ? 'A filled step control carries primary-action weight.' : '',
             gap > 160
               ? 'The nearest inline label box ends ' + gap + ' px away.'
               : '',

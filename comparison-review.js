@@ -1,6 +1,10 @@
 // Pure, local measurements shared by Compare screens and the offline MCP renderer.
 // All bounds in reports are pixels in the comparison viewport, after alignment.
 const ComparisonReview = (() => {
+  const attention =
+    typeof module !== 'undefined'
+      ? require('./visual-attention.js')
+      : VisualAttention
   const round = Math.round
   const pct = (n, d) => (d ? round((10000 * n) / d) / 100 : null)
   const hex = (data, i) =>
@@ -55,6 +59,7 @@ const ComparisonReview = (() => {
         fill: typeof fill === 'string' ? fill : undefined,
         ...(type === 'text'
           ? {
+              align: n.align || 'left',
               size: n.size || 16,
               weight: n.weight || 400,
               tracking: n.letterSpacing || 0,
@@ -575,7 +580,9 @@ const ComparisonReview = (() => {
           repair:
             'Check the first read at thumbnail size. Give the task or subject a clearer type role and quiet one supporting label.',
         })
-      const aligned = text.filter((b) => b.w >= 70)
+      const aligned = text.filter(
+        (b) => b.w >= 70 && (!b.align || b.align === 'left'),
+      )
       for (const b of aligned) {
         const peers = aligned.filter(
           (v) =>
@@ -688,7 +695,20 @@ const ComparisonReview = (() => {
     if (!box) return { observations: [], unavailable: true }
     const guide = profile(data, w, box),
       design = profile(frame, w, box)
+    const emphasis = attention.study(data, frame, w, box, options.layers || [])
     const observations = []
+    if (emphasis.summary)
+      observations.push({
+        code: 'contrast-distribution',
+        evidence: emphasis.summary,
+        repair: emphasis.lesson,
+      })
+    for (const t of emphasis.transfer || [])
+      observations.push({
+        code: 'negative-space',
+        evidence: t.evidence,
+        repair: t.test,
+      })
     const { capture, pins = [], view } = options
     const regions = pins
       .filter((p) => p.region)
@@ -715,6 +735,7 @@ const ComparisonReview = (() => {
           ...base,
           bounds,
           clipped: bounds.h < round(r.h * scaled) - 1,
+          emphasis: attention.sample(data, w, bounds),
           profile: profile(data, w, bounds),
           colors: traceColors(data, frame, w, bounds, box, options.layers),
         }
@@ -800,6 +821,7 @@ const ComparisonReview = (() => {
     return {
       guide,
       design,
+      emphasis,
       colors: traceColors(data, frame, w, box, box, options.layers),
       regions,
       observations,

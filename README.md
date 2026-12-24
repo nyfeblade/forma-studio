@@ -8,6 +8,14 @@ A local or self-hosted design canvas and [Model Context Protocol](https://modelc
 
 [Website and live demo](https://nyfeblade.github.io/forma-studio/) · [Host for a team](HOSTING.md) · [Update and recover a project](#update-without-losing-projects) · [Search all 23 agent tools](https://nyfeblade.github.io/forma-studio/agent-tools.html) · [Agent checklist](AGENT-TOOLS.md) · [Agent skills](#bundled-skills) · [Design system roadmap](ROADMAP.md)
 
+## Improve a screen privately through MCP
+
+After `inspect`, supply the actual layer IDs to `visual`. For example, `{"action":"critique","frame":"event","focus":{"subject":"title","action":"buy"}}` asks whether the event and purchase action stand out. Read the strongest objection, the relationships worth preserving and the phone and desktop renders. Check the composition against the active reference or app capture.
+
+Follow the returned `next` call to try `visual improve`. Forma tests native edits in a private draft. A title can gain emphasis, a competing action can become secondary or a broken row rhythm can be restored. Review which specific issues cleared, what remains and whether the work still belongs to this product. Follow `verifyAgainst` to inspect the draft with source captures. Use `refine` for a custom revision. Only an explicit `commit` saves a passing draft at the expected revision. [See inputs, safeguards and examples](schema.md#private-improvements).
+
+Local review uses rendered contrast and layer geometry. These can reveal competition, rhythm and spacing. They cannot establish taste, what a person noticed or whether the task was successful. A human can identify deliberate exceptions. The [optional reviewer](#optional-visual-review) can independently judge the two render orders.
+
 ## Review a design against a running app
 
 In **Coach → App · Frame · Reference**, choose the target frame and one or both sources. Compare side by side, blend an overlay or inspect the change map. Select a finding to locate it. The Reference tab traces colors in pinned details into similar frame fills. The Frame tab checks hierarchy, repeated panels and alignment. A local file stays in the dialog.
@@ -42,6 +50,7 @@ node studio.cjs config
 | `capture_url` | Visit a URL and save a searchable desktop and mobile pair with analysis |
 | `record_reference` | Save a screenshot, frame capture, source or note |
 | `references` | Search, inspect and compare references with a live frame |
+| `visual` | Study visual intent, test private compositions and repairs, compare, refine and commit |
 | `inspect` | Retrieve the current revision, brief, tokens and layers |
 | `checkpoint` | Keep a complete version of the current project before a major change |
 | `apply` | Commit a batch of edits against a known revision |
@@ -351,7 +360,7 @@ Connect through MCP and inspect the target board. The [agent checklist](AGENT-TO
 
 MCP guidance sends new work through `visual start`. It checks the existing frame and asks for two different arrangements of the subject and main action. A physical product reference can prompt an object study and a type-led alternative. Brand direction, human preferences and pinned details take priority. No imagery is bundled or fetched by this step.
 
-`directions` renders the actual private layers. Inspect the phone and desktop images, address the most consequential weakness with `refine`, then compare both pairs. Each finding gives the affected layers, evidence and a suggested repair. The report tracks cleared, remaining and new concerns at each width. Several concurrent risks can require another iteration even on a perfectly fitting layout. A single stylistic signal such as open space cannot block a draft. Reverting to a rejected rendering does not count as progress. Only an approved refinement can go through `visual commit`. Direct edits remain available for targeted corrections. Use `visual critique` on each saved screen and verify the interaction in Play.
+`directions` renders the actual private layers. Inspect the phone and desktop images, address the most consequential weakness with `improve` or `refine`, then compare both pairs. Each finding gives the affected layers, evidence and a suggested repair. The report tracks cleared, remaining and new concerns at each width. Several concurrent risks can require another iteration even on a perfectly fitting layout. A single stylistic signal alone is advisory. A revision still needs evidence of progress. Reverting to a rejected rendering does not count as progress. Only an approved refinement can go through `visual commit`. Direct edits remain available for targeted corrections. Use `visual critique` on each saved screen and verify the interaction in Play.
 
 ### Optional visual review
 
