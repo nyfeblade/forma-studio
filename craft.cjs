@@ -103,6 +103,7 @@ function inspect(p, frame, bounds, resolved, paths) {
     if (buttons.length === 2) {
       const [a, b] = buttons
       if (
+        a.instance === b.instance &&
         a.n.parent === b.n.parent &&
         a.ink.join() === b.ink.join() &&
         Math.abs(midY(a) - midY(b)) < 5 &&
@@ -117,11 +118,14 @@ function inspect(p, frame, bounds, resolved, paths) {
         )
       }
     }
+    const siblings = (a, b) =>
+      a.instance === b.instance && a.n.parent === b.n.parent
     const plus = text.find((b) => b.label === '+')
     const minus =
       plus &&
       text.find(
         (b) =>
+          siblings(plus, b) &&
           /^[–−-]$/.test(b.label) &&
           Math.abs(midY(plus) - midY(b)) < 10 &&
           Math.abs(midX(plus) - midX(b)) < 220,
@@ -132,6 +136,7 @@ function inspect(p, frame, bounds, resolved, paths) {
       const weighted = [first, last].map((b) =>
         layers.some((bg) => {
           if (
+            !siblings(b, bg) ||
             !['ellipse', 'rect'].includes(bg.n.type) ||
             !bg.ink ||
             Math.min(bg.w, bg.h) < 43 ||
@@ -161,7 +166,10 @@ function inspect(p, frame, bounds, resolved, paths) {
       const heavy = surfaces.size === 2 && weighted.some(Boolean)
       const side = text
         .filter(
-          (b) => b.x + b.w <= first.x && Math.abs(midY(b) - midY(first)) < 13,
+          (b) =>
+            siblings(first, b) &&
+            b.x + b.w <= first.x &&
+            Math.abs(midY(b) - midY(first)) < 13,
         )
         .sort((a, b) => b.x + b.w - a.x - a.w)[0]
       const gap = side ? Math.round(first.x - side.x - side.w) : 0

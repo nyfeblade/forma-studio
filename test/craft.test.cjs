@@ -56,6 +56,31 @@ function fixture() {
 function analyze(d) {
   return craft.analyze(E.layout(d), 'screen').findings
 }
+test('a neighboring illustration cannot supply a distant stepper label', () => {
+  const d = fixture()
+  const label = d.nodes.find((n) => n.id === 'label')
+  for (const n of d.nodes) {
+    if (['sub', 'add', 'dec', 'inc', 'count'].includes(n.id)) n.x += 600
+    if (['sub', 'add'].includes(n.id)) n.fill = '#ffffff'
+  }
+  assert.ok(
+    analyze(d).some(
+      (f) => f.code === 'control-group' && f.layers[0] === 'label',
+    ),
+  )
+  d.nodes.push({
+    type: 'group',
+    id: 'art',
+    name: 'Product label',
+    parent: 'screen',
+    x: 0,
+    y: 0,
+    w: 350,
+    h: 330,
+  })
+  label.parent = 'art'
+  assert.ok(!analyze(d).some((f) => f.code === 'control-group'))
+})
 test('coinciding visual risks are actionable, a single choice or intentional whitespace is not a veto', () => {
   const d = fixture()
   const original = analyze(d)
